@@ -1,8 +1,6 @@
 # Network Nest Control
 
-بدي اسوي ريديس saas لوحة ادارة
-من خلاله متابعة كل ما بخص الادارة
-ولوحة للعملاء اصحاب الشبكات
+
 
 This project was built with [Lovable](https://lovable.dev).
 
