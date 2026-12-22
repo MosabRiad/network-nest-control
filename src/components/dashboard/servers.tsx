@@ -22,7 +22,16 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
-import { Badge, CopyButton, FormSelect, Kpi, LossValue, Meter, PingValue } from "./ui";
+import {
+  Badge,
+  CopyButton,
+  EmptyState,
+  FormSelect,
+  Kpi,
+  LossValue,
+  Meter,
+  PingValue,
+} from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 const stateTone = { مقبول: "success", "بانتظار الربط": "warning", موقوف: "danger" } as const;
@@ -209,7 +218,21 @@ export function ServersPage() {
               ))}
             </tbody>
           </table>
-          {!rows.length && <div className="empty-state">لا توجد سيرفرات تطابق البحث.</div>}
+          {!rows.length &&
+            (servers.length ? (
+              <EmptyState icon={ServerIcon} title="لا توجد سيرفرات تطابق البحث" />
+            ) : (
+              <EmptyState
+                icon={ServerIcon}
+                title="لا توجد سيرفرات بعد"
+                text="أضف راوتر MikroTik لأحد المدراء، ثم انسخ سكريبت التفعيل إلى Terminal الراوتر ليرتبط بالمنصة."
+              >
+                <button className="primary-button" onClick={openForm}>
+                  <Plus size={17} />
+                  إضافة سيرفر
+                </button>
+              </EmptyState>
+            ))}
         </div>
       </section>
 

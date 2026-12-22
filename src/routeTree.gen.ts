@@ -10,10 +10,12 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CardsRouteImport } from './routes/cards'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MonitorRouteImport } from './routes/monitor'
+import { Route as NasRouteImport } from './routes/nas'
 import { Route as PackagesRouteImport } from './routes/packages'
 import { Route as PlansRouteImport } from './routes/plans'
 import { Route as ReportsRouteImport } from './routes/reports'
@@ -27,6 +29,11 @@ import { Route as ManagersManagerIdRouteImport } from './routes/managers.$manage
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CardsRoute = CardsRouteImport.update({
+  id: '/cards',
+  path: '/cards',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CustomersRoute = CustomersRouteImport.update({
@@ -47,6 +54,11 @@ const LoginRoute = LoginRouteImport.update({
 const MonitorRoute = MonitorRouteImport.update({
   id: '/monitor',
   path: '/monitor',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NasRoute = NasRouteImport.update({
+  id: '/nas',
+  path: '/nas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PackagesRoute = PackagesRouteImport.update({
@@ -97,10 +109,12 @@ const ManagersManagerIdRoute = ManagersManagerIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/cards': typeof CardsRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
+  '/nas': typeof NasRoute
   '/packages': typeof PackagesRoute
   '/plans': typeof PlansRoute
   '/reports': typeof ReportsRoute
@@ -113,10 +127,12 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/cards': typeof CardsRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
+  '/nas': typeof NasRoute
   '/packages': typeof PackagesRoute
   '/plans': typeof PlansRoute
   '/reports': typeof ReportsRoute
@@ -130,10 +146,12 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/cards': typeof CardsRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
+  '/nas': typeof NasRoute
   '/packages': typeof PackagesRoute
   '/plans': typeof PlansRoute
   '/reports': typeof ReportsRoute
@@ -148,10 +166,12 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/cards'
     | '/customers'
     | '/dashboard'
     | '/login'
     | '/monitor'
+    | '/nas'
     | '/packages'
     | '/plans'
     | '/reports'
@@ -164,10 +184,12 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/cards'
     | '/customers'
     | '/dashboard'
     | '/login'
     | '/monitor'
+    | '/nas'
     | '/packages'
     | '/plans'
     | '/reports'
@@ -180,10 +202,12 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/cards'
     | '/customers'
     | '/dashboard'
     | '/login'
     | '/monitor'
+    | '/nas'
     | '/packages'
     | '/plans'
     | '/reports'
@@ -197,10 +221,12 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CardsRoute: typeof CardsRoute
   CustomersRoute: typeof CustomersRoute
   DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
   MonitorRoute: typeof MonitorRoute
+  NasRoute: typeof NasRoute
   PackagesRoute: typeof PackagesRoute
   PlansRoute: typeof PlansRoute
   ReportsRoute: typeof ReportsRoute
@@ -219,6 +245,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cards': {
+      id: '/cards'
+      path: '/cards'
+      fullPath: '/cards'
+      preLoaderRoute: typeof CardsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/customers': {
@@ -247,6 +280,13 @@ declare module '@tanstack/react-router' {
       path: '/monitor'
       fullPath: '/monitor'
       preLoaderRoute: typeof MonitorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/nas': {
+      id: '/nas'
+      path: '/nas'
+      fullPath: '/nas'
+      preLoaderRoute: typeof NasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/packages': {
@@ -317,10 +357,12 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CardsRoute: CardsRoute,
   CustomersRoute: CustomersRoute,
   DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
   MonitorRoute: MonitorRoute,
+  NasRoute: NasRoute,
   PackagesRoute: PackagesRoute,
   PlansRoute: PlansRoute,
   ReportsRoute: ReportsRoute,

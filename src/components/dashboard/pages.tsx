@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Gauge, ShieldCheck, Users } from "lucide-react";
+import { Gauge, Server, ShieldCheck, Ticket, UserCog, Users } from "lucide-react";
 import { isoToday, managerSummary } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { SubscriberKpis } from "./subscribers";
-import { FormSelect, Meter, RadiusBadge, ServerCard } from "./ui";
+import { EmptyState, FormSelect, Meter, RadiusBadge, ServerCard } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 /** On a network's own address the page is fixed to that network. */
@@ -20,7 +20,17 @@ export function CustomerPage() {
   if (!manager) {
     return (
       <DashboardShell title="لوحة صاحب الشبكة">
-        <div className="empty-state">لا يوجد مدراء بعد.</div>
+        <section className="panel">
+          <EmptyState
+            icon={UserCog}
+            title="لا يوجد مدراء بعد"
+            text="أضف أول مدير شبكة من صفحة المدراء لتظهر لوحة شبكته هنا."
+          >
+            <Link to="/managers" className="primary-button">
+              المدراء
+            </Link>
+          </EmptyState>
+        </section>
       </DashboardShell>
     );
   }
@@ -85,6 +95,10 @@ export function CustomerPage() {
             <Users size={17} />
             إدارة المشتركين
           </Link>
+          <Link to="/cards" className="secondary-button">
+            <Ticket size={17} />
+            الكروت
+          </Link>
           <Link to="/packages" className="secondary-button">
             <Gauge size={17} />
             الباقات
@@ -97,7 +111,15 @@ export function CustomerPage() {
           <ServerCard key={s.id} server={s} />
         ))}
       </div>
-      {own.length === 0 && <div className="info-box">لا يوجد سيرفر لهذه الشبكة بعد.</div>}
+      {own.length === 0 && (
+        <section className="panel">
+          <EmptyState
+            icon={Server}
+            title="لا يوجد سيرفر لهذه الشبكة بعد"
+            text="تضيف إدارة المنصة راوتر الشبكة، ثم تظهر هنا قراءاته ومشتركوه."
+          />
+        </section>
+      )}
     </DashboardShell>
   );
 }

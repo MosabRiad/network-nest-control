@@ -4,7 +4,7 @@ import { useHost } from "./host";
 import { isoToday, managerSummary, subscriberStats } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
-import { Badge, Kpi, LossValue, PingValue, RadiusBadge } from "./ui";
+import { Badge, EmptyState, Kpi, LossValue, PingValue, RadiusBadge } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 
@@ -101,6 +101,18 @@ export function Overview() {
               ))}
             </tbody>
           </table>
+          {managers.length === 0 && (
+            <EmptyState
+              icon={UserCog}
+              title="لا توجد شبكات بعد"
+              text="ابدأ بإضافة أول مدير شبكة، ثم أضف له سيرفراً وباقات."
+            >
+              <Link to="/managers" className="primary-button">
+                <UserCog size={17} />
+                إضافة مدير
+              </Link>
+            </EmptyState>
+          )}
         </div>
       </section>
       <section className="panel" style={{ marginTop: 22 }}>
@@ -147,6 +159,13 @@ export function Overview() {
               ))}
             </tbody>
           </table>
+          {servers.length === 0 && (
+            <EmptyState
+              icon={Server}
+              title="لا توجد سيرفرات بعد"
+              text="كل راوتر MikroTik تضيفه يظهر هنا بحالة اتصاله."
+            />
+          )}
         </div>
       </section>
     </DashboardShell>

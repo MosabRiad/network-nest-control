@@ -86,7 +86,7 @@ export type AppPath = "/login" | "/dashboard" | "/customers";
 
 const PUBLIC_PATHS = ["/", "/login", "/usage"];
 /** Pages of a network's own panel. */
-const MANAGER_PATHS = ["/customers", "/subscribers", "/packages"];
+const MANAGER_PATHS = ["/customers", "/subscribers", "/packages", "/cards", "/nas"];
 
 /**
  * Where a visitor is sent instead of `path`, or null when the page may open.
@@ -397,8 +397,12 @@ export type Package = {
   /** Mbps, 0 means no speed limit. */
   downMbps: number;
   upMbps: number;
-  /** Length of one subscription period. */
+  /** Validity: length of one subscription period, in days. */
   days: number;
+  /** Time: hours of connection the subscriber may use in total, 0 means no time limit. */
+  hours: number;
+  /** The only router (NAS) the package works on, or null for every router of the network. */
+  serverId: number | null;
   price: number;
 };
 
@@ -423,6 +427,10 @@ export type Subscriber = {
   mobile: string;
   address: string;
   notes: string;
+  /** The card batch this account was generated in, null for a subscriber added by hand. */
+  batchId: number | null;
+  /** A card that locks itself to the first device that uses it. */
+  lockMac: boolean;
   /** Router the subscriber is connected through now, null when offline. */
   onlineServerId: number | null;
   ip: string | null;
@@ -527,9 +535,15 @@ export function packageError(pkg: Omit<Package, "id" | "managerId">): string | n
   if (!Number.isInteger(pkg.days) || pkg.days < 1 || pkg.days > 3650) {
     return "مدة الباقة من يوم واحد إلى 3650 يوماً.";
   }
+  if (!Number.isInteger(pkg.hours) || pkg.hours < 0 || pkg.hours > 100000) {
+    return "الوقت عدد ساعات صحيح، و0 يعني بلا حد للوقت.";
+  }
   if (!(pkg.price >= 0)) return "السعر لا يكون سالباً.";
   return null;
 }
+
+/** "بلا حد" or "40 ساعة": the connection time a package allows. */
+export const timeLabel = (hours: number) => (hours === 0 ? "بلا حد" : `${hours} ساعة`);
 
 /** "5M / 2M" as the subscriber sees it: download first. */
 export function speedLabel(pkg: Pick<Package, "downMbps" | "upMbps">): string {
@@ -563,7 +577,7 @@ export function radiusRows(
     Subscriber,
     "password" | "sessions" | "mac" | "expiresAt" | "suspended" | "service"
   >,
-  pkg: Pick<Package, "downMbps" | "upMbps"> | undefined,
+  pkg: (Pick<Package, "downMbps" | "upMbps"> & Partial<Pick<Package, "hours">>) | undefined,
   network: Pick<Manager, "expiresAt" | "suspended">,
   routerIps: string[],
 ): { check: RadiusRow[]; reply: RadiusRow[] } {
@@ -590,6 +604,10 @@ export function radiusRows(
     check.push({ attribute: "Service-Type", op: "==", value: "Login-User" });
   }
   if (sub.mac) check.push({ attribute: "Calling-Station-Id", op: "==", value: sub.mac });
+  // FreeRADIUS adds up the time of every session and refuses once the package's hours are used.
+  if (pkg?.hours) {
+    check.push({ attribute: "Max-All-Session", op: ":=", value: String(pkg.hours * 3600) });
+  }
   const reply: RadiusRow[] = [];
   if (pkg && (pkg.downMbps > 0 || pkg.upMbps > 0)) {
     // MikroTik reads rx/tx from the router's side: upload first, then download.
@@ -602,14 +620,152 @@ export function radiusRows(
   return { check, reply };
 }
 
-/** Tunnel addresses a subscriber may log in through: his fixed router, or all working ones. */
+/**
+ * Tunnel addresses a subscriber may log in through: his own fixed router, else the
+ * router his package is tied to, else every working router of the network.
+ */
 export function allowedRouterIps(
   sub: Pick<Subscriber, "serverId">,
   servers: Pick<Server, "id" | "ip" | "state">[],
+  pkg?: Pick<Package, "serverId">,
 ): string[] {
+  const only = sub.serverId ?? pkg?.serverId ?? null;
   return servers
-    .filter((s) => s.state !== "موقوف" && (sub.serverId === null || s.id === sub.serverId))
+    .filter((s) => s.state !== "موقوف" && (only === null || s.id === only))
     .map((s) => s.ip);
+}
+
+// ---------------------------------------------------------------------------
+// Cards: accounts generated in batches. A card is a subscriber with a batch.
+
+export type CardBatch = {
+  id: number;
+  managerId: number;
+  name: string;
+  packageId: number;
+  /** What one card of the batch sells for. */
+  price: number;
+  /** ISO date the batch was generated on. */
+  createdAt: string;
+};
+
+export type CardCharset = "digits" | "mixed";
+
+/** Letters and digits that are not mistaken for one another on a printed card. */
+const CARD_ALPHABET: Record<CardCharset, string> = {
+  digits: "0123456789",
+  mixed: "abcdefghjkmnpqrstuvwxyz23456789",
+};
+
+export type BatchInput = {
+  managerId: number;
+  name: string;
+  packageId: number;
+  /** The only router the cards work on, null for any router of the network. */
+  serverId: number | null;
+  service: ServiceType;
+  price: number;
+  sessions: number;
+  count: number;
+  /** Written before the random part of every username. */
+  prefix: string;
+  userLength: number;
+  passLength: number;
+  charset: CardCharset;
+  /** The password of each card is its username. */
+  samePassword: boolean;
+  /** One password for the whole batch, "" for a random one per card. */
+  fixedPassword: string;
+  /** Each card locks itself to the first device that uses it. */
+  lockMac: boolean;
+  expiresAt: string;
+};
+
+export const MAX_BATCH_CARDS = 1000;
+
+/** Arabic reason a batch cannot be generated, or null. */
+export function batchError(
+  input: BatchInput,
+  packages: Pick<Package, "id">[],
+  servers: Pick<Server, "id">[],
+): string | null {
+  const whole = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+  if (!input.name.trim()) return "اكتب اسم الدفعة.";
+  if (!packages.some((p) => p.id === input.packageId)) return "اختر باقة الكروت.";
+  if (input.serverId !== null && !servers.some((s) => s.id === input.serverId)) {
+    return "السيرفر المختار ليس من سيرفرات هذه الشبكة.";
+  }
+  if (!whole(input.count, 1, MAX_BATCH_CARDS)) return `عدد الكروت من 1 إلى ${MAX_BATCH_CARDS} في الدفعة.`;
+  if (!whole(input.sessions, 1, 50)) return "عدد الاتصالات من 1 إلى 50.";
+  if (!(input.price >= 0)) return "السعر لا يكون سالباً.";
+  if (!/^[A-Za-z0-9._-]{0,12}$/.test(input.prefix)) {
+    return "البادئة حتى 12 حرفاً إنجليزياً أو رقماً، ويُسمح بـ . _ - فقط.";
+  }
+  if (!whole(input.userLength, 4, 16)) return "طول اسم المستخدم من 4 إلى 16.";
+  if (!whole(input.passLength, 4, 16)) return "طول كلمة المرور من 4 إلى 16.";
+  // Enough room that cards stay hard to guess and new names are easy to find.
+  if (CARD_ALPHABET[input.charset].length ** input.userLength < input.count * 100) {
+    return "طول اسم المستخدم قصير لهذا العدد من الكروت. زد الطول أو اختر أحرفاً وأرقاماً.";
+  }
+  if (input.fixedPassword !== "" && !/^[\x21-\x7e]{4,64}$/.test(input.fixedPassword)) {
+    return "الباسورد الثابت من 4 إلى 64 حرفاً إنجليزياً أو رقماً أو رمزاً، بلا مسافات.";
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expiresAt)) return "اختر تاريخ انتهاء الكروت.";
+  return null;
+}
+
+/**
+ * Usernames and passwords of a new batch. `taken` says whether a username is already
+ * used; `pick(n)` returns a random whole number below n.
+ */
+export function generateCards(
+  input: Pick<
+    BatchInput,
+    "count" | "prefix" | "userLength" | "passLength" | "charset" | "samePassword" | "fixedPassword"
+  >,
+  taken: (username: string) => boolean,
+  pick: (below: number) => number,
+): { username: string; password: string }[] {
+  const letters = CARD_ALPHABET[input.charset];
+  const random = (length: number) =>
+    Array.from({ length }, () => letters[pick(letters.length)] ?? "0").join("");
+  const made = new Set<string>();
+  const cards: { username: string; password: string }[] = [];
+  // The attempt cap only ends a search that cannot succeed; batchError leaves plenty of room.
+  for (let tries = 0; cards.length < input.count && tries < input.count * 50; tries += 1) {
+    const username = `${input.prefix}${random(input.userLength)}`;
+    if (made.has(username) || taken(username)) continue;
+    made.add(username);
+    const password = input.samePassword
+      ? username
+      : input.fixedPassword || random(input.passLength);
+    cards.push({ username, password });
+  }
+  return cards;
+}
+
+type Reading = Pick<Subscriber, "usedBytes" | "onlineServerId">;
+
+/** A card counts as used once someone connected with it. */
+export const cardUsed = (s: Reading) => s.usedBytes > 0 || s.onlineServerId !== null;
+
+/** Unused cards are stock, not subscribers: they count toward nothing until first used. */
+export const countsAsSubscriber = (s: Reading & Pick<Subscriber, "batchId">) =>
+  s.batchId === null || cardUsed(s);
+
+export type CardState = "new" | "used" | "expired" | "suspended";
+
+export const CARD_STATE_LABEL: Record<CardState, string> = {
+  new: "جديد",
+  used: "مستخدم",
+  expired: "منتهي",
+  suspended: "موقوف",
+};
+
+export function cardState(s: Standing & Reading, today: string): CardState {
+  if (s.suspended) return "suspended";
+  if (s.expiresAt < today) return "expired";
+  return cardUsed(s) ? "used" : "new";
 }
 
 /** A CSV that Excel opens with Arabic intact: BOM first, every cell quoted. */

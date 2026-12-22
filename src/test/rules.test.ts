@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   accessRedirect,
   allowedRouterIps,
+  batchError,
   canAddServer,
   canAddSubscriber,
+  cardState,
+  countsAsSubscriber,
   generateActivationScript,
+  generateCards,
   generateCredentials,
   generateRemovalScript,
   generateVpsCommands,
@@ -13,6 +17,7 @@ import {
   macMatches,
   managerSummary,
   normalizeMac,
+  packageError,
   radiusRows,
   renewedExpiry,
   subdomainError,
@@ -20,6 +25,7 @@ import {
   subscriberError,
   subscriberStats,
   toCsv,
+  type BatchInput,
   type Manager,
   type Plan,
   type Server,
@@ -284,6 +290,8 @@ describe("network subscribers", () => {
     mobile: "",
     address: "",
     notes: "",
+    batchId: null,
+    lockMac: false,
     onlineServerId: null,
     ip: null,
     usedBytes: 0,
@@ -399,7 +407,117 @@ describe("network subscribers", () => {
     expect(allowedRouterIps({ serverId: 2 }, routers)).toEqual([]);
   });
 
+  it("limits a package's connection time and ties it to one router when asked", () => {
+    const base = { name: "كرت", downMbps: 4, upMbps: 1, days: 7, hours: 5, serverId: null, price: 3 };
+    expect(packageError(base)).toBeNull();
+    expect(packageError({ ...base, hours: -1 })).toContain("الوقت");
+    expect(packageError({ ...base, hours: 1.5 })).toContain("الوقت");
+    const network = { expiresAt: "2027-06-01", suspended: false };
+    const timed = radiusRows(sub({}), base, network, ["10.143.11.2"]);
+    // 5 hours of connection, counted by FreeRADIUS in seconds.
+    expect(timed.check).toContainEqual({ attribute: "Max-All-Session", op: ":=", value: "18000" });
+    const open = radiusRows(sub({}), { ...base, hours: 0 }, network, ["10.143.11.2"]);
+    expect(open.check.some((row) => row.attribute === "Max-All-Session")).toBe(false);
+    const routers = [
+      { id: 1, ip: "10.143.11.2", state: "مقبول" as const },
+      { id: 3, ip: "10.143.11.4", state: "مقبول" as const },
+    ];
+    expect(allowedRouterIps({ serverId: null }, routers, { serverId: 3 })).toEqual(["10.143.11.4"]);
+    // The subscriber's own router wins over his package's.
+    expect(allowedRouterIps({ serverId: 1 }, routers, { serverId: 3 })).toEqual(["10.143.11.2"]);
+    expect(allowedRouterIps({ serverId: null }, routers, { serverId: null })).toHaveLength(2);
+  });
+
   it("exports a sheet Excel reads, with quotes kept inside cells", () => {
     expect(toCsv([["الاسم", 'a "b"'], ["x,y", "1"]])).toBe('\uFEFF"الاسم","a ""b"""\r\n"x,y","1"');
+  });
+});
+
+describe("card batches", () => {
+  const input: BatchInput = {
+    managerId: 1,
+    name: "كروت الكافيه",
+    packageId: 1,
+    serverId: null,
+    service: "hotspot",
+    price: 3,
+    sessions: 1,
+    count: 50,
+    prefix: "k",
+    userLength: 8,
+    passLength: 4,
+    charset: "digits",
+    samePassword: false,
+    fixedPassword: "",
+    lockMac: false,
+    expiresAt: "2027-03-31",
+  };
+  // A fixed sequence instead of chance, so the test reads the same every run.
+  const counter = () => {
+    let seed = 12345;
+    return (below: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return Math.floor((seed / 2147483648) * below);
+    };
+  };
+
+  it("refuses a batch without a name, package, valid count or enough room for its names", () => {
+    const packages = [{ id: 1 }];
+    expect(batchError(input, packages, [])).toBeNull();
+    expect(batchError({ ...input, name: " " }, packages, [])).toContain("اسم الدفعة");
+    expect(batchError({ ...input, packageId: 9 }, packages, [])).toContain("باقة");
+    expect(batchError({ ...input, count: 0 }, packages, [])).toContain("عدد الكروت");
+    expect(batchError({ ...input, count: 1001 }, packages, [])).toContain("عدد الكروت");
+    expect(batchError({ ...input, serverId: 5 }, packages, [{ id: 1 }])).toContain("السيرفر");
+    expect(batchError({ ...input, prefix: "ك" }, packages, [])).toContain("البادئة");
+    // 4 digits give 10,000 names: too few to keep 500 cards hard to guess.
+    expect(batchError({ ...input, userLength: 4, count: 500 }, packages, [])).toContain("قصير");
+    expect(batchError({ ...input, userLength: 4, count: 500, charset: "mixed" }, packages, [])).toBeNull();
+    expect(batchError({ ...input, fixedPassword: "ab" }, packages, [])).toContain("الباسورد الثابت");
+  });
+
+  it("generates the asked number of different cards with the prefix and lengths", () => {
+    const cards = generateCards(input, () => false, counter());
+    expect(cards).toHaveLength(50);
+    expect(new Set(cards.map((c) => c.username)).size).toBe(50);
+    for (const card of cards) {
+      expect(card.username).toMatch(/^k\d{8}$/);
+      expect(card.password).toMatch(/^\d{4}$/);
+    }
+  });
+
+  it("skips usernames another account already holds", () => {
+    const first = generateCards({ ...input, count: 5 }, () => false, counter());
+    const held = new Set(first.map((c) => c.username));
+    const next = generateCards({ ...input, count: 5 }, (name) => held.has(name), counter());
+    expect(next).toHaveLength(5);
+    expect(next.some((c) => held.has(c.username))).toBe(false);
+  });
+
+  it("uses the username as password, or one fixed password, when asked", () => {
+    const same = generateCards({ ...input, count: 3, samePassword: true }, () => false, counter());
+    expect(same.every((c) => c.password === c.username)).toBe(true);
+    const fixed = generateCards({ ...input, count: 3, fixedPassword: "wifi2027" }, () => false, counter());
+    expect(fixed.every((c) => c.password === "wifi2027")).toBe(true);
+  });
+
+  it("counts a card as a subscriber only once someone connected with it", () => {
+    const card = { batchId: 1, usedBytes: 0, onlineServerId: null, suspended: false, expiresAt: "2027-03-31" };
+    expect(countsAsSubscriber(card)).toBe(false);
+    expect(countsAsSubscriber({ ...card, usedBytes: 2048 })).toBe(true);
+    expect(countsAsSubscriber({ ...card, onlineServerId: 226600001 })).toBe(true);
+    expect(countsAsSubscriber({ ...card, batchId: null })).toBe(true);
+    expect(cardState(card, "2026-12-22")).toBe("new");
+    expect(cardState({ ...card, usedBytes: 2048 }, "2026-12-22")).toBe("used");
+    expect(cardState({ ...card, usedBytes: 2048 }, "2027-04-01")).toBe("expired");
+    expect(cardState({ ...card, suspended: true }, "2026-12-22")).toBe("suspended");
+  });
+
+  it("lets a network's manager open his cards and NAS pages", () => {
+    const manager = { role: "manager" as const, username: "m", managerId: 1, subdomain: "riyadh" };
+    for (const path of ["/cards", "/nas"]) {
+      expect(accessRedirect({ guarded: true, user: manager, label: "riyadh", path })).toBeNull();
+      expect(accessRedirect({ guarded: true, user: null, label: "riyadh", path })).toBe("/login");
+    }
   });
 });

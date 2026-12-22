@@ -13,8 +13,10 @@ import {
 } from "react";
 import { bootQuery } from "@/lib/boot";
 import {
+  createBatch as createBatchFn,
   createManager,
   createServer,
+  deleteBatch,
   deletePackage,
   deleteServer,
   deleteSubscribers,
@@ -28,6 +30,7 @@ import {
 } from "@/lib/platform.functions";
 import type { Boot, SaveResult } from "@/lib/platform.types";
 import {
+  demoBatches,
   demoManagers,
   demoPackages,
   demoPlans,
@@ -38,7 +41,10 @@ import {
   type ServiceKey,
 } from "./data";
 import {
+  batchError,
   canAddServer,
+  countsAsSubscriber,
+  generateCards,
   isoToday,
   managerSummary,
   nextServerId,
@@ -46,6 +52,8 @@ import {
   packageError,
   subscriberError,
   subscriberState,
+  type BatchInput,
+  type CardBatch,
   type Manager,
   type Package,
   type Plan,
@@ -70,7 +78,10 @@ export type ManagerChange = Partial<
 >;
 
 export type PackageDraft = Omit<Package, "id"> & { id: number | null };
-export type SubscriberInput = Omit<Subscriber, "id" | "onlineServerId" | "ip" | "usedBytes"> & {
+export type SubscriberInput = Omit<
+  Subscriber,
+  "id" | "onlineServerId" | "ip" | "usedBytes" | "batchId" | "lockMac"
+> & {
   id: number | null;
 };
 /** Arabic reason a change was refused before it was sent, or null when it was accepted. */
@@ -92,7 +103,11 @@ type DemoStore = {
   managers: Manager[];
   servers: Server[];
   packages: Package[];
+  /** Subscribers added by hand, and the cards someone has already connected with. */
   subscribers: Subscriber[];
+  /** Every generated card, used or not. */
+  cards: Subscriber[];
+  batches: CardBatch[];
   settings: PlatformSettings;
   services: Record<ServiceKey, boolean>;
   /** Arabic reason the last change was not saved, null when everything is saved. */
@@ -110,6 +125,8 @@ type DemoStore = {
   saveSubscriber: (input: SubscriberInput) => Refusal;
   patchSubscribers: (ids: number[], patch: Partial<Pick<Subscriber, "suspended" | "expiresAt">>) => void;
   removeSubscribers: (ids: number[]) => void;
+  createBatch: (input: BatchInput) => Refusal;
+  removeBatch: (id: number) => void;
   updateSettings: (settings: PlatformSettings) => void;
   setService: (key: ServiceKey, running: boolean) => void;
 };
@@ -122,6 +139,7 @@ const EMPTY = {
   servers: [],
   packages: [],
   subscribers: [],
+  batches: [],
   settings: demoSettings,
 };
 const LOCAL = {
@@ -130,6 +148,7 @@ const LOCAL = {
   servers: demoServers,
   packages: demoPackages,
   subscribers: demoSubscribers,
+  batches: demoBatches,
   settings: demoSettings,
 };
 
@@ -144,7 +163,11 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   const [managers, setManagers] = useState(seed.managers);
   const [rawServers, setServers] = useState(seed.servers);
   const [packages, setPackages] = useState(seed.packages);
-  const [subscribers, setSubscribers] = useState(seed.subscribers);
+  // Every account RADIUS knows: subscribers added by hand and generated cards.
+  const [accounts, setSubscribers] = useState(seed.subscribers);
+  const [batches, setBatches] = useState(seed.batches);
+  const subscribers = useMemo(() => accounts.filter(countsAsSubscriber), [accounts]);
+  const cards = useMemo(() => accounts.filter((s) => s.batchId !== null), [accounts]);
   const [settings, setSettings] = useState(seed.settings);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [services, setServices] = useState<Record<ServiceKey, boolean>>({
@@ -163,6 +186,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     setServers(seed.servers);
     setPackages(seed.packages);
     setSubscribers(seed.subscribers);
+    setBatches(seed.batches);
     setSettings(seed.settings);
   }, [boot.stamp, seed]);
 
@@ -181,6 +205,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     saveSubscriber: useServerFn(saveSubscriberFn),
     patchSubscribers: useServerFn(patchSubscribersFn),
     deleteSubscribers: useServerFn(deleteSubscribers),
+    createBatch: useServerFn(createBatchFn),
+    deleteBatch: useServerFn(deleteBatch),
   };
   const sendRef = useRef(send);
   sendRef.current = send;
@@ -308,6 +334,12 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     (input: PackageDraft): Refusal => {
       const problem = packageError(input);
       if (problem) return problem;
+      if (
+        input.serverId !== null &&
+        !rawServers.some((s) => s.id === input.serverId && s.managerId === input.managerId)
+      ) {
+        return "السيرفر المختار ليس من سيرفرات هذه الشبكة.";
+      }
       const name = input.name.trim();
       if (
         packages.some((p) => p.managerId === input.managerId && p.name === name && p.id !== input.id)
@@ -322,19 +354,19 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       persist((fns) => fns.savePackage({ data: { ...input, name } }), true);
       return null;
     },
-    [packages, persist],
+    [packages, rawServers, persist],
   );
 
   const removePackage = useCallback(
     (id: number): Refusal => {
-      if (subscribers.some((s) => s.packageId === id)) {
-        return "لا يمكن حذف باقة عليها مشتركون. انقلهم إلى باقة أخرى أولاً.";
+      if (accounts.some((s) => s.packageId === id) || batches.some((b) => b.packageId === id)) {
+        return "لا يمكن حذف باقة عليها مشتركون أو كروت. انقلهم إلى باقة أخرى أولاً.";
       }
       setPackages((list) => list.filter((p) => p.id !== id));
       persist((fns) => fns.deletePackage({ data: { id } }));
       return null;
     },
-    [subscribers, persist],
+    [accounts, batches, persist],
   );
 
   const saveSubscriber = useCallback(
@@ -343,7 +375,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       if (!manager) return "اختر الشبكة التي يتبع لها المشترك.";
       const problem = subscriberError(
         input,
-        subscribers.filter((s) => s.id !== input.id).map((s) => s.username),
+        accounts.filter((s) => s.id !== input.id).map((s) => s.username),
         packages.filter((p) => p.managerId === input.managerId),
         rawServers.filter((s) => s.managerId === input.managerId),
       );
@@ -352,16 +384,91 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         const { status } = managerSummary(manager, plans, rawServers, subscribers, isoToday());
         if (status.state !== "running") return status.reason;
       }
-      const id = input.id ?? subscribers.reduce((max, s) => Math.max(max, s.id), 0) + 1;
+      const id = input.id ?? accounts.reduce((max, s) => Math.max(max, s.id), 0) + 1;
+      const fresh = { batchId: null, lockMac: false, onlineServerId: null, ip: null, usedBytes: 0 };
       setSubscribers((list) =>
         input.id === null
-          ? [{ ...input, id, onlineServerId: null, ip: null, usedBytes: 0 }, ...list]
+          ? [{ ...input, ...fresh, id }, ...list]
           : list.map((s) => (s.id === id ? { ...s, ...input, id } : s)),
       );
       persist((fns) => fns.saveSubscriber({ data: input }), true);
       return null;
     },
-    [managers, plans, rawServers, packages, subscribers, persist],
+    [managers, plans, rawServers, packages, accounts, subscribers, persist],
+  );
+
+  const createBatch = useCallback(
+    (input: BatchInput): Refusal => {
+      const manager = managers.find((m) => m.id === input.managerId);
+      if (!manager) return "اختر الشبكة التي تتبع لها الكروت.";
+      const problem = batchError(
+        input,
+        packages.filter((p) => p.managerId === input.managerId),
+        rawServers.filter((s) => s.managerId === input.managerId),
+      );
+      if (problem) return problem;
+      const name = input.name.trim();
+      if (batches.some((b) => b.managerId === input.managerId && b.name === name)) {
+        return "يوجد دفعة بهذا الاسم في الشبكة.";
+      }
+      const { status } = managerSummary(manager, plans, rawServers, subscribers, isoToday());
+      if (status.state !== "running") return status.reason;
+      if (live) {
+        // The server draws the names (it knows every network's accounts) and sends the cards back.
+        persist((fns) => fns.createBatch({ data: { ...input, name } }), true);
+        return null;
+      }
+      const names = new Set(accounts.map((s) => s.username));
+      const drawn = generateCards(
+        input,
+        (username) => names.has(username),
+        (below) => Math.floor(Math.random() * below),
+      );
+      if (drawn.length < input.count) {
+        return "تعذّر إيجاد أسماء مستخدمين كافية غير مستخدمة. زد طول اسم المستخدم أو غيّر البادئة.";
+      }
+      const batchId = batches.reduce((max, b) => Math.max(max, b.id), 0) + 1;
+      const firstId = accounts.reduce((max, s) => Math.max(max, s.id), 0) + 1;
+      setBatches((list) => [
+        {
+          id: batchId,
+          managerId: input.managerId,
+          name,
+          packageId: input.packageId,
+          price: input.price,
+          createdAt: isoToday(),
+        },
+        ...list,
+      ]);
+      setSubscribers((list) => [
+        ...drawn.map((card, i) => ({
+          id: firstId + i,
+          managerId: input.managerId,
+          packageId: input.packageId,
+          serverId: input.serverId,
+          service: input.service,
+          username: card.username,
+          password: card.password,
+          firstName: name,
+          lastName: "",
+          sessions: input.sessions,
+          mac: "",
+          expiresAt: input.expiresAt,
+          suspended: false,
+          mobile: "",
+          address: "",
+          notes: "",
+          batchId,
+          lockMac: input.lockMac,
+          onlineServerId: null,
+          ip: null,
+          usedBytes: 0,
+        })),
+        ...list,
+      ]);
+      return null;
+    },
+    [live, managers, plans, rawServers, packages, accounts, subscribers, batches, persist],
   );
 
   const value = useMemo<DemoStore>(
@@ -372,6 +479,14 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       servers,
       packages,
       subscribers,
+      cards,
+      batches,
+      createBatch,
+      removeBatch: (id) => {
+        setBatches((list) => list.filter((b) => b.id !== id));
+        setSubscribers((list) => list.filter((s) => s.batchId !== id));
+        persist((fns) => fns.deleteBatch({ data: { id } }));
+      },
       savePackage,
       removePackage,
       saveSubscriber,
@@ -429,11 +544,14 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       servers,
       packages,
       subscribers,
+      cards,
+      batches,
       settings,
       services,
       saveError,
       addManager,
       addServer,
+      createBatch,
       savePackage,
       removePackage,
       saveSubscriber,

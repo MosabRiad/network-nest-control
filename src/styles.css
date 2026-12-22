@@ -1256,9 +1256,38 @@ footer .status-dot {
   color: var(--muted-foreground);
 }
 .empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
   text-align: center;
   color: var(--muted-foreground);
-  padding: 40px;
+  padding: 46px 24px;
+}
+.empty-state strong {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.empty-state p {
+  max-width: 420px;
+  font-size: 12px;
+  line-height: 1.9;
+}
+.empty-state .button-row {
+  margin-top: 8px;
+  justify-content: center;
+}
+.empty-icon {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 18px;
+  color: var(--primary);
+  background: var(--accent);
+  box-shadow: 0 0 0 8px color-mix(in oklch, var(--accent) 45%, transparent);
+  margin-bottom: 8px;
+  animation: float 3.6s ease-in-out infinite;
 }
 .owner-banner {
   display: flex;
@@ -2913,4 +2942,245 @@ footer .status-dot {
   .bulk-bar {
     margin-inline: 17px;
   }
+}
+
+/* Tabs: one row, a line slides under the open tab. */
+.tabs {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border);
+}
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+.tab {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 12px 15px;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  background: transparent;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.tab:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+.tab[aria-pressed="true"] {
+  color: var(--primary);
+  font-weight: 600;
+}
+.tab b {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 10px;
+  font-weight: 600;
+  text-align: center;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.tab[aria-pressed="true"] b {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+/* Until the sliding line is measured, the open tab carries its own line. */
+.tabs:not(.has-ink) .tab[aria-pressed="true"] {
+  box-shadow: inset 0 -3px 0 var(--primary);
+}
+.tab-ink {
+  position: absolute;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: var(--primary);
+  transition:
+    left 0.3s cubic-bezier(0.2, 0.8, 0.2, 1),
+    width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.panel-tabs {
+  padding: 6px 15px 0;
+}
+.page-tabs {
+  margin-bottom: 20px;
+}
+
+/* Light motion: pages rise in, cards lift under the pointer. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes float {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+main > *,
+.lp main > section,
+.kpi-card,
+.pricing-card,
+.server-card,
+.lp-features article,
+.lp-pillars article,
+.lp-steps li {
+  animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+main > :nth-child(2) {
+  animation-delay: 0.04s;
+}
+main > :nth-child(3) {
+  animation-delay: 0.08s;
+}
+main > :nth-child(n + 4) {
+  animation-delay: 0.12s;
+}
+:is(.kpi-grid, .pricing-grid, .server-grid, .lp-features, .lp-pillars, .lp-steps) > :nth-child(2) {
+  animation-delay: 0.05s;
+}
+:is(.kpi-grid, .pricing-grid, .server-grid, .lp-features, .lp-pillars, .lp-steps) > :nth-child(3) {
+  animation-delay: 0.1s;
+}
+:is(.kpi-grid, .pricing-grid, .server-grid, .lp-features, .lp-pillars, .lp-steps) > :nth-child(4) {
+  animation-delay: 0.15s;
+}
+:is(.kpi-grid, .pricing-grid, .server-grid, .lp-features, .lp-pillars, .lp-steps) > :nth-child(5) {
+  animation-delay: 0.2s;
+}
+:is(.kpi-grid, .pricing-grid, .server-grid, .lp-features, .lp-pillars, .lp-steps) > :nth-child(n + 6) {
+  animation-delay: 0.25s;
+}
+.kpi-card,
+.pricing-card,
+.server-card,
+.lp-features article {
+  transition:
+    translate 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+.kpi-card:hover,
+.pricing-card:hover,
+.server-card:hover,
+.lp-features article:hover {
+  translate: 0 -3px;
+  box-shadow: 0 12px 26px -16px color-mix(in oklch, var(--foreground) 45%, transparent);
+}
+.primary-button,
+.secondary-button {
+  transition:
+    background 0.16s,
+    color 0.16s,
+    box-shadow 0.16s,
+    scale 0.12s;
+}
+.primary-button:active,
+.secondary-button:active {
+  scale: 0.97;
+}
+tbody tr {
+  transition: background 0.15s;
+}
+tbody tr:hover {
+  background: color-mix(in oklch, var(--accent) 35%, transparent);
+}
+.nav-item svg {
+  transition: scale 0.18s;
+}
+.nav-item:hover svg {
+  scale: 1.12;
+}
+.meter i {
+  transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.icon-tile {
+  transition: scale 0.2s;
+}
+.kpi-card:hover .icon-tile,
+.pricing-card:hover .icon-tile {
+  scale: 1.08;
+}
+
+/* Packages, cards and NAS pages. */
+.package-terms li span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.package-terms li svg {
+  color: var(--primary);
+}
+.package-terms li {
+  padding-bottom: 11px;
+  border-bottom: 1px dashed var(--border);
+}
+.package-terms li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.fact-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 16px 20px;
+  padding: 18px 21px;
+  margin: 0 0 22px;
+}
+.fact-row dt {
+  font-size: 10px;
+  color: var(--muted-foreground);
+  margin-bottom: 5px;
+}
+.fact-row dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+}
+.code-cell {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+.batch-meter {
+  min-width: 170px;
+  margin: 0;
+}
+.batch-meter b {
+  width: auto;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+.pricing-card .button-row {
+  flex-wrap: nowrap;
+  margin-top: 6px;
+}
+.pricing-card .button-row button {
+  flex: 1;
+  width: auto;
+  margin-top: 0;
+}
+.fact-row {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
 }

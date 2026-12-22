@@ -28,6 +28,7 @@ import {
   speedLabel,
   subscriberState,
   subscriberStats,
+  timeLabel,
   toCsv,
   type MacSearch,
   type ServiceType,
@@ -36,7 +37,7 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo, type SubscriberInput } from "./store";
-import { Badge, FormSelect, Kpi, type Tone } from "./ui";
+import { Badge, EmptyState, FormSelect, Kpi, Tabs, type Tone } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 
@@ -187,21 +188,20 @@ export function SubscribersPage() {
       </PageHeading>
       <SubscriberKpis list={scoped} />
       <section className="panel">
-        <div className="subscriber-tabs settings-tabs" role="group" aria-label="تصفية المشتركين">
-          {SUBSCRIBER_TABS.map((t) => (
-            <button
-              key={t}
-              aria-pressed={tab === t}
-              onClick={() => {
-                setPicked([]);
-                void navigate({ to: ".", search: t === "all" ? {} : { tab: t }, replace: true });
-              }}
-            >
-              {tabLabel[t]}
-              <b>{n(scoped.filter((s) => inTab(t, subscriberState(s, today))).length)}</b>
-            </button>
-          ))}
-        </div>
+        <Tabs
+          className="panel-tabs"
+          label="تصفية المشتركين"
+          value={tab}
+          onChange={(t) => {
+            setPicked([]);
+            void navigate({ to: ".", search: t === "all" ? {} : { tab: t }, replace: true });
+          }}
+          items={SUBSCRIBER_TABS.map((t) => ({
+            value: t,
+            label: tabLabel[t],
+            count: scoped.filter((s) => inTab(t, subscriberState(s, today))).length,
+          }))}
+        />
         <div className="table-toolbar subscriber-toolbar">
           <SearchField value={q} onChange={setQ} placeholder="ابحث بالاسم أو اسم المستخدم أو الموبايل" />
           <div className="search-field mac-field">
@@ -347,7 +347,14 @@ export function SubscribersPage() {
                           className="text-link"
                           aria-label={`تعديل ${s.username}`}
                           onClick={() => {
-                            const { onlineServerId: _o, ip: _i, usedBytes: _u, ...rest } = s;
+                            const {
+                              onlineServerId: _o,
+                              ip: _i,
+                              usedBytes: _u,
+                              batchId: _b,
+                              lockMac: _l,
+                              ...rest
+                            } = s;
                             setForm(rest);
                           }}
                         >
@@ -390,11 +397,21 @@ export function SubscribersPage() {
               })}
             </tbody>
           </table>
-          {rows.length === 0 && (
-            <div className="empty-state">
-              {scoped.length ? "لا يوجد مشتركون يطابقون البحث." : "لا يوجد مشتركون بعد. أضف أول مشترك."}
-            </div>
-          )}
+          {rows.length === 0 &&
+            (scoped.length ? (
+              <EmptyState icon={Users} title="لا يوجد مشتركون يطابقون البحث" />
+            ) : (
+              <EmptyState
+                icon={Users}
+                title="لا يوجد مشتركون بعد"
+                text="أضف مشتركاً على Hotspot أو PPPoE واختر باقته، فيُكتب حسابه في الريديس ويدخل من راوترات الشبكة."
+              >
+                <button className="primary-button" onClick={startNew} disabled={managers.length === 0}>
+                  <UserPlus size={17} />
+                  إضافة مشترك
+                </button>
+              </EmptyState>
+            ))}
         </div>
       </section>
       {form && <SubscriberForm key={form.id ?? "new"} start={form} onClose={() => setForm(null)} />}
@@ -497,11 +514,11 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
               onChange={(v) => pickPackage(Number(v))}
               options={own.map((p) => ({
                 value: String(p.id),
-                label: `${p.name} — ${speedLabel(p)} — ${p.days} يوم`,
+                label: `${p.name} — ${speedLabel(p)} — ${timeLabel(p.hours)} — ${p.days} يوم`,
               }))}
             />
             <FormSelect
-              label="السيرفر"
+              label="السيرفر (NAS)"
               value={draft.serverId === null ? "any" : String(draft.serverId)}
               onChange={(v) => set({ serverId: v === "any" ? null : Number(v) })}
               options={[

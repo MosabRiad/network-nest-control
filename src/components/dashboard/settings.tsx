@@ -4,7 +4,7 @@ import { Switch } from "@/components/ui/switch";
 import type { PlatformSettings } from "./data";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
-import { FormSelect } from "./ui";
+import { FormSelect, Tabs } from "./ui";
 
 const tabs = [
   { id: "identity", label: "النظام والهوية", icon: SlidersHorizontal },
@@ -27,14 +27,13 @@ export function SettingsPage() {
   return (
     <DashboardShell title="إعدادات النظام">
       <PageHeading title="إعدادات النظام" description="كل إعدادات المنصة في مكان واحد." />
-      <div className="settings-tabs">
-        {tabs.map((t) => (
-          <button key={t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>
-            <t.icon size={15} />
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        className="page-tabs"
+        label="أقسام الإعدادات"
+        value={tab}
+        onChange={setTab}
+        items={tabs.map((t) => ({ value: t.id, label: t.label, icon: t.icon }))}
+      />
       <section className="panel settings-panel">
         <form
           className="edit-form"

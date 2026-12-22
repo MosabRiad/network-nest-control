@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy, type LucideIcon } from "lucide-react";
 import {
   Select,
@@ -196,5 +196,80 @@ export function ServerCard({ server, children }: { server: Server; children?: Re
       </div>
       {children}
     </section>
+  );
+}
+
+export type TabItem<T extends string> = { value: T; label: string; count?: number; icon?: LucideIcon };
+
+/** One row of tabs with a line that slides under the open one. */
+export function Tabs<T extends string>({
+  label,
+  value,
+  onChange,
+  items,
+  className = "",
+}: {
+  label: string;
+  value: T;
+  onChange: (value: T) => void;
+  items: TabItem<T>[];
+  className?: string;
+}) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [ink, setInk] = useState<{ left: number; width: number } | null>(null);
+  const shape = items.map((item) => `${item.label}${item.count ?? ""}`).join("|");
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const place = () => {
+      const open = el.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (open) setInk({ left: open.offsetLeft, width: open.offsetWidth });
+    };
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [value, shape]);
+  return (
+    <div className={`tabs ${ink ? "has-ink" : ""} ${className}`} role="group" aria-label={label} ref={bar}>
+      {items.map((item) => (
+        <button
+          key={item.value}
+          type="button"
+          className="tab"
+          aria-pressed={value === item.value}
+          onClick={() => onChange(item.value)}
+        >
+          {item.icon && <item.icon size={15} />}
+          {item.label}
+          {item.count !== undefined && <b>{item.count.toLocaleString("en-US")}</b>}
+        </button>
+      ))}
+      {ink && <i className="tab-ink" style={{ left: ink.left, width: ink.width }} />}
+    </div>
+  );
+}
+
+/** What a page shows instead of an empty table: what belongs here and how to start. */
+export function EmptyState({
+  icon: Icon,
+  title,
+  text,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  text?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="empty-state">
+      <span className="empty-icon">
+        <Icon size={26} />
+      </span>
+      <strong>{title}</strong>
+      {text && <p>{text}</p>}
+      {children && <div className="button-row">{children}</div>}
+    </div>
   );
 }

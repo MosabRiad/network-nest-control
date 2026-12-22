@@ -18,6 +18,7 @@ import {
   Server,
   Settings2,
   ShieldCheck,
+  Ticket,
   UserCog,
   Users,
   Wifi,
@@ -34,6 +35,7 @@ const nav = [
   { to: "/managers", label: "المدراء", icon: UserCog },
   { to: "/servers", label: "السيرفرات", icon: Server },
   { to: "/subscribers", label: "المشتركون", icon: Users },
+  { to: "/cards", label: "الكروت", icon: Ticket },
   { to: "/packages", label: "باقات المشتركين", icon: Gauge },
   { to: "/plans", label: "الخطط وحدود المشتركين", icon: Layers },
   { to: "/monitor", label: "المراقبة والخدمات", icon: Activity },
@@ -44,7 +46,9 @@ const nav = [
 const ownerNav = [
   { to: "/customers", label: "لوحة الشبكة", icon: ShieldCheck },
   { to: "/subscribers", label: "المشتركون", icon: Users },
+  { to: "/cards", label: "الكروت", icon: Ticket },
   { to: "/packages", label: "الباقات", icon: Gauge },
+  { to: "/nas", label: "سيرفرات NAS", icon: Server },
 ] as const;
 
 export function DashboardShell({
@@ -55,8 +59,17 @@ export function DashboardShell({
   title?: string;
 }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const { managers, plans, servers, subscribers, settings, session, saveError, clearSaveError } =
-    useDemo();
+  const {
+    managers,
+    plans,
+    servers,
+    subscribers,
+    cards,
+    settings,
+    session,
+    saveError,
+    clearSaveError,
+  } = useDemo();
   const navigate = useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -89,7 +102,7 @@ export function DashboardShell({
     return [];
   });
   const counts: Record<string, number> = ownerView
-    ? { "/subscribers": subscribers.length }
+    ? { "/subscribers": subscribers.length, "/cards": cards.length, "/nas": servers.length }
     : { "/managers": managers.length, "/servers": servers.length };
   const isActive = (to: string) => path.startsWith(to);
   const home = ownerView ? "/customers" : "/dashboard";

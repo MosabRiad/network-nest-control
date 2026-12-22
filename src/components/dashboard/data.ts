@@ -1,4 +1,13 @@
-import type { LinkSettings, Manager, Package, Plan, Server, Subscriber, Tunnel } from "./rules";
+import type {
+  CardBatch,
+  LinkSettings,
+  Manager,
+  Package,
+  Plan,
+  Server,
+  Subscriber,
+  Tunnel,
+} from "./rules";
 
 // Demo records only. Nothing here comes from a real router or database.
 
@@ -218,11 +227,12 @@ export const demoServers: Server[] = [
 ];
 
 export const demoPackages: Package[] = [
-  { id: 1, managerId: 1, name: "منزلي 10 ميجا", downMbps: 10, upMbps: 2, days: 30, price: 50 },
-  { id: 2, managerId: 1, name: "منزلي 25 ميجا", downMbps: 25, upMbps: 5, days: 30, price: 90 },
-  { id: 3, managerId: 2, name: "شهري 8 ميجا", downMbps: 8, upMbps: 2, days: 30, price: 40 },
-  { id: 4, managerId: 3, name: "أعمال 50 ميجا", downMbps: 50, upMbps: 10, days: 30, price: 180 },
-  { id: 5, managerId: 4, name: "اقتصادي 5 ميجا", downMbps: 5, upMbps: 1, days: 30, price: 30 },
+  { id: 1, managerId: 1, name: "منزلي 10 ميجا", downMbps: 10, upMbps: 2, days: 30, hours: 0, serverId: null, price: 50 },
+  { id: 2, managerId: 1, name: "منزلي 25 ميجا", downMbps: 25, upMbps: 5, days: 30, hours: 0, serverId: null, price: 90 },
+  { id: 3, managerId: 2, name: "شهري 8 ميجا", downMbps: 8, upMbps: 2, days: 30, hours: 0, serverId: null, price: 40 },
+  { id: 4, managerId: 3, name: "أعمال 50 ميجا", downMbps: 50, upMbps: 10, days: 30, hours: 0, serverId: null, price: 180 },
+  { id: 5, managerId: 4, name: "اقتصادي 5 ميجا", downMbps: 5, upMbps: 1, days: 30, hours: 0, serverId: null, price: 30 },
+  { id: 6, managerId: 1, name: "كرت 5 ساعات", downMbps: 4, upMbps: 1, days: 7, hours: 5, serverId: null, price: 3 },
 ];
 
 type Seed = [
@@ -252,7 +262,7 @@ const seeds: Seed[] = [
   [4, 5, null, "any", "samer.ad", "سامر عادل", "2027-01-09", null, 2.2],
 ];
 
-export const demoSubscribers: Subscriber[] = seeds.map(
+const people: Subscriber[] = seeds.map(
   ([managerId, packageId, serverId, service, username, name, expiresAt, online, usedGb], i) => ({
     id: i + 1,
     managerId,
@@ -270,11 +280,55 @@ export const demoSubscribers: Subscriber[] = seeds.map(
     mobile: "",
     address: "",
     notes: "",
+    batchId: null,
+    lockMac: false,
     onlineServerId: online,
     ip: online === null ? null : `10.${managerId}.1.${20 + i}`,
     usedBytes: Math.round(usedGb * 1024 ** 3),
   }),
 );
+
+export const demoBatches: CardBatch[] = [
+  { id: 1, managerId: 1, name: "كروت الكافيه", packageId: 6, price: 3, createdAt: "2026-12-15" },
+];
+
+// [username, password, router it is connected through, GB used]
+const cardSeeds: [string, string, number | null, number][] = [
+  ["k48213907", "5521", 226600001, 0.6],
+  ["k70395412", "8830", null, 1.9],
+  ["k15520873", "2217", null, 0.2],
+  ["k93318640", "6094", null, 0],
+  ["k26674159", "3348", null, 0],
+  ["k81102936", "7715", null, 0],
+  ["k54490721", "1962", null, 0],
+  ["k37765208", "4401", null, 0],
+];
+
+const demoCards: Subscriber[] = cardSeeds.map(([username, password, online, usedGb], i) => ({
+  id: 101 + i,
+  managerId: 1,
+  packageId: 6,
+  serverId: null,
+  service: "hotspot",
+  username,
+  password,
+  firstName: "كروت الكافيه",
+  lastName: "",
+  sessions: 1,
+  mac: "",
+  expiresAt: "2027-03-31",
+  suspended: false,
+  mobile: "",
+  address: "",
+  notes: "",
+  batchId: 1,
+  lockMac: false,
+  onlineServerId: online,
+  ip: online === null ? null : `10.1.2.${40 + i}`,
+  usedBytes: Math.round(usedGb * 1024 ** 3),
+}));
+
+export const demoSubscribers: Subscriber[] = [...people, ...demoCards];
 
 export type PlatformSettings = LinkSettings & {
   platformName: string;

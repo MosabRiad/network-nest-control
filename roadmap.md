@@ -12,7 +12,11 @@
 - [x] Real sign-in (administration on the main domain, managers on their subdomain) and managers, servers, plans and settings saved in platform_db; host readings on the monitor page.
 - [ ] User updates the VPS (`git pull`, `install.sh`, `update.sh`, `karty-create-admin admin`) and reports any error: waits on the user.
 - [x] Phase 1: packages and Hotspot/PPPoE subscribers per network (add, edit, renew, suspend, delete, bulk actions, MAC search, Excel export), six network figures, written to radius_db; online and usage read from radacct; plan limit blocks new subscribers; usage page asks for the subscriber's password.
-- [ ] Phase 2: card batches (type, package, price, username/password length, prefix, batch name, count, expiry, lock to server/MAC, username = password, fixed password) with a batches list and used/total counter: next build step.
+- [x] Phase 2: card batches at `/cards` (type, package, price, count, sessions, username/password length, prefix, digits or letters, username = password, fixed password, lock to a router, lock to the first device, expiry, batch name), batch list with used/total, batch page with tabs, stop/delete, Excel export; unused cards do not count toward the plan limit.
+- [x] Packages: connection time (hours) and validity (days), optional lock to one router (NAS); `/nas` page lists a network's routers for its manager.
+- [x] Sliding-line tabs, light motion and guided empty states across the panel.
+- [ ] Card options not built: «السماح بتغيير كلمة المرور» and «كرت دخول بالماك»: waits on the user asking for them.
+- [ ] Validity that starts at a card's first use (now a fixed end date per batch): waits on the user asking for it.
 - [ ] Phase 3: card designs tab (templates with a background image and field positions) and a print page per batch: after phase 2.
 - [ ] Disconnect an online subscriber at once when suspended or expired (CoA through the tunnel), router readings, registering routers/subdomains on the VPS without a copied command: later build steps.
 - [ ] Test the generated MikroTik script and a real subscriber login (speed, MAC lock, service type) on a real router: waits on the user having a MikroTik router.

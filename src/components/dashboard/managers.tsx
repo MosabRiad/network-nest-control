@@ -25,7 +25,7 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
-import { CopyButton, FormSelect, Kpi, Meter, RadiusBadge, ServerCard } from "./ui";
+import { CopyButton, EmptyState, FormSelect, Kpi, Meter, RadiusBadge, ServerCard } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 const limitText = (limit: number | undefined) => (limit && limit > 0 ? n(limit) : "بلا حد");
@@ -176,7 +176,21 @@ export function ManagersPage() {
               })}
             </tbody>
           </table>
-          {!rows.length && <div className="empty-state">لا يوجد مدراء يطابقون البحث.</div>}
+          {!rows.length &&
+            (managers.length ? (
+              <EmptyState icon={UserCog} title="لا يوجد مدراء يطابقون البحث" />
+            ) : (
+              <EmptyState
+                icon={UserCog}
+                title="لا يوجد مدراء بعد"
+                text="المدير هو صاحب الشبكة: له خطة وتاريخ انتهاء ودومين فرعي يدخل منه إلى لوحة شبكته."
+              >
+                <button className="primary-button" onClick={openForm}>
+                  <Plus size={17} />
+                  إضافة مدير
+                </button>
+              </EmptyState>
+            ))}
         </div>
       </section>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -327,12 +341,13 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
   if (!manager) {
     return (
       <DashboardShell title="المدراء">
-        <div className="empty-state">
-          <p>هذا المدير غير موجود.</p>
-          <Link to="/managers" className="text-link" style={{ marginTop: 14 }}>
-            العودة إلى المدراء
-          </Link>
-        </div>
+        <section className="panel">
+          <EmptyState icon={UserCog} title="هذا المدير غير موجود">
+            <Link to="/managers" className="secondary-button">
+              العودة إلى المدراء
+            </Link>
+          </EmptyState>
+        </section>
       </DashboardShell>
     );
   }

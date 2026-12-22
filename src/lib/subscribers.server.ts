@@ -1,6 +1,10 @@
+import { randomInt } from "node:crypto";
 import {
   allowedRouterIps,
+  batchError,
   canAddSubscriber,
+  cardUsed,
+  generateCards,
   isoToday,
   normalizeMac,
   packageError,
@@ -8,6 +12,8 @@ import {
   speedLabel,
   subscriberError,
   subscriberState,
+  type BatchInput,
+  type CardBatch,
   type Manager,
   type Package,
   type Plan,
@@ -27,7 +33,17 @@ type PackageRow = {
   down_mbps: number;
   up_mbps: number;
   days: number;
+  hours: number;
+  server_id: number | null;
   price: string;
+};
+type BatchRow = {
+  id: number;
+  manager_id: number;
+  name: string;
+  package_id: number;
+  price: string;
+  created_at: string;
 };
 type SubscriberRow = {
   id: number;
@@ -46,6 +62,8 @@ type SubscriberRow = {
   mobile: string;
   address: string;
   notes: string;
+  batch_id: number | null;
+  lock_mac: boolean;
 };
 type RouterRow = { id: number; ip: string; state: "accepted" | "pending" | "stopped" };
 
@@ -56,8 +74,22 @@ const toPackage = (row: PackageRow): Package => ({
   downMbps: row.down_mbps,
   upMbps: row.up_mbps,
   days: row.days,
+  hours: row.hours,
+  serverId: row.server_id,
   price: Number(row.price),
 });
+
+const toBatch = (row: BatchRow): CardBatch => ({
+  id: row.id,
+  managerId: row.manager_id,
+  name: row.name,
+  packageId: row.package_id,
+  price: Number(row.price),
+  createdAt: row.created_at,
+});
+
+const PACKAGE_COLUMNS = `id::int as id, manager_id::int as manager_id, name, down_mbps, up_mbps, days,
+  hours, server_id::int as server_id, price::text as price`;
 
 const toSubscriber = (row: SubscriberRow): Subscriber => ({
   id: row.id,
@@ -76,6 +108,8 @@ const toSubscriber = (row: SubscriberRow): Subscriber => ({
   mobile: row.mobile,
   address: row.address,
   notes: row.notes,
+  batchId: row.batch_id,
+  lockMac: row.lock_mac,
   onlineServerId: null,
   ip: null,
   usedBytes: 0,
@@ -89,7 +123,7 @@ async function readSubscribers(scope: number | null, ids?: number[]): Promise<Su
     select id::int as id, manager_id::int as manager_id, package_id::int as package_id,
            server_id::int as server_id, service, username, password, first_name, last_name,
            sessions, mac, to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, mobile,
-           address, notes
+           address, notes, batch_id::int as batch_id, lock_mac
     from subscribers
     where (${scope}::bigint is null or manager_id = ${scope})
       and (${ids ?? null}::bigint[] is null or id = any(${ids ?? null}::bigint[]))
@@ -135,13 +169,46 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
 /** Packages and subscribers the account may see: one network for a manager. */
 export async function loadNetworkData(
   scope: number | null,
-): Promise<{ packages: Package[]; subscribers: Subscriber[] }> {
-  const packages = await db()<PackageRow[]>`
-    select id::int as id, manager_id::int as manager_id, name, down_mbps, up_mbps, days,
-           price::text as price
+): Promise<{ packages: Package[]; subscribers: Subscriber[]; batches: CardBatch[] }> {
+  const sql = db();
+  const packages = await sql<PackageRow[]>`
+    select ${sql.unsafe(PACKAGE_COLUMNS)}
     from packages where ${scope}::bigint is null or manager_id = ${scope} order by id`;
-  const subscribers = await addReadings(await readSubscribers(scope), scope);
-  return { packages: packages.map(toPackage), subscribers };
+  const batches = await sql<BatchRow[]>`
+    select id::int as id, manager_id::int as manager_id, name, package_id::int as package_id,
+           price::text as price, to_char(created_at, 'YYYY-MM-DD') as created_at
+    from card_batches where ${scope}::bigint is null or manager_id = ${scope} order by id desc`;
+  const subscribers = await bindCardDevices(await addReadings(await readSubscribers(scope), scope));
+  return { packages: packages.map(toPackage), subscribers, batches: batches.map(toBatch) };
+}
+
+/**
+ * A card that locks to its first device learns that device from the first session
+ * FreeRADIUS recorded for it; from then on RADIUS refuses any other device.
+ */
+async function bindCardDevices(list: Subscriber[]): Promise<Subscriber[]> {
+  const waiting = list.filter((s) => s.lockMac && s.mac === "" && cardUsed(s));
+  if (!hasRadius() || waiting.length === 0) return list;
+  try {
+    const first = await radiusDb()<{ username: string; mac: string }[]>`
+      select distinct on (username) username, callingstationid as mac from radacct
+      where username = any(${waiting.map((s) => s.username)}) and callingstationid <> ''
+      order by username, acctstarttime`;
+    const macOf = new Map(first.map((f) => [f.username, normalizeMac(f.mac)]));
+    const bound = waiting.filter((s) => macOf.get(s.username));
+    if (bound.length === 0) return list;
+    const sql = db();
+    for (const s of bound) {
+      await sql`update subscribers set mac = ${macOf.get(s.username) ?? ""} where id = ${s.id}`;
+    }
+    for (const managerId of new Set(bound.map((s) => s.managerId))) {
+      await syncRadius(managerId, bound.filter((s) => s.managerId === managerId).map((s) => s.id));
+    }
+    return list.map((s) => (macOf.get(s.username) && s.lockMac && s.mac === "" ? { ...s, mac: macOf.get(s.username) ?? "" } : s));
+  } catch (error) {
+    console.error("card device binding failed", error);
+    return list;
+  }
 }
 
 const chunks = <T>(list: T[], size: number): T[][] =>
@@ -167,9 +234,7 @@ export async function syncRadius(
     const manager = managers[0];
     const subscribers = manager ? await readSubscribers(managerId, ids) : [];
     const packages = await sql<PackageRow[]>`
-      select id::int as id, manager_id::int as manager_id, name, down_mbps, up_mbps, days,
-             price::text as price
-      from packages where manager_id = ${managerId}`;
+      select ${sql.unsafe(PACKAGE_COLUMNS)} from packages where manager_id = ${managerId}`;
     const routers = await sql<RouterRow[]>`
       select id::int as id, host(tunnel_ip) as ip, state from servers
       where manager_id = ${managerId}`;
@@ -178,11 +243,12 @@ export async function syncRadius(
     const check: { username: string; attribute: string; op: string; value: string }[] = [];
     const reply: typeof check = [];
     for (const sub of subscribers) {
+      const pkg = byId.get(sub.packageId);
       const rows = radiusRows(
         sub,
-        byId.get(sub.packageId),
+        pkg,
         { expiresAt: manager?.expires_at ?? "1970-01-01", suspended: manager?.suspended ?? true },
-        allowedRouterIps(sub, servers),
+        allowedRouterIps(sub, servers, pkg),
       );
       for (const row of rows.check) check.push({ username: sub.username, ...row });
       for (const row of rows.reply) reply.push({ username: sub.username, ...row });
@@ -212,6 +278,7 @@ type PgError = { code?: string; constraint_name?: string };
 const DUPLICATE: Record<string, string> = {
   subscribers_username_key: "اسم المستخدم مستخدم لمشترك آخر. اختر اسماً مختلفاً.",
   packages_manager_id_name_key: "يوجد باقة بهذا الاسم في الشبكة.",
+  card_batches_manager_id_name_key: "يوجد دفعة بهذا الاسم في الشبكة.",
 };
 
 const mayUse = (user: SessionUser, managerId: number) =>
@@ -237,7 +304,7 @@ async function change(
       return { ok: false, error: DUPLICATE[pg.constraint_name ?? ""] ?? "القيمة مستخدمة من قبل." };
     }
     if (pg.code === "23503") {
-      return { ok: false, error: "لا يمكن حذف باقة عليها مشتركون. انقلهم إلى باقة أخرى أولاً." };
+      return { ok: false, error: "لا يمكن حذف باقة عليها مشتركون أو كروت. انقلهم إلى باقة أخرى أولاً." };
     }
     console.error(error);
     return { ok: false, error: "تعذّر الحفظ في قاعدة البيانات. حاول مرة أخرى." };
@@ -252,19 +319,29 @@ export const savePackage = (input: PackageInput) =>
     const problem = packageError(input);
     if (problem) return problem;
     const sql = db();
+    if (input.serverId !== null) {
+      const router = await sql`
+        select 1 from servers where id = ${input.serverId} and manager_id = ${input.managerId}`;
+      if (router.length === 0) return "السيرفر المختار ليس من سيرفرات هذه الشبكة.";
+    }
+    const row = {
+      name: input.name,
+      down_mbps: input.downMbps,
+      up_mbps: input.upMbps,
+      days: input.days,
+      hours: input.hours,
+      server_id: input.serverId,
+      price: input.price,
+    };
     if (input.id === null) {
-      await sql`
-        insert into packages (manager_id, name, down_mbps, up_mbps, days, price)
-        values (${input.managerId}, ${input.name}, ${input.downMbps}, ${input.upMbps},
-                ${input.days}, ${input.price})`;
+      await sql`insert into packages ${sql({ ...row, manager_id: input.managerId })}`;
     } else {
       const done = await sql`
-        update packages set name = ${input.name}, down_mbps = ${input.downMbps},
-               up_mbps = ${input.upMbps}, days = ${input.days}, price = ${input.price}
+        update packages set ${sql(row)}
         where id = ${input.id} and manager_id = ${input.managerId} returning id`;
       if (done.length === 0) return "هذه الباقة غير موجودة.";
     }
-    // A changed speed reaches every subscriber of the package.
+    // A changed speed, time or router reaches every subscriber of the package.
     return { managerId: input.managerId };
   });
 
@@ -280,7 +357,10 @@ export const deletePackage = (id: number) =>
     return { managerId: owner, ids: [] };
   });
 
-export type SubscriberInput = Omit<Subscriber, "id" | "onlineServerId" | "ip" | "usedBytes"> & {
+export type SubscriberInput = Omit<
+  Subscriber,
+  "id" | "onlineServerId" | "ip" | "usedBytes" | "batchId" | "lockMac"
+> & {
   id: number | null;
 };
 
@@ -349,8 +429,9 @@ async function newSubscriberBlock(managerId: number): Promise<string | null> {
   if (manager.expires_at < today) return `انتهى اشتراك الشبكة بتاريخ ${manager.expires_at}.`;
   const counted = await sql<{ n: number }[]>`
     select count(*)::int as n from subscribers
-    where manager_id = ${managerId} and not suspended and expires_at >= ${today}`;
-  const active = counted[0]?.n ?? 0;
+    where manager_id = ${managerId} and batch_id is null and not suspended
+      and expires_at >= ${today}`;
+  const active = (counted[0]?.n ?? 0) + (await usedCards(managerId, today));
   const plan: Plan | undefined =
     manager.max_active === null
       ? undefined
@@ -366,6 +447,88 @@ async function newSubscriberBlock(managerId: number): Promise<string | null> {
   }
   return null;
 }
+
+/** Working cards of the network that someone has connected with: these count as subscribers. */
+async function usedCards(managerId: number, today: string): Promise<number> {
+  if (!hasRadius()) return 0;
+  const cards = await db()<{ username: string }[]>`
+    select username from subscribers
+    where manager_id = ${managerId} and batch_id is not null and not suspended
+      and expires_at >= ${today}`;
+  if (cards.length === 0) return 0;
+  const used = await radiusDb()<{ n: number }[]>`
+    select count(distinct username)::int as n from radacct
+    where username = any(${cards.map((c) => c.username)})`;
+  return used[0]?.n ?? 0;
+}
+
+/** Generates a batch of cards: each card is an account FreeRADIUS accepts at once. */
+export const createBatch = (input: BatchInput) =>
+  change("batch_created", async (user) => {
+    if (!mayUse(user, input.managerId)) return NOT_YOURS;
+    const sql = db();
+    const packages = await sql<{ id: number }[]>`
+      select id::int as id from packages where manager_id = ${input.managerId}`;
+    const servers = await sql<{ id: number }[]>`
+      select id::int as id from servers where manager_id = ${input.managerId}`;
+    const problem = batchError(input, packages, servers);
+    if (problem) return problem;
+    const block = await newSubscriberBlock(input.managerId);
+    if (block) return block;
+    // Names are drawn a little wide, then the ones another account holds are dropped.
+    const drawn = generateCards({ ...input, count: Math.ceil(input.count * 1.2) + 5 }, () => false, randomInt);
+    const held = await sql<{ username: string }[]>`
+      select username from subscribers where username = any(${drawn.map((c) => c.username)})`;
+    const busy = new Set(held.map((h) => h.username));
+    const cards = drawn.filter((c) => !busy.has(c.username)).slice(0, input.count);
+    if (cards.length < input.count) {
+      return "تعذّر إيجاد أسماء مستخدمين كافية غير مستخدمة. زد طول اسم المستخدم أو غيّر البادئة.";
+    }
+    const name = input.name.trim();
+    const ids = await sql.begin(async (tx) => {
+      const made = await tx<{ id: number }[]>`
+        insert into card_batches (manager_id, name, package_id, price)
+        values (${input.managerId}, ${name}, ${input.packageId}, ${input.price})
+        returning id::int as id`;
+      const batchId = made[0]?.id ?? 0;
+      const rows = cards.map((card) => ({
+        manager_id: input.managerId,
+        package_id: input.packageId,
+        server_id: input.serverId,
+        service: input.service,
+        username: card.username,
+        password: card.password,
+        first_name: name,
+        sessions: input.sessions,
+        expires_at: input.expiresAt,
+        batch_id: batchId,
+        lock_mac: input.lockMac,
+      }));
+      const out: number[] = [];
+      for (const part of chunks(rows, 500)) {
+        const saved = await tx<{ id: number }[]>`
+          insert into subscribers ${tx(part)} returning id::int as id`;
+        out.push(...saved.map((r) => r.id));
+      }
+      return out;
+    });
+    return { managerId: input.managerId, ids };
+  });
+
+export const deleteBatch = (id: number) =>
+  change("batch_deleted", async (user) => {
+    const sql = db();
+    const rows = await sql<{ manager_id: number }[]>`
+      select manager_id::int as manager_id from card_batches where id = ${id}`;
+    const owner = rows[0]?.manager_id;
+    if (owner === undefined) return "هذه الدفعة غير موجودة.";
+    if (!mayUse(user, owner)) return NOT_YOURS;
+    const cards = await sql<{ username: string }[]>`
+      select username from subscribers where batch_id = ${id}`;
+    // The cards go with their batch (ON DELETE CASCADE).
+    await sql`delete from card_batches where id = ${id}`;
+    return { managerId: owner, ids: [], removed: cards.map((c) => c.username) };
+  });
 
 /** The subscribers among `ids` the account may change, grouped under their one network. */
 async function owned(
@@ -423,7 +586,8 @@ export async function lookupUsage(username: string, password: string): Promise<U
     select s.id::int as id, s.manager_id::int as manager_id, s.package_id::int as package_id,
            s.server_id::int as server_id, s.service, s.username, s.password, s.first_name,
            s.last_name, s.sessions, s.mac, to_char(s.expires_at, 'YYYY-MM-DD') as expires_at,
-           s.suspended, s.mobile, s.address, s.notes, p.down_mbps, p.up_mbps
+           s.suspended, s.mobile, s.address, s.notes, s.batch_id::int as batch_id, s.lock_mac,
+           p.down_mbps, p.up_mbps
     from subscribers s join packages p on p.id = s.package_id where s.username = ${username}`;
   const row = rows[0];
   if (!row || row.password !== password) {

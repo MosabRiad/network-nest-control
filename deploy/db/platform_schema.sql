@@ -86,6 +86,25 @@ CREATE TABLE IF NOT EXISTS subscribers (
 );
 CREATE INDEX IF NOT EXISTS subscribers_manager_idx ON subscribers (manager_id);
 
+-- Packages: connection time (hours, 0 = no limit) and the one router (NAS) a package works on.
+ALTER TABLE packages ADD COLUMN IF NOT EXISTS hours integer NOT NULL DEFAULT 0 CHECK (hours >= 0);
+ALTER TABLE packages ADD COLUMN IF NOT EXISTS server_id bigint REFERENCES servers(id) ON DELETE SET NULL;
+
+-- Cards are generated in batches. Each card is a row of subscribers that points at its batch.
+CREATE TABLE IF NOT EXISTS card_batches (
+  id         bigserial PRIMARY KEY,
+  manager_id bigint NOT NULL REFERENCES managers(id) ON DELETE CASCADE,
+  name       text NOT NULL,
+  package_id bigint NOT NULL REFERENCES packages(id) ON DELETE RESTRICT,
+  price      numeric(12,2) NOT NULL DEFAULT 0 CHECK (price >= 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (manager_id, name)
+);
+ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS batch_id bigint REFERENCES card_batches(id) ON DELETE CASCADE;
+-- A card that locks itself to the first device that uses it.
+ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS lock_mac boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS subscribers_batch_idx ON subscribers (batch_id);
+
 CREATE TABLE IF NOT EXISTS settings (
   key   text PRIMARY KEY,
   value jsonb NOT NULL

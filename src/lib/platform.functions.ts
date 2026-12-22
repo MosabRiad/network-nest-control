@@ -179,11 +179,42 @@ export const savePackage = createServerFn({ method: "POST" })
         downMbps: z.number().int().min(0).max(10_000),
         upMbps: z.number().int().min(0).max(10_000),
         days: z.number().int().min(1).max(3650),
+        hours: z.number().int().min(0).max(100_000),
+        serverId: id.nullable(),
         price: z.number().min(0).max(1_000_000_000),
       })
       .parse(d),
   )
   .handler(({ data }) => (hasDatabase() ? network.savePackage(data) : offline()));
+
+export const createBatch = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        managerId: id,
+        name: text(60),
+        packageId: id,
+        serverId: id.nullable(),
+        service: z.enum(["any", "hotspot", "pppoe"]),
+        price: z.number().min(0).max(1_000_000_000),
+        sessions: z.number().int().min(1).max(50),
+        count: z.number().int().min(1).max(1000),
+        prefix: z.string().regex(/^[A-Za-z0-9._-]{0,12}$/),
+        userLength: z.number().int().min(4).max(16),
+        passLength: z.number().int().min(4).max(16),
+        charset: z.enum(["digits", "mixed"]),
+        samePassword: z.boolean(),
+        fixedPassword: z.string().max(64),
+        lockMac: z.boolean(),
+        expiresAt: day,
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => (hasDatabase() ? network.createBatch(data) : offline()));
+
+export const deleteBatch = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id }).parse(d))
+  .handler(({ data }) => (hasDatabase() ? network.deleteBatch(data.id) : offline()));
 
 export const deletePackage = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id }).parse(d))
