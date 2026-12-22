@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUpLeft, Cpu, Server, UserCheck, UserCog, Users, Wifi } from "lucide-react";
 import { demoHost } from "./data";
 import { isoToday, managerSummary } from "./rules";
-import { DashboardShell, DemoNote, PageHeading } from "./shell";
+import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { Badge, Kpi, LossValue, PingValue, RadiusBadge } from "./ui";
 
@@ -27,7 +27,6 @@ export function Overview() {
           السيرفرات
         </Link>
       </PageHeading>
-      <DemoNote />
       <div className="kpi-grid">
         <Kpi
           label="المدراء"
@@ -49,7 +48,7 @@ export function Overview() {
           tone="orange"
         />
         <Kpi label="المتصلون الآن" value={n(total((s) => s.online))} icon={Wifi} tone="pink" />
-        <Kpi label="معالج الخادم" value={`${demoHost.cpu}%`} icon={Cpu} hint="قراءة تجريبية" />
+        <Kpi label="معالج الخادم" value={`${demoHost.cpu}%`} icon={Cpu} />
       </div>
       <section className="panel">
         <div className="panel-header">

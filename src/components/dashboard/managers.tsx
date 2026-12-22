@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { addDays, daysLeft, isoToday, managerSummary } from "./rules";
-import { DashboardShell, DemoNote, PageHeading, SearchField } from "./shell";
+import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
 import { FormSelect, Kpi, Meter, RadiusBadge, ServerCard } from "./ui";
 
@@ -64,7 +64,6 @@ export function ManagersPage() {
           إضافة مدير
         </button>
       </PageHeading>
-      <DemoNote />
       <div className="kpi-grid">
         <Kpi label="إجمالي المدراء" value={n(managers.length)} icon={UserCog} />
         <Kpi
@@ -165,9 +164,7 @@ export function ManagersPage() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent dir="rtl">
           <DialogTitle>إضافة مدير</DialogTitle>
-          <DialogDescription>
-            حساب صاحب شبكة بخطة وتاريخ انتهاء. إضافة تجريبية لا تُحفظ.
-          </DialogDescription>
+          <DialogDescription>حساب صاحب شبكة بخطة وتاريخ انتهاء.</DialogDescription>
           <form
             className="edit-form"
             onSubmit={(e) => {
@@ -260,7 +257,7 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
     return (
       <DashboardShell title="المدراء">
         <div className="empty-state">
-          <p>هذا المدير غير موجود. البيانات التجريبية تعود لأصلها بعد تحديث الصفحة.</p>
+          <p>هذا المدير غير موجود.</p>
           <Link to="/managers" className="text-link" style={{ marginTop: 14 }}>
             العودة إلى المدراء
           </Link>

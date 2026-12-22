@@ -309,6 +309,8 @@ export const demoSubscribers: Subscriber[] = [
 
 export type PlatformSettings = LinkSettings & {
   platformName: string;
+  domain: string;
+  vpsIp: string;
   timezone: string;
   defaultTunnel: Tunnel;
   sessionMinutes: number;
@@ -320,9 +322,10 @@ export type PlatformSettings = LinkSettings & {
 
 export const demoSettings: PlatformSettings = {
   platformName: "كرتي اونلاين",
+  domain: "karty.tech",
+  vpsIp: "191.45.12.60",
   timezone: "Asia/Hebron",
-  // Placeholder until the VPS and domain exist.
-  vpnHost: "vpn.example.com",
+  vpnHost: "vpn.karty.tech",
   radiusIp: "10.143.0.1",
   coaPort: 3799,
   interim: "3m",

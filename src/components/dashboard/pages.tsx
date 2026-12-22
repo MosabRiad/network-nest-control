@@ -4,7 +4,7 @@ import { ArrowLeft, Server, ShieldCheck, UserCheck, Users, Wifi } from "lucide-r
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { demoSubscribers, type Subscriber } from "./data";
 import { isoToday, managerSummary } from "./rules";
-import { DashboardShell, DemoNote, PageHeading, SearchField } from "./shell";
+import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
 import { Badge, FormSelect, Kpi, Meter, RadiusBadge, ServerCard, type Tone } from "./ui";
 
@@ -98,12 +98,12 @@ export function SubscriberTable({ managerId }: { managerId?: number }) {
         {!filtered.length && <div className="empty-state">لا يوجد مشتركون يطابقون البحث.</div>}
       </div>
       <div className="table-footer">
-        عرض {filtered.length} من {visible.length} مشتركين تجريبيين
+        عرض {filtered.length} من {visible.length} مشترك
       </div>
       <Dialog open={!!detail} onOpenChange={(open) => !open && setDetail(null)}>
         <DialogContent dir="rtl">
           <DialogTitle>{detail?.name}</DialogTitle>
-          <DialogDescription>تفاصيل الاشتراك التجريبي</DialogDescription>
+          <DialogDescription>تفاصيل الاشتراك</DialogDescription>
           {detail && (
             <dl className="detail-grid">
               <dt>اسم المستخدم</dt>
@@ -133,7 +133,6 @@ export function SubscribersPage() {
         title="المشتركون"
         description="مشتركو كل شبكة وسيرفرها، مع حالة الاتصال والاستهلاك."
       />
-      <DemoNote />
       <SubscriberTable />
     </DashboardShell>
   );
@@ -170,13 +169,9 @@ export function CustomerPage() {
           العودة إلى الإدارة
         </Link>
       </PageHeading>
-      <DemoNote>
-        معاينة من جهة الإدارة — اختيار الشبكة هنا للعرض فقط، والعزل الفعلي بين الحسابات يتم عند
-        تفعيل تسجيل الدخول على خادمك.
-      </DemoNote>
       <div style={{ maxWidth: 320, marginBottom: 22 }}>
         <FormSelect
-          label="معاينة لوحة الشبكة"
+          label="اختر الشبكة"
           value={String(manager.id)}
           onChange={setPicked}
           options={managers.map((m) => ({
@@ -228,7 +223,6 @@ export function ReportsPage() {
   return (
     <DashboardShell title="التقارير">
       <PageHeading title="التقارير" description="استخدام حدود الخطط والمتصلون على كل سيرفر." />
-      <DemoNote />
       <section className="panel" style={{ padding: 21 }}>
         <h2>استخدام حد المشتركين لكل شبكة</h2>
         {managers.map((m) => {

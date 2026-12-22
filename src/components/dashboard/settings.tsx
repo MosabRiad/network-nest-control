@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, DatabaseBackup, Link2, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import type { PlatformSettings } from "./data";
-import { DashboardShell, DemoNote, PageHeading } from "./shell";
+import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { FormSelect } from "./ui";
 
@@ -27,10 +27,6 @@ export function SettingsPage() {
   return (
     <DashboardShell title="إعدادات النظام">
       <PageHeading title="إعدادات النظام" description="كل إعدادات المنصة في مكان واحد." />
-      <DemoNote>
-        الإعدادات تُطبَّق على هذه المعاينة فقط (مثل عنوان الخادم داخل السكريبت) ولا تُحفظ بعد تحديث
-        الصفحة.
-      </DemoNote>
       <div className="settings-tabs">
         {tabs.map((t) => (
           <button key={t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>
@@ -59,6 +55,15 @@ export function SettingsPage() {
                 />
               </label>
               <label>
+                الدومين الرئيسي
+                <input
+                  required
+                  dir="ltr"
+                  value={draft.domain}
+                  onChange={(e) => set({ domain: e.target.value.trim() })}
+                />
+              </label>
+              <label>
                 المنطقة الزمنية
                 <input
                   required
@@ -75,15 +80,28 @@ export function SettingsPage() {
           )}
           {tab === "link" && (
             <>
-              <label>
-                عنوان الخادم العام (VPS) الذي تتصل به الراوترات
-                <input
-                  required
-                  dir="ltr"
-                  value={draft.vpnHost}
-                  onChange={(e) => set({ vpnHost: e.target.value.trim() })}
-                />
-              </label>
+              <div className="form-grid">
+                <label>
+                  عنوان خادم النفق (الذي تتصل به الراوترات)
+                  <input
+                    required
+                    dir="ltr"
+                    value={draft.vpnHost}
+                    onChange={(e) => set({ vpnHost: e.target.value.trim() })}
+                  />
+                </label>
+                <label>
+                  عنوان IPv4 للخادم (VPS)
+                  <input
+                    required
+                    dir="ltr"
+                    pattern="\d{1,3}(\.\d{1,3}){3}"
+                    title="عنوان IPv4 مثل 191.45.12.60"
+                    value={draft.vpsIp}
+                    onChange={(e) => set({ vpsIp: e.target.value.trim() })}
+                  />
+                </label>
+              </div>
               <div className="form-grid">
                 <label>
                   عنوان الريديس داخل النفق
@@ -175,9 +193,6 @@ export function SettingsPage() {
                   onCheckedChange={(twoFactor) => set({ twoFactor })}
                 />
               </div>
-              <div className="info-box">
-                هذه الخيارات تُفعَّل مع تسجيل الدخول الحقيقي على خادمك؛ المعاينة الحالية بلا حسابات.
-              </div>
             </>
           )}
           {tab === "backup" && (
@@ -215,7 +230,7 @@ export function SettingsPage() {
             <Check size={17} />
             حفظ الإعدادات
           </button>
-          {saved && <p className="form-success">تم تطبيق الإعدادات على هذه المعاينة.</p>}
+          {saved && <p className="form-success">تم حفظ الإعدادات.</p>}
         </form>
       </section>
     </DashboardShell>

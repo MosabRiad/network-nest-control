@@ -19,7 +19,6 @@ import {
   Users,
   Wifi,
   X,
-  Zap,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { daysLeft, isoToday, managerSummary } from "./rules";
@@ -44,6 +43,7 @@ export function DashboardShell({
 }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { managers, plans, servers } = useDemo();
+  const { settings } = useDemo();
   const [mobile, setMobile] = useState(false);
   const [notice, setNotice] = useState(false);
   const [help, setHelp] = useState(false);
@@ -126,7 +126,7 @@ export function DashboardShell({
             <span className="profile-avatar">إ</span>
             <div>
               <strong>إدارة المنصة</strong>
-              <small>عرض تجريبي بدون تسجيل دخول</small>
+              <small>مدير النظام</small>
             </div>
             <Link to="/login" aria-label="تسجيل الخروج">
               <LogOut size={17} />
@@ -150,7 +150,6 @@ export function DashboardShell({
             <strong>{title}</strong>
           </div>
           <div className="topbar-actions">
-            <span className="demo-pill">بيانات تجريبية</span>
             <button className="icon-button" aria-label="الإشعارات" onClick={() => setNotice(true)}>
               <Bell size={19} />
               {alerts.length > 0 && <i />}
@@ -170,14 +169,15 @@ export function DashboardShell({
         <footer>
           <span>كرتي اونلاين · إدارة RADIUS وسيرفرات MikroTik</span>
           <span>
-            <span className="status-dot" /> جميع البيانات المعروضة تجريبية
+            <span className="status-dot" /> <span dir="ltr">{settings.domain}</span> ·{" "}
+            <span dir="ltr">{settings.vpsIp}</span>
           </span>
         </footer>
       </div>
       <Dialog open={notice} onOpenChange={setNotice}>
         <DialogContent dir="rtl">
           <DialogTitle>الإشعارات</DialogTitle>
-          <DialogDescription>شبكات تحتاج متابعة حسب البيانات التجريبية الحالية.</DialogDescription>
+          <DialogDescription>الشبكات التي تحتاج متابعة حالياً.</DialogDescription>
           {alerts.length === 0 && <p className="help-copy">لا توجد تنبيهات.</p>}
           {alerts.map((a) => (
             <div className="notification" key={a.id}>
@@ -195,11 +195,10 @@ export function DashboardShell({
       <Dialog open={help} onOpenChange={setHelp}>
         <DialogContent dir="rtl">
           <DialogTitle>مرحباً بك في كرتي اونلاين</DialogTitle>
-          <DialogDescription>نسخة لمراجعة الشاشات قبل ربطها بخادمك.</DialogDescription>
+          <DialogDescription>دليل البدء السريع لإدارة السيرفرات والمدراء.</DialogDescription>
           <p className="help-copy">
             أضف مديراً من صفحة المدراء، ثم أضف له سيرفراً من صفحة السيرفرات وانسخ سكريبت التفعيل إلى
-            Terminal المايكروتيك. الأرقام المعروضة تجريبية، ولا يوجد اتصال فعلي بالراوترات أو بخادم
-            FreeRADIUS بعد.
+            Terminal المايكروتيك لربطه بخادم النفق (<span dir="ltr">{settings.vpnHost}</span>).
           </p>
           <Link to="/servers" className="primary-button" onClick={() => setHelp(false)}>
             افتح صفحة السيرفرات <ArrowUpLeft size={17} />
@@ -248,17 +247,6 @@ export function SearchField({
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
-    </div>
-  );
-}
-
-export function DemoNote({ children }: { children?: ReactNode }) {
-  return (
-    <div className="demo-note">
-      <Zap size={16} />
-      <span>
-        {children ?? "بيانات تجريبية — التغييرات هنا للمعاينة فقط ولا تُحفظ بعد تحديث الصفحة."}
-      </span>
     </div>
   );
 }

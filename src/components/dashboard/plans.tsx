@@ -3,7 +3,7 @@ import { Layers, Pencil, Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import type { Plan } from "./rules";
-import { DashboardShell, DemoNote, PageHeading } from "./shell";
+import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 
 const shown = (limit: number) => (limit > 0 ? limit.toLocaleString("en-US") : "بلا حد");
@@ -35,10 +35,6 @@ export function PlansPage() {
           إضافة خطة
         </button>
       </PageHeading>
-      <DemoNote>
-        عند وصول شبكة لحد خطتها: مشتركوها الحاليون يكملون، ولا يُقبل مشترك جديد لهذه الشبكة فقط.
-        الأسعار مؤجلة مع الفواتير.
-      </DemoNote>
       <div className="pricing-grid">
         {plans.map((p) => (
           <section className="panel pricing-card" key={p.id}>

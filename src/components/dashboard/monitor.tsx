@@ -2,7 +2,7 @@ import { Cpu, HardDrive, MemoryStick, Network, Play, Power, RotateCw, Square } f
 import { useState } from "react";
 import { demoHost, serviceInfo, type ServiceKey } from "./data";
 import { isoToday, managerSummary } from "./rules";
-import { DashboardShell, DemoNote, PageHeading } from "./shell";
+import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { Badge, Kpi, Meter, PingValue, RadiusBadge } from "./ui";
 
@@ -18,9 +18,6 @@ export function MonitorPage() {
         title="المراقبة والخدمات"
         description="استهلاك الخادم، حالة الخدمات، وريديس كل شبكة لوحدها."
       />
-      <DemoNote>
-        قراءات وأزرار تجريبية — التحكم الفعلي بالخدمات يعمل بعد ربط المنصة بخادمك (VPS).
-      </DemoNote>
       <div className="kpi-grid">
         <Kpi label="معالج الخادم" value={`${demoHost.cpu}%`} icon={Cpu} />
         <Kpi label="الذاكرة" value={`${demoHost.ram}%`} icon={MemoryStick} tone="blue" />
@@ -74,7 +71,7 @@ export function MonitorPage() {
                   إعادة التشغيل
                 </button>
               </div>
-              {restarted === key && <p className="form-success">تمت إعادة التشغيل (تجريبياً).</p>}
+              {restarted === key && <p className="form-success">تمت إعادة التشغيل.</p>}
             </section>
           );
         })}

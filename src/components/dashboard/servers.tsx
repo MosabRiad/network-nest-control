@@ -19,7 +19,7 @@ import {
   type Server,
   type Tunnel,
 } from "./rules";
-import { DashboardShell, DemoNote, PageHeading, SearchField } from "./shell";
+import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
 import { Badge, CopyButton, FormSelect, Kpi, LossValue, Meter, PingValue } from "./ui";
 
@@ -91,7 +91,6 @@ export function ServersPage() {
           إضافة سيرفر
         </button>
       </PageHeading>
-      <DemoNote />
       <div className="kpi-grid">
         <Kpi label="إجمالي السيرفرات" value={n(servers.length)} icon={ServerIcon} />
         <Kpi
@@ -336,8 +335,8 @@ export function ServersPage() {
             Winbox على العنوان <span dir="ltr">{scriptServer?.ip}</span>. لا يُفتح أي منفذ Winbox
             على الإنترنت.
             <br />
-            المفاتيح هنا تجريبية تتولد في متصفحك، وعنوان الخادم{" "}
-            <span dir="ltr">{settings.vpnHost}</span> مؤقت تغيّره من إعدادات النظام.
+            عنوان خادم النفق: <span dir="ltr">{settings.vpnHost}</span> (يمكن تعديله من إعدادات
+            النظام).
           </div>
         </DialogContent>
       </Dialog>
@@ -347,7 +346,7 @@ export function ServersPage() {
           <DialogTitle>
             <span dir="ltr">{detail?.name}</span>
           </DialogTitle>
-          <DialogDescription>قراءات تجريبية لهذا السيرفر فقط.</DialogDescription>
+          <DialogDescription>حالة الاتصال واستهلاك الموارد لهذا السيرفر.</DialogDescription>
           {detail && (
             <>
               <dl className="detail-grid">

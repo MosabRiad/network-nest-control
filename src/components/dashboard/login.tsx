@@ -81,10 +81,6 @@ export function LoginPage() {
             <Gauge size={18} />
             متابعة استهلاك المشتركين اضغط هنا
           </Link>
-          <div className="info-box login-note">
-            معاينة للشاشة: لا يوجد تحقق من الحسابات بعد، وأي بيانات تفتح العرض التجريبي. تسجيل
-            الدخول الحقيقي يُفعَّل عند ربط المنصة بخادمك.
-          </div>
         </div>
       </div>
       <div className="login-visual" aria-hidden="true">
@@ -147,7 +143,7 @@ export function UsagePage() {
         </form>
         {asked !== null && !found && (
           <p className="form-error" style={{ marginTop: 16 }}>
-            لا يوجد مشترك بهذا الاسم في البيانات التجريبية.
+            لا يوجد مشترك بهذا الاسم.
           </p>
         )}
         {found && (
@@ -176,9 +172,6 @@ export function UsagePage() {
             <dd dir="ltr">{found.expiry}</dd>
           </dl>
         )}
-        <div className="info-box" style={{ marginTop: 16 }}>
-          بيانات تجريبية — جرّب الاسم <span dir="ltr">mahmoud.ah</span>.
-        </div>
         <Link to="/login" className="text-link" style={{ marginTop: 16 }}>
           العودة إلى تسجيل الدخول
         </Link>
