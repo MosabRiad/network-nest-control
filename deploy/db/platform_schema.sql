@@ -105,6 +105,24 @@ ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS batch_id bigint REFERENCES card
 ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS lock_mac boolean NOT NULL DEFAULT false;
 CREATE INDEX IF NOT EXISTS subscribers_batch_idx ON subscribers (batch_id);
 
+-- Card designs: how a network's cards look when printed. `layout` holds the colours and where
+-- each value sits; the background picture is served by the site, never sent with the lists.
+CREATE TABLE IF NOT EXISTS card_designs (
+  id         bigserial PRIMARY KEY,
+  manager_id bigint NOT NULL REFERENCES managers(id) ON DELETE CASCADE,
+  name       text NOT NULL,
+  width_mm   integer NOT NULL CHECK (width_mm BETWEEN 30 AND 194),
+  height_mm  integer NOT NULL CHECK (height_mm BETWEEN 20 AND 281),
+  layout     jsonb NOT NULL,
+  image      bytea,
+  image_type text,
+  created_by text NOT NULL DEFAULT 'admin',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (manager_id, name)
+);
+CREATE INDEX IF NOT EXISTS card_designs_manager_idx ON card_designs (manager_id);
+
 CREATE TABLE IF NOT EXISTS settings (
   key   text PRIMARY KEY,
   value jsonb NOT NULL

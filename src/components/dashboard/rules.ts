@@ -86,7 +86,15 @@ export type AppPath = "/login" | "/dashboard" | "/customers";
 
 const PUBLIC_PATHS = ["/", "/login", "/usage"];
 /** Pages of a network's own panel. */
-const MANAGER_PATHS = ["/customers", "/subscribers", "/packages", "/cards", "/nas"];
+const MANAGER_PATHS = [
+  "/customers",
+  "/subscribers",
+  "/packages",
+  "/cards",
+  "/nas",
+  "/designs",
+  "/print",
+];
 
 /**
  * Where a visitor is sent instead of `path`, or null when the page may open.
@@ -772,4 +780,167 @@ export function cardState(s: Standing & Reading, today: string): CardState {
 export function toCsv(rows: string[][]): string {
   const cell = (value: string) => `"${value.replace(/"/g, '""')}"`;
   return `\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}`;
+}
+
+// ---------------------------------------------------------------------------
+// Card designs: how a card looks on paper, and how many fit on a printed sheet.
+
+export const DESIGN_FIELDS = ["network", "package", "username", "password", "price", "time"] as const;
+export type DesignField = (typeof DESIGN_FIELDS)[number];
+
+export const DESIGN_FIELD_LABEL: Record<DesignField, string> = {
+  network: "اسم الشبكة",
+  package: "اسم الباقة",
+  username: "اسم المستخدم",
+  password: "كلمة المرور",
+  price: "السعر",
+  time: "الوقت أو الصلاحية",
+};
+
+/** Words printed before a value when the design asks for captions. */
+export const DESIGN_CAPTION: Partial<Record<DesignField, string>> = {
+  username: "المستخدم",
+  password: "كلمة المرور",
+  price: "السعر",
+};
+
+export type FieldLayout = {
+  show: boolean;
+  /** Centre of the text, as a percentage of the card from its left and top edges. */
+  x: number;
+  y: number;
+  /** Text height as a percentage of the card's height. */
+  size: number;
+  color: string;
+};
+
+export type CardDesign = {
+  id: number;
+  managerId: number;
+  name: string;
+  /** Printed size of one card in millimetres. */
+  width: number;
+  height: number;
+  /** Colour behind the card, seen where there is no picture. */
+  background: string;
+  /** Address of the background picture, "" when the card has none. */
+  image: string;
+  /** Print «المستخدم:» and the like before the values. */
+  labels: boolean;
+  /** Written after the price. */
+  currency: string;
+  fields: Record<DesignField, FieldLayout>;
+  createdBy: string;
+  createdAt: string;
+};
+
+export const DESIGN_SIZES = [
+  { id: "small", label: "صغير — 50 × 30 مم", width: 50, height: 30 },
+  { id: "medium", label: "وسط — 70 × 40 مم", width: 70, height: 40 },
+  { id: "large", label: "بطاقة — 85 × 54 مم", width: 85, height: 54 },
+] as const;
+
+/** An A4 sheet in millimetres, with the edge the printer cannot reach and the gap between cards. */
+export const SHEET = { width: 210, height: 297, margin: 8, gap: 2 } as const;
+
+/** A background picture is shrunk in the browser until its text form fits this length. */
+export const MAX_DESIGN_IMAGE_CHARS = 600_000;
+
+/** The design a network starts from, and the one cards print with when it has none. */
+export function defaultDesign(managerId: number): CardDesign {
+  const at = (x: number, y: number, size: number): FieldLayout => ({
+    show: true,
+    x,
+    y,
+    size,
+    color: "#ffffff",
+  });
+  return {
+    id: 0,
+    managerId,
+    name: "",
+    width: 70,
+    height: 40,
+    background: "#0f766e",
+    image: "",
+    labels: true,
+    currency: "₪",
+    fields: {
+      network: at(50, 15, 11),
+      package: at(50, 31, 8),
+      username: at(50, 52, 12),
+      password: at(50, 71, 10),
+      price: at(22, 89, 8),
+      time: at(78, 89, 8),
+    },
+    createdBy: "",
+    createdAt: "",
+  };
+}
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+/** Arabic reason a design cannot be saved, or null. */
+export function designError(design: Omit<CardDesign, "id" | "createdBy" | "createdAt">): string | null {
+  const name = design.name.trim();
+  if (!name) return "اكتب اسم التصميم.";
+  if (name.length > 60) return "اسم التصميم حتى 60 حرفاً.";
+  const maxWidth = SHEET.width - SHEET.margin * 2;
+  const maxHeight = SHEET.height - SHEET.margin * 2;
+  if (!Number.isInteger(design.width) || design.width < 30 || design.width > maxWidth) {
+    return `عرض الكرت من 30 إلى ${maxWidth} مم.`;
+  }
+  if (!Number.isInteger(design.height) || design.height < 20 || design.height > maxHeight) {
+    return `ارتفاع الكرت من 20 إلى ${maxHeight} مم.`;
+  }
+  if (!HEX_COLOR.test(design.background)) return "اختر لون خلفية الكرت.";
+  if (design.currency.length > 8) return "رمز العملة حتى 8 أحرف.";
+  if (design.image.length > MAX_DESIGN_IMAGE_CHARS) return "صورة الخلفية كبيرة. اختر صورة أصغر.";
+  // A card nobody can log in with is not a card.
+  if (!design.fields.username.show) return "اسم المستخدم يجب أن يظهر على الكرت.";
+  for (const field of DESIGN_FIELDS) {
+    const at = design.fields[field];
+    const inside = (n: number) => Number.isFinite(n) && n >= 0 && n <= 100;
+    if (!inside(at.x) || !inside(at.y)) return `موضع «${DESIGN_FIELD_LABEL[field]}» خارج الكرت.`;
+    if (!(at.size >= 3 && at.size <= 40)) return `حجم خط «${DESIGN_FIELD_LABEL[field]}» من 3 إلى 40.`;
+    if (!HEX_COLOR.test(at.color)) return `اختر لون «${DESIGN_FIELD_LABEL[field]}».`;
+  }
+  return null;
+}
+
+/** How many cards of this size fit across and down one A4 sheet. */
+export function sheetLayout(design: Pick<CardDesign, "width" | "height">) {
+  const fit = (room: number, size: number) =>
+    Math.max(0, Math.floor((room - SHEET.margin * 2 + SHEET.gap) / (size + SHEET.gap)));
+  const columns = fit(SHEET.width, design.width);
+  const rows = fit(SHEET.height, design.height);
+  return { columns, rows, perPage: columns * rows };
+}
+
+/** The cards of each printed sheet, in order. */
+export function sheetPages<T>(cards: T[], perPage: number): T[][] {
+  if (perPage < 1) return [];
+  const pages: T[][] = [];
+  for (let i = 0; i < cards.length; i += perPage) pages.push(cards.slice(i, i + perPage));
+  return pages;
+}
+
+export type CardFace = Record<DesignField, string>;
+
+/** The words printed on one card. A package without hours prints its validity in days. */
+export function cardFace(
+  card: Pick<Subscriber, "username" | "password">,
+  price: number,
+  pkg: Pick<Package, "name" | "hours" | "days"> | undefined,
+  network: string,
+  currency: string,
+): CardFace {
+  return {
+    network,
+    package: pkg?.name ?? "",
+    username: card.username,
+    password: card.password,
+    price: `${price.toLocaleString("en-US")} ${currency}`.trim(),
+    time: !pkg ? "" : pkg.hours > 0 ? timeLabel(pkg.hours) : `${pkg.days} يوم`,
+  };
 }

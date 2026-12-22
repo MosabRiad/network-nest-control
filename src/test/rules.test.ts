@@ -5,8 +5,11 @@ import {
   batchError,
   canAddServer,
   canAddSubscriber,
+  cardFace,
   cardState,
   countsAsSubscriber,
+  defaultDesign,
+  designError,
   generateActivationScript,
   generateCards,
   generateCredentials,
@@ -20,6 +23,8 @@ import {
   packageError,
   radiusRows,
   renewedExpiry,
+  sheetLayout,
+  sheetPages,
   subdomainError,
   subdomainFromHost,
   subscriberError,
@@ -516,6 +521,63 @@ describe("card batches", () => {
   it("lets a network's manager open his cards and NAS pages", () => {
     const manager = { role: "manager" as const, username: "m", managerId: 1, subdomain: "riyadh" };
     for (const path of ["/cards", "/nas"]) {
+      expect(accessRedirect({ guarded: true, user: manager, label: "riyadh", path })).toBeNull();
+      expect(accessRedirect({ guarded: true, user: null, label: "riyadh", path })).toBe("/login");
+    }
+  });
+});
+
+describe("card designs and printing", () => {
+  const design = { ...defaultDesign(1), name: "كرت الكافيه" };
+
+  it("fits whole cards on an A4 sheet inside its margins", () => {
+    expect(sheetLayout({ width: 70, height: 40 })).toEqual({ columns: 2, rows: 6, perPage: 12 });
+    expect(sheetLayout({ width: 50, height: 30 })).toEqual({ columns: 3, rows: 8, perPage: 24 });
+    expect(sheetLayout({ width: 85, height: 54 })).toEqual({ columns: 2, rows: 5, perPage: 10 });
+    // 3 × 70 mm with two gaps is 214 mm: wider than the 194 mm between the margins.
+    expect(sheetLayout({ width: 64, height: 40 }).columns).toBe(2);
+    expect(sheetLayout({ width: 63, height: 40 }).columns).toBe(3);
+  });
+
+  it("splits a batch into sheets without losing or repeating a card", () => {
+    const cards = Array.from({ length: 25 }, (_, i) => i);
+    const pages = sheetPages(cards, 12);
+    expect(pages.map((p) => p.length)).toEqual([12, 12, 1]);
+    expect(pages.flat()).toEqual(cards);
+    expect(sheetPages(cards, 0)).toEqual([]);
+  });
+
+  it("accepts the starting design and refuses one that cannot be printed or used", () => {
+    expect(designError(design)).toBeNull();
+    expect(designError({ ...design, name: "  " })).toBe("اكتب اسم التصميم.");
+    expect(designError({ ...design, width: 195 })).toContain("عرض الكرت");
+    expect(designError({ ...design, height: 282 })).toContain("ارتفاع الكرت");
+    expect(designError({ ...design, background: "teal" })).toContain("لون خلفية");
+    const hidden = { ...design.fields, username: { ...design.fields.username, show: false } };
+    expect(designError({ ...design, fields: hidden })).toBe("اسم المستخدم يجب أن يظهر على الكرت.");
+    const outside = { ...design.fields, price: { ...design.fields.price, x: 120 } };
+    expect(designError({ ...design, fields: outside })).toContain("خارج الكرت");
+  });
+
+  it("prints the card's own name, password, price and time", () => {
+    const card = { username: "k48213907", password: "5521" };
+    const timed = cardFace(card, 3, { name: "كرت 5 ساعات", hours: 5, days: 7 }, "شبكة الرياض", "₪");
+    expect(timed).toEqual({
+      network: "شبكة الرياض",
+      package: "كرت 5 ساعات",
+      username: "k48213907",
+      password: "5521",
+      price: "3 ₪",
+      time: "5 ساعة",
+    });
+    // A package without connection hours prints how many days it is valid.
+    expect(cardFace(card, 50, { name: "شهري", hours: 0, days: 30 }, "x", "").time).toBe("30 يوم");
+    expect(cardFace(card, 50, { name: "شهري", hours: 0, days: 30 }, "x", "").price).toBe("50");
+  });
+
+  it("lets a network's manager open his designs and the print page", () => {
+    const manager = { role: "manager" as const, username: "m", managerId: 1, subdomain: "riyadh" };
+    for (const path of ["/designs", "/print"]) {
       expect(accessRedirect({ guarded: true, user: manager, label: "riyadh", path })).toBeNull();
       expect(accessRedirect({ guarded: true, user: null, label: "riyadh", path })).toBe("/login");
     }

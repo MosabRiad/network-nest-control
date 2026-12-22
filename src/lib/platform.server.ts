@@ -11,6 +11,7 @@ import {
 } from "@/components/dashboard/rules";
 import { endSession, readUser, requestLabel, startSession } from "./auth.server";
 import { db } from "./db.server";
+import { loadDesigns } from "./designs.server";
 import { hashPassword, verifyPassword } from "./password.server";
 import type { PlatformData, SaveResult, SignInResult } from "./platform.types";
 import { loadNetworkData, syncRadius } from "./subscribers.server";
@@ -130,6 +131,7 @@ export async function loadData(user: SessionUser): Promise<PlatformData | null> 
     managers: managers.map(toManager),
     servers: servers.map(toServer),
     ...(await loadNetworkData(scope)),
+    designs: await loadDesigns(scope),
     // The tunnel key is the administration's; a manager never receives it.
     settings: scope === null ? settings : { ...settings, ipsecSecret: "" },
   };

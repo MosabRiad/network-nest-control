@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
 import { Check, Copy, type LucideIcon } from "lucide-react";
 import {
   Select,
@@ -271,5 +277,45 @@ export function EmptyState({
       {text && <p>{text}</p>}
       {children && <div className="button-row">{children}</div>}
     </div>
+  );
+}
+
+/**
+ * A number box that can be emptied and retyped: it keeps what was typed and reports a
+ * number only when there is one. Whole numbers unless `step` says otherwise.
+ */
+export function NumberInput({
+  value,
+  onChange,
+  ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type"> & {
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const [text, setText] = useState(String(value));
+  const whole = rest.step === undefined || Number.isInteger(Number(rest.step));
+  const read = (raw: string) => (whole ? Math.floor(Number(raw)) : Number(raw));
+  // A value changed from outside (another field, a reset) replaces what was typed.
+  useEffect(() => {
+    setText((typed) => (typed.trim() !== "" && read(typed) === value ? typed : String(value)));
+    // `read` only depends on `whole`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, whole]);
+  return (
+    <input
+      {...rest}
+      type="number"
+      inputMode={whole ? "numeric" : "decimal"}
+      value={text}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setText(raw);
+        if (raw.trim() !== "" && Number.isFinite(Number(raw))) onChange(read(raw));
+      }}
+      onBlur={(e) => {
+        if (text.trim() === "") setText(String(value));
+        rest.onBlur?.(e);
+      }}
+    />
   );
 }

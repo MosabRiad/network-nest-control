@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import type { Plan } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
+import { NumberInput } from "./ui";
 
 const shown = (limit: number) => (limit > 0 ? limit.toLocaleString("en-US") : "بلا حد");
 
@@ -92,34 +93,32 @@ export function PlansPage() {
               <div className="form-grid">
                 <label>
                   حد المشتركين النشطين
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={0}
                     step={1}
                     dir="ltr"
                     value={draft.maxActiveSubscribers}
-                    onChange={(e) =>
+                    onChange={(v) =>
                       setDraft({
                         ...draft,
-                        maxActiveSubscribers: Math.max(0, Math.floor(Number(e.target.value))),
+                        maxActiveSubscribers: v,
                       })
                     }
                   />
                 </label>
                 <label>
                   عدد السيرفرات
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={0}
                     step={1}
                     dir="ltr"
                     value={draft.maxServers}
-                    onChange={(e) =>
+                    onChange={(v) =>
                       setDraft({
                         ...draft,
-                        maxServers: Math.max(0, Math.floor(Number(e.target.value))),
+                        maxServers: v,
                       })
                     }
                   />

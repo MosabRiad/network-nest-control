@@ -3184,3 +3184,347 @@ tbody tr:hover {
 .fact-row {
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
 }
+
+/* Card designs: the card itself, the list of designs and the editor. */
+.design-card {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  container-type: size;
+  border-radius: 1.2mm;
+  print-color-adjust: exact;
+  font-family: var(--font-sans);
+  line-height: 1.25;
+  user-select: none;
+}
+.design-card > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.design-field {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-weight: 500;
+  padding: 0;
+  background: none;
+  border: 0;
+  font-family: inherit;
+}
+.design-field.field-username,
+.design-field.field-password,
+.design-field.field-network {
+  font-weight: 700;
+}
+.design-caption {
+  font-weight: 400;
+  opacity: 0.85;
+}
+.design-field.is-editable {
+  cursor: grab;
+  touch-action: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  outline: 1px dashed color-mix(in oklch, currentColor 45%, transparent);
+  outline-offset: 0;
+}
+.design-field.is-editable:active {
+  cursor: grabbing;
+}
+.design-field.is-picked,
+.design-field.is-editable:focus-visible {
+  outline: 2px solid var(--primary);
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--primary) 25%, transparent);
+}
+.panel > .table-count:first-child {
+  padding-top: 16px;
+}
+.design-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 18px;
+  padding: 6px 21px 22px;
+}
+.design-tile {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+.design-tile:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in oklch, var(--primary) 35%, var(--border));
+  box-shadow: 0 10px 24px -18px color-mix(in oklch, var(--foreground) 55%, transparent);
+}
+.design-tile-art {
+  display: grid;
+  place-items: center;
+  min-height: 150px;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--muted);
+}
+.design-tile-art .design-card {
+  max-width: 250px;
+  box-shadow: 0 6px 16px -10px color-mix(in oklch, var(--foreground) 60%, transparent);
+}
+.design-tile-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.design-tile-body strong {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.design-tile-body small {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.row-actions .text-link,
+.design-background .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.design-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.design-stage {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+  padding: 26px 22px 18px;
+  background:
+    linear-gradient(45deg, var(--muted) 25%, transparent 25% 75%, var(--muted) 75%) 0 0 / 18px 18px,
+    linear-gradient(45deg, var(--muted) 25%, transparent 25% 75%, var(--muted) 75%) 9px 9px / 18px 18px,
+    var(--card);
+}
+.design-stage .design-card {
+  max-width: 520px;
+  box-shadow: 0 14px 30px -18px color-mix(in oklch, var(--foreground) 70%, transparent);
+}
+.design-stage-note {
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.design-controls {
+  padding: 20px 21px 22px;
+}
+.design-background {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.edit-form .color-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.edit-form input[type="color"] {
+  width: 44px;
+  height: 34px;
+  padding: 3px;
+  flex: none;
+  cursor: pointer;
+}
+.edit-form input[type="range"] {
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--primary);
+  min-width: 0;
+}
+.edit-form .upload-button {
+  display: inline-flex;
+  width: auto;
+  cursor: pointer;
+  font-weight: 600;
+}
+.edit-form .upload-button {
+  position: relative;
+  overflow: hidden;
+}
+.edit-form .upload-button input {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+}
+.edit-form .upload-button:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.design-fields {
+  display: grid;
+  gap: 6px;
+}
+.design-field-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+.design-field-row.is-picked {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+.design-field-name {
+  text-align: start;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.print-options {
+  padding: 18px 21px 6px;
+}
+.print-options .table-count {
+  padding-inline: 0;
+}
+
+/* The printed sheet: real millimetres, shrunk on screen only. */
+.sheet-frame {
+  margin-top: 18px;
+  overflow: hidden;
+}
+.sheet {
+  display: grid;
+  gap: 18px;
+  justify-content: center;
+  direction: ltr;
+}
+.sheet-page {
+  display: grid;
+  align-content: start;
+  justify-content: center;
+  width: 210mm;
+  min-height: 297mm;
+  background: white;
+  border-radius: 4px;
+  box-shadow: 0 10px 30px -20px color-mix(in oklch, var(--foreground) 70%, transparent);
+  outline: 1px solid var(--border);
+}
+.sheet-page .design-card {
+  border-radius: 0;
+  outline: 0.2mm dashed oklch(0.75 0 0);
+}
+@media (max-width: 1000px) {
+  .design-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .design-stage {
+    position: static;
+  }
+}
+@media (max-width: 700px) {
+  .design-grid {
+    padding-inline: 14px;
+  }
+  .design-field-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .design-field-row input[type="range"] {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .design-tile,
+  .design-field-row {
+    transition: none;
+  }
+  .design-tile:hover {
+    transform: none;
+  }
+}
+@page {
+  size: A4;
+  margin: 0;
+}
+@media print {
+  .sidebar,
+  .topbar,
+  footer,
+  .no-print,
+  .save-error {
+    display: none !important;
+  }
+  html,
+  body {
+    background: white !important;
+  }
+  .main-area {
+    margin: 0 !important;
+  }
+  main {
+    padding: 0 !important;
+    max-width: none !important;
+    margin: 0 !important;
+  }
+  main > * {
+    animation: none !important;
+  }
+  .sheet-frame {
+    margin: 0;
+    overflow: visible;
+  }
+  .sheet {
+    zoom: 1 !important;
+    gap: 0;
+    display: block;
+  }
+  .sheet-page {
+    min-height: 0;
+    box-shadow: none;
+    outline: 0;
+    border-radius: 0;
+    break-after: page;
+    break-inside: avoid;
+  }
+  .sheet-page:last-child {
+    break-after: auto;
+  }
+}

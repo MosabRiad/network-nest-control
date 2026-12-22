@@ -5,6 +5,7 @@ import { readUser, requestLabel } from "./auth.server";
 import { hasDatabase } from "./db.server";
 import { readHostStatus } from "./host.server";
 import * as platform from "./platform.server";
+import * as designs from "./designs.server";
 import * as network from "./subscribers.server";
 import type {
   Boot,
@@ -215,6 +216,46 @@ export const createBatch = createServerFn({ method: "POST" })
 export const deleteBatch = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id }).parse(d))
   .handler(({ data }) => (hasDatabase() ? network.deleteBatch(data.id) : offline()));
+
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const fieldLayout = z.object({
+  show: z.boolean(),
+  x: z.number().min(0).max(100),
+  y: z.number().min(0).max(100),
+  size: z.number().min(3).max(40),
+  color,
+});
+
+export const saveDesign = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        id: id.nullable(),
+        managerId: id,
+        name: text(60),
+        width: z.number().int().min(30).max(194),
+        height: z.number().int().min(20).max(281),
+        background: color,
+        // A new picture arrives as a data address; anything else keeps the saved one, "" removes it.
+        image: z.string().max(600_000),
+        labels: z.boolean(),
+        currency: z.string().max(8),
+        fields: z.object({
+          network: fieldLayout,
+          package: fieldLayout,
+          username: fieldLayout,
+          password: fieldLayout,
+          price: fieldLayout,
+          time: fieldLayout,
+        }),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => (hasDatabase() ? designs.saveDesign(data) : offline()));
+
+export const deleteDesign = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id }).parse(d))
+  .handler(({ data }) => (hasDatabase() ? designs.deleteDesign(data.id) : offline()));
 
 export const deletePackage = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id }).parse(d))

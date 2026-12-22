@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Palette,
   Search,
   Server,
   Settings2,
@@ -36,6 +37,7 @@ const nav = [
   { to: "/servers", label: "السيرفرات", icon: Server },
   { to: "/subscribers", label: "المشتركون", icon: Users },
   { to: "/cards", label: "الكروت", icon: Ticket },
+  { to: "/designs", label: "التصميمات", icon: Palette },
   { to: "/packages", label: "باقات المشتركين", icon: Gauge },
   { to: "/plans", label: "الخطط وحدود المشتركين", icon: Layers },
   { to: "/monitor", label: "المراقبة والخدمات", icon: Activity },
@@ -47,6 +49,7 @@ const ownerNav = [
   { to: "/customers", label: "لوحة الشبكة", icon: ShieldCheck },
   { to: "/subscribers", label: "المشتركون", icon: Users },
   { to: "/cards", label: "الكروت", icon: Ticket },
+  { to: "/designs", label: "التصميمات", icon: Palette },
   { to: "/packages", label: "الباقات", icon: Gauge },
   { to: "/nas", label: "سيرفرات NAS", icon: Server },
 ] as const;

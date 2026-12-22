@@ -6,6 +6,7 @@ import {
   FileSpreadsheet,
   Layers,
   Plus,
+  Printer,
   Ticket,
   TicketCheck,
   TicketX,
@@ -34,7 +35,7 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
-import { Badge, EmptyState, FormSelect, Kpi, Meter, Tabs, type Tone } from "./ui";
+import { Badge, EmptyState, FormSelect, Kpi, Meter, NumberInput, Tabs, type Tone } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 
@@ -241,6 +242,15 @@ export function CardsPage() {
                           <Link to="/cards" search={{ batch: b.id }} className="text-link">
                             عرض الكروت
                           </Link>
+                          <Link
+                            to="/print"
+                            search={{ batch: b.id }}
+                            className="text-link"
+                            aria-label={`طباعة ${b.name}`}
+                          >
+                            <Printer size={14} />
+                            طباعة
+                          </Link>
                           <button
                             className="text-link"
                             aria-label={`تصدير ${b.name}`}
@@ -331,6 +341,10 @@ function BatchCards({
         title={batch.name}
         description={`دفعة من ${n(list.length)} كرت، وُلّدت بتاريخ ${batch.createdAt}.`}
       >
+        <Link to="/print" search={{ batch: batch.id }} className="primary-button">
+          <Printer size={16} />
+          طباعة الكروت
+        </Link>
         <button className="secondary-button" onClick={() => onExport(rows)} disabled={!rows.length}>
           <FileSpreadsheet size={16} />
           تصدير Excel
@@ -484,7 +498,6 @@ function BatchForm({ managerId, onClose }: { managerId: number; onClose: () => v
   const own = packages.filter((p) => p.managerId === draft.managerId);
   const routers = servers.filter((s) => s.managerId === draft.managerId);
   const set = (patch: Partial<BatchInput>) => setDraft((d) => ({ ...d, ...patch }));
-  const whole = (value: string) => Math.floor(Number(value));
   // The price, router and end date follow the package until the user changes them.
   const pickPackage = (packageId: number, owner = draft.managerId) => {
     const pkg = packages.find((p) => p.id === packageId);
@@ -554,38 +567,35 @@ function BatchForm({ managerId, onClose }: { managerId: number; onClose: () => v
             />
             <label>
               السعر
-              <input
+              <NumberInput
                 required
-                type="number"
                 min={0}
                 step="0.01"
                 dir="ltr"
                 value={draft.price}
-                onChange={(e) => set({ price: Math.max(0, Number(e.target.value)) })}
+                onChange={(v) => set({ price: v })}
               />
             </label>
             <label>
               العدد
-              <input
+              <NumberInput
                 required
-                type="number"
                 min={1}
                 max={MAX_BATCH_CARDS}
                 dir="ltr"
                 value={draft.count}
-                onChange={(e) => set({ count: whole(e.target.value) })}
+                onChange={(v) => set({ count: v })}
               />
             </label>
             <label>
               عدد الاتصالات
-              <input
+              <NumberInput
                 required
-                type="number"
                 min={1}
                 max={50}
                 dir="ltr"
                 value={draft.sessions}
-                onChange={(e) => set({ sessions: whole(e.target.value) })}
+                onChange={(v) => set({ sessions: v })}
               />
             </label>
             <FormSelect
@@ -627,27 +637,25 @@ function BatchForm({ managerId, onClose }: { managerId: number; onClose: () => v
             />
             <label>
               طول اسم المستخدم
-              <input
+              <NumberInput
                 required
-                type="number"
                 min={4}
                 max={16}
                 dir="ltr"
                 value={draft.userLength}
-                onChange={(e) => set({ userLength: whole(e.target.value) })}
+                onChange={(v) => set({ userLength: v })}
               />
             </label>
             <label>
               طول كلمة المرور
-              <input
+              <NumberInput
                 required
-                type="number"
                 min={4}
                 max={16}
                 dir="ltr"
                 disabled={draft.samePassword || draft.fixedPassword !== ""}
                 value={draft.passLength}
-                onChange={(e) => set({ passLength: whole(e.target.value) })}
+                onChange={(v) => set({ passLength: v })}
               />
             </label>
             <label>

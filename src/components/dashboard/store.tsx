@@ -17,10 +17,12 @@ import {
   createManager,
   createServer,
   deleteBatch,
+  deleteDesign,
   deletePackage,
   deleteServer,
   deleteSubscribers,
   patchSubscribers as patchSubscribersFn,
+  saveDesign as saveDesignFn,
   savePackage as savePackageFn,
   savePlan as savePlanFn,
   saveSettings,
@@ -31,6 +33,7 @@ import {
 import type { Boot, SaveResult } from "@/lib/platform.types";
 import {
   demoBatches,
+  demoDesigns,
   demoManagers,
   demoPackages,
   demoPlans,
@@ -44,6 +47,7 @@ import {
   batchError,
   canAddServer,
   countsAsSubscriber,
+  designError,
   generateCards,
   isoToday,
   managerSummary,
@@ -54,6 +58,7 @@ import {
   subscriberState,
   type BatchInput,
   type CardBatch,
+  type CardDesign,
   type Manager,
   type Package,
   type Plan,
@@ -108,6 +113,8 @@ type DemoStore = {
   /** Every generated card, used or not. */
   cards: Subscriber[];
   batches: CardBatch[];
+  /** How each network's cards look when printed. */
+  designs: CardDesign[];
   settings: PlatformSettings;
   services: Record<ServiceKey, boolean>;
   /** Arabic reason the last change was not saved, null when everything is saved. */
@@ -127,6 +134,9 @@ type DemoStore = {
   removeSubscribers: (ids: number[]) => void;
   createBatch: (input: BatchInput) => Refusal;
   removeBatch: (id: number) => void;
+  /** Saves a design; `id` 0 adds a new one. */
+  saveDesign: (design: CardDesign) => Refusal;
+  removeDesign: (id: number) => void;
   updateSettings: (settings: PlatformSettings) => void;
   setService: (key: ServiceKey, running: boolean) => void;
 };
@@ -140,6 +150,7 @@ const EMPTY = {
   packages: [],
   subscribers: [],
   batches: [],
+  designs: [],
   settings: demoSettings,
 };
 const LOCAL = {
@@ -149,6 +160,7 @@ const LOCAL = {
   packages: demoPackages,
   subscribers: demoSubscribers,
   batches: demoBatches,
+  designs: demoDesigns,
   settings: demoSettings,
 };
 
@@ -166,6 +178,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   // Every account RADIUS knows: subscribers added by hand and generated cards.
   const [accounts, setSubscribers] = useState(seed.subscribers);
   const [batches, setBatches] = useState(seed.batches);
+  const [designs, setDesigns] = useState(seed.designs);
   const subscribers = useMemo(() => accounts.filter(countsAsSubscriber), [accounts]);
   const cards = useMemo(() => accounts.filter((s) => s.batchId !== null), [accounts]);
   const [settings, setSettings] = useState(seed.settings);
@@ -187,6 +200,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     setPackages(seed.packages);
     setSubscribers(seed.subscribers);
     setBatches(seed.batches);
+    setDesigns(seed.designs);
     setSettings(seed.settings);
   }, [boot.stamp, seed]);
 
@@ -207,6 +221,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     deleteSubscribers: useServerFn(deleteSubscribers),
     createBatch: useServerFn(createBatchFn),
     deleteBatch: useServerFn(deleteBatch),
+    saveDesign: useServerFn(saveDesignFn),
+    deleteDesign: useServerFn(deleteDesign),
   };
   const sendRef = useRef(send);
   sendRef.current = send;
@@ -471,6 +487,50 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     [live, managers, plans, rawServers, packages, accounts, subscribers, batches, persist],
   );
 
+  const author = boot.user?.username ?? "admin";
+  const saveDesign = useCallback(
+    (input: CardDesign): Refusal => {
+      if (!managers.some((m) => m.id === input.managerId)) return "اختر الشبكة التي يتبع لها التصميم.";
+      const problem = designError(input);
+      if (problem) return problem;
+      const name = input.name.trim();
+      if (designs.some((d) => d.managerId === input.managerId && d.name === name && d.id !== input.id)) {
+        return "يوجد تصميم بهذا الاسم في الشبكة.";
+      }
+      const fresh = input.id === 0;
+      const saved: CardDesign = fresh
+        ? {
+            ...input,
+            name,
+            id: designs.reduce((max, d) => Math.max(max, d.id), 0) + 1,
+            createdBy: author,
+            createdAt: isoToday(),
+          }
+        : { ...input, name };
+      setDesigns((list) => (fresh ? [saved, ...list] : list.map((d) => (d.id === saved.id ? saved : d))));
+      persist(
+        (fns) =>
+          fns.saveDesign({
+            data: {
+              id: fresh ? null : input.id,
+              managerId: input.managerId,
+              name,
+              width: input.width,
+              height: input.height,
+              background: input.background,
+              image: input.image,
+              labels: input.labels,
+              currency: input.currency,
+              fields: input.fields,
+            },
+          }),
+        true,
+      );
+      return null;
+    },
+    [managers, designs, author, persist],
+  );
+
   const value = useMemo<DemoStore>(
     () => ({
       session: { live, user: boot.user, label: boot.label, network: boot.network },
@@ -486,6 +546,12 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         setBatches((list) => list.filter((b) => b.id !== id));
         setSubscribers((list) => list.filter((s) => s.batchId !== id));
         persist((fns) => fns.deleteBatch({ data: { id } }));
+      },
+      designs,
+      saveDesign,
+      removeDesign: (id) => {
+        setDesigns((list) => list.filter((d) => d.id !== id));
+        persist((fns) => fns.deleteDesign({ data: { id } }));
       },
       savePackage,
       removePackage,
@@ -546,6 +612,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       subscribers,
       cards,
       batches,
+      designs,
+      saveDesign,
       settings,
       services,
       saveError,

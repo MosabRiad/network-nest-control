@@ -1,5 +1,7 @@
+import { defaultDesign } from "./rules";
 import type {
   CardBatch,
+  CardDesign,
   LinkSettings,
   Manager,
   Package,
@@ -329,6 +331,30 @@ const demoCards: Subscriber[] = cardSeeds.map(([username, password, online, used
 }));
 
 export const demoSubscribers: Subscriber[] = [...people, ...demoCards];
+
+const cafeDesign = defaultDesign(1);
+export const demoDesigns: CardDesign[] = [
+  { ...cafeDesign, id: 1, name: "كرت الكافيه", createdBy: "admin", createdAt: "2026-12-16" },
+  {
+    ...cafeDesign,
+    id: 2,
+    name: "كرت صغير فاتح",
+    width: 50,
+    height: 30,
+    background: "#f1f5f9",
+    labels: false,
+    fields: {
+      network: { show: true, x: 50, y: 16, size: 12, color: "#0f766e" },
+      package: { show: false, x: 50, y: 32, size: 9, color: "#334155" },
+      username: { show: true, x: 50, y: 45, size: 17, color: "#0f172a" },
+      password: { show: true, x: 50, y: 68, size: 13, color: "#334155" },
+      price: { show: true, x: 22, y: 89, size: 9, color: "#0f766e" },
+      time: { show: true, x: 78, y: 89, size: 9, color: "#0f766e" },
+    },
+    createdBy: "admin",
+    createdAt: "2026-12-18",
+  },
+];
 
 export type PlatformSettings = LinkSettings & {
   platformName: string;

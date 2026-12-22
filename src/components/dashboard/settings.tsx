@@ -4,7 +4,7 @@ import { Switch } from "@/components/ui/switch";
 import type { PlatformSettings } from "./data";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
-import { FormSelect, Tabs } from "./ui";
+import { FormSelect, NumberInput, Tabs } from "./ui";
 
 const tabs = [
   { id: "identity", label: "النظام والهوية", icon: SlidersHorizontal },
@@ -23,7 +23,6 @@ export function SettingsPage() {
     setDraft({ ...draft, ...patch });
     setSaved(false);
   };
-  const whole = (value: string, min: number) => Math.max(min, Math.floor(Number(value)) || min);
   return (
     <DashboardShell title="إعدادات النظام">
       <PageHeading title="إعدادات النظام" description="كل إعدادات المنصة في مكان واحد." />
@@ -108,22 +107,21 @@ export function SettingsPage() {
                     dir="ltr"
                     type="password"
                     autoComplete="off"
-                    minLength={20}
-                    title="20 حرفاً على الأقل"
+                    minLength={8}
+                    title="8 أحرف على الأقل، كما هو في ملف الخادم"
                     value={draft.ipsecSecret}
                     onChange={(e) => set({ ipsecSecret: e.target.value.trim() })}
                   />
                 </label>
                 <label>
                   منفذ SSTP على الخادم
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={1}
                     max={65535}
                     dir="ltr"
                     value={draft.sstpPort}
-                    onChange={(e) => set({ sstpPort: Math.min(65535, whole(e.target.value, 1)) })}
+                    onChange={(v) => set({ sstpPort: v })}
                   />
                 </label>
               </div>
@@ -141,14 +139,13 @@ export function SettingsPage() {
                 </label>
                 <label>
                   منفذ CoA
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={1}
                     max={65535}
                     dir="ltr"
                     value={draft.coaPort}
-                    onChange={(e) => set({ coaPort: Math.min(65535, whole(e.target.value, 1)) })}
+                    onChange={(v) => set({ coaPort: v })}
                   />
                 </label>
               </div>
@@ -186,24 +183,22 @@ export function SettingsPage() {
               <div className="form-grid">
                 <label>
                   إغلاق الجلسة بعد الخمول (دقيقة)
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={5}
                     dir="ltr"
                     value={draft.sessionMinutes}
-                    onChange={(e) => set({ sessionMinutes: whole(e.target.value, 5) })}
+                    onChange={(v) => set({ sessionMinutes: v })}
                   />
                 </label>
                 <label>
                   قفل الحساب بعد محاولات خاطئة
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={3}
                     dir="ltr"
                     value={draft.lockAfterAttempts}
-                    onChange={(e) => set({ lockAfterAttempts: whole(e.target.value, 3) })}
+                    onChange={(v) => set({ lockAfterAttempts: v })}
                   />
                 </label>
               </div>
@@ -240,13 +235,12 @@ export function SettingsPage() {
                 />
                 <label>
                   الاحتفاظ بسجل الجلسات (يوم)
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={7}
                     dir="ltr"
                     value={draft.sessionLogDays}
-                    onChange={(e) => set({ sessionLogDays: whole(e.target.value, 7) })}
+                    onChange={(v) => set({ sessionLogDays: v })}
                   />
                 </label>
               </div>

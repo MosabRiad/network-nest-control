@@ -13,11 +13,13 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CardsRouteImport } from './routes/cards'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as DesignsRouteImport } from './routes/designs'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MonitorRouteImport } from './routes/monitor'
 import { Route as NasRouteImport } from './routes/nas'
 import { Route as PackagesRouteImport } from './routes/packages'
 import { Route as PlansRouteImport } from './routes/plans'
+import { Route as PrintRouteImport } from './routes/print'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as ServersRouteImport } from './routes/servers'
 import { Route as SettingsRouteImport } from './routes/settings'
@@ -25,6 +27,7 @@ import { Route as SubscribersRouteImport } from './routes/subscribers'
 import { Route as UsageRouteImport } from './routes/usage'
 import { Route as ManagersIndexRouteImport } from './routes/managers.index'
 import { Route as ManagersManagerIdRouteImport } from './routes/managers.$managerId'
+import { Route as ApiDesignImageIdRouteImport } from './routes/api/design-image.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -44,6 +47,11 @@ const CustomersRoute = CustomersRouteImport.update({
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DesignsRoute = DesignsRouteImport.update({
+  id: '/designs',
+  path: '/designs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -69,6 +77,11 @@ const PackagesRoute = PackagesRouteImport.update({
 const PlansRoute = PlansRouteImport.update({
   id: '/plans',
   path: '/plans',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrintRoute = PrintRouteImport.update({
+  id: '/print',
+  path: '/print',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReportsRoute = ReportsRouteImport.update({
@@ -106,17 +119,24 @@ const ManagersManagerIdRoute = ManagersManagerIdRouteImport.update({
   path: '/managers/$managerId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDesignImageIdRoute = ApiDesignImageIdRouteImport.update({
+  id: '/api/design-image/$id',
+  path: '/api/design-image/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/cards': typeof CardsRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
+  '/designs': typeof DesignsRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
   '/nas': typeof NasRoute
   '/packages': typeof PackagesRoute
   '/plans': typeof PlansRoute
+  '/print': typeof PrintRoute
   '/reports': typeof ReportsRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
@@ -124,17 +144,20 @@ export interface FileRoutesByFullPath {
   '/usage': typeof UsageRoute
   '/managers/$managerId': typeof ManagersManagerIdRoute
   '/managers/': typeof ManagersIndexRoute
+  '/api/design-image/$id': typeof ApiDesignImageIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/cards': typeof CardsRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
+  '/designs': typeof DesignsRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
   '/nas': typeof NasRoute
   '/packages': typeof PackagesRoute
   '/plans': typeof PlansRoute
+  '/print': typeof PrintRoute
   '/reports': typeof ReportsRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
@@ -142,6 +165,7 @@ export interface FileRoutesByTo {
   '/usage': typeof UsageRoute
   '/managers/$managerId': typeof ManagersManagerIdRoute
   '/managers': typeof ManagersIndexRoute
+  '/api/design-image/$id': typeof ApiDesignImageIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -149,11 +173,13 @@ export interface FileRoutesById {
   '/cards': typeof CardsRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
+  '/designs': typeof DesignsRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
   '/nas': typeof NasRoute
   '/packages': typeof PackagesRoute
   '/plans': typeof PlansRoute
+  '/print': typeof PrintRoute
   '/reports': typeof ReportsRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
@@ -161,6 +187,7 @@ export interface FileRoutesById {
   '/usage': typeof UsageRoute
   '/managers/$managerId': typeof ManagersManagerIdRoute
   '/managers/': typeof ManagersIndexRoute
+  '/api/design-image/$id': typeof ApiDesignImageIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -169,11 +196,13 @@ export interface FileRouteTypes {
     | '/cards'
     | '/customers'
     | '/dashboard'
+    | '/designs'
     | '/login'
     | '/monitor'
     | '/nas'
     | '/packages'
     | '/plans'
+    | '/print'
     | '/reports'
     | '/servers'
     | '/settings'
@@ -181,17 +210,20 @@ export interface FileRouteTypes {
     | '/usage'
     | '/managers/$managerId'
     | '/managers/'
+    | '/api/design-image/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/cards'
     | '/customers'
     | '/dashboard'
+    | '/designs'
     | '/login'
     | '/monitor'
     | '/nas'
     | '/packages'
     | '/plans'
+    | '/print'
     | '/reports'
     | '/servers'
     | '/settings'
@@ -199,17 +231,20 @@ export interface FileRouteTypes {
     | '/usage'
     | '/managers/$managerId'
     | '/managers'
+    | '/api/design-image/$id'
   id:
     | '__root__'
     | '/'
     | '/cards'
     | '/customers'
     | '/dashboard'
+    | '/designs'
     | '/login'
     | '/monitor'
     | '/nas'
     | '/packages'
     | '/plans'
+    | '/print'
     | '/reports'
     | '/servers'
     | '/settings'
@@ -217,6 +252,7 @@ export interface FileRouteTypes {
     | '/usage'
     | '/managers/$managerId'
     | '/managers/'
+    | '/api/design-image/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -224,11 +260,13 @@ export interface RootRouteChildren {
   CardsRoute: typeof CardsRoute
   CustomersRoute: typeof CustomersRoute
   DashboardRoute: typeof DashboardRoute
+  DesignsRoute: typeof DesignsRoute
   LoginRoute: typeof LoginRoute
   MonitorRoute: typeof MonitorRoute
   NasRoute: typeof NasRoute
   PackagesRoute: typeof PackagesRoute
   PlansRoute: typeof PlansRoute
+  PrintRoute: typeof PrintRoute
   ReportsRoute: typeof ReportsRoute
   ServersRoute: typeof ServersRoute
   SettingsRoute: typeof SettingsRoute
@@ -236,6 +274,7 @@ export interface RootRouteChildren {
   UsageRoute: typeof UsageRoute
   ManagersManagerIdRoute: typeof ManagersManagerIdRoute
   ManagersIndexRoute: typeof ManagersIndexRoute
+  ApiDesignImageIdRoute: typeof ApiDesignImageIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -266,6 +305,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/designs': {
+      id: '/designs'
+      path: '/designs'
+      fullPath: '/designs'
+      preLoaderRoute: typeof DesignsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -301,6 +347,13 @@ declare module '@tanstack/react-router' {
       path: '/plans'
       fullPath: '/plans'
       preLoaderRoute: typeof PlansRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/print': {
+      id: '/print'
+      path: '/print'
+      fullPath: '/print'
+      preLoaderRoute: typeof PrintRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reports': {
@@ -352,6 +405,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ManagersManagerIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/design-image/$id': {
+      id: '/api/design-image/$id'
+      path: '/api/design-image/$id'
+      fullPath: '/api/design-image/$id'
+      preLoaderRoute: typeof ApiDesignImageIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -360,11 +420,13 @@ const rootRouteChildren: RootRouteChildren = {
   CardsRoute: CardsRoute,
   CustomersRoute: CustomersRoute,
   DashboardRoute: DashboardRoute,
+  DesignsRoute: DesignsRoute,
   LoginRoute: LoginRoute,
   MonitorRoute: MonitorRoute,
   NasRoute: NasRoute,
   PackagesRoute: PackagesRoute,
   PlansRoute: PlansRoute,
+  PrintRoute: PrintRoute,
   ReportsRoute: ReportsRoute,
   ServersRoute: ServersRoute,
   SettingsRoute: SettingsRoute,
@@ -372,6 +434,7 @@ const rootRouteChildren: RootRouteChildren = {
   UsageRoute: UsageRoute,
   ManagersManagerIdRoute: ManagersManagerIdRoute,
   ManagersIndexRoute: ManagersIndexRoute,
+  ApiDesignImageIdRoute: ApiDesignImageIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

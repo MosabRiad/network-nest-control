@@ -4,9 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { speedLabel, timeLabel } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo, type PackageDraft } from "./store";
-import { EmptyState, FormSelect } from "./ui";
-
-const whole = (value: string) => Math.max(0, Math.floor(Number(value)));
+import { EmptyState, FormSelect, NumberInput } from "./ui";
 
 export function PackagesPage() {
   const { managers, servers, packages, subscribers, cards, session, savePackage, removePackage } =
@@ -186,46 +184,42 @@ export function PackagesPage() {
               <div className="form-grid">
                 <label>
                   سرعة التنزيل (ميجا)
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={0}
                     dir="ltr"
                     value={draft.downMbps}
-                    onChange={(e) => setDraft({ ...draft, downMbps: whole(e.target.value) })}
+                    onChange={(v) => setDraft({ ...draft, downMbps: v })}
                   />
                 </label>
                 <label>
                   سرعة الرفع (ميجا)
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={0}
                     dir="ltr"
                     value={draft.upMbps}
-                    onChange={(e) => setDraft({ ...draft, upMbps: whole(e.target.value) })}
+                    onChange={(v) => setDraft({ ...draft, upMbps: v })}
                   />
                 </label>
                 <label>
                   الوقت (ساعات الاتصال)
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={0}
                     dir="ltr"
                     value={draft.hours}
-                    onChange={(e) => setDraft({ ...draft, hours: whole(e.target.value) })}
+                    onChange={(v) => setDraft({ ...draft, hours: v })}
                   />
                 </label>
                 <label>
                   الصلاحية (بالأيام)
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={1}
                     dir="ltr"
                     value={draft.days}
-                    onChange={(e) => setDraft({ ...draft, days: whole(e.target.value) })}
+                    onChange={(v) => setDraft({ ...draft, days: v })}
                   />
                 </label>
                 <FormSelect
@@ -241,14 +235,13 @@ export function PackagesPage() {
                 />
                 <label>
                   السعر
-                  <input
+                  <NumberInput
                     required
-                    type="number"
                     min={0}
                     step="0.01"
                     dir="ltr"
                     value={draft.price}
-                    onChange={(e) => setDraft({ ...draft, price: Math.max(0, Number(e.target.value)) })}
+                    onChange={(v) => setDraft({ ...draft, price: v })}
                   />
                 </label>
               </div>

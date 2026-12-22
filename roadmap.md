@@ -17,7 +17,10 @@
 - [x] Sliding-line tabs, light motion and guided empty states across the panel.
 - [ ] Card options not built: «السماح بتغيير كلمة المرور» and «كرت دخول بالماك»: waits on the user asking for them.
 - [ ] Validity that starts at a card's first use (now a fixed end date per batch): waits on the user asking for it.
-- [ ] Phase 3: card designs tab (templates with a background image and field positions) and a print page per batch: after phase 2.
+- [x] Phase 3: `/designs` (card size, background colour or picture, captions, currency, drag each value into place, text size and colour) and `/print` (A4 sheets of a batch with a chosen design, new cards only or all).
+- [x] Number boxes can be emptied and retyped; the IPsec key field accepts the server's 16-character key.
+- [ ] Phase 3 on the VPS: `git pull`, `install.sh` (adds `card_designs`), `update.sh`; a design picture saved and printed there is untested: waits on the user.
+- [ ] Not built in designs: QR code on the card, copying a design, per-batch default design: waits on the user asking for them.
 - [ ] Disconnect an online subscriber at once when suspended or expired (CoA through the tunnel), router readings, registering routers/subdomains on the VPS without a copied command: later build steps.
 - [ ] Test the generated MikroTik script and a real subscriber login (speed, MAC lock, service type) on a real router: waits on the user having a MikroTik router.
 - Deferred by the user: invoices, payment gateways, balance and auto-renew from balance.

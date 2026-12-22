@@ -1,6 +1,7 @@
 import type { PlatformSettings } from "@/components/dashboard/data";
 import type {
   CardBatch,
+  CardDesign,
   Manager,
   Package,
   Plan,
@@ -17,6 +18,7 @@ export type PlatformData = {
   packages: Package[];
   subscribers: Subscriber[];
   batches: CardBatch[];
+  designs: CardDesign[];
   settings: PlatformSettings;
 };
 

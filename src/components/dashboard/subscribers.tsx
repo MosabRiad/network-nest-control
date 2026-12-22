@@ -37,7 +37,7 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo, type SubscriberInput } from "./store";
-import { Badge, EmptyState, FormSelect, Kpi, Tabs, type Tone } from "./ui";
+import { Badge, EmptyState, FormSelect, Kpi, NumberInput, Tabs, type Tone } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 
@@ -528,14 +528,13 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
             />
             <label>
               عدد الاتصالات
-              <input
+              <NumberInput
                 required
-                type="number"
                 min={1}
                 max={50}
                 dir="ltr"
                 value={draft.sessions}
-                onChange={(e) => set({ sessions: Math.floor(Number(e.target.value)) })}
+                onChange={(v) => set({ sessions: v })}
               />
             </label>
             <label>
