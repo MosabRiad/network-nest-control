@@ -11,12 +11,16 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CustomersRouteImport } from './routes/customers'
-import { Route as InvoicesRouteImport } from './routes/invoices'
-import { Route as NetworksRouteImport } from './routes/networks'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as MonitorRouteImport } from './routes/monitor'
 import { Route as PlansRouteImport } from './routes/plans'
 import { Route as ReportsRouteImport } from './routes/reports'
+import { Route as ServersRouteImport } from './routes/servers'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SubscribersRouteImport } from './routes/subscribers'
+import { Route as UsageRouteImport } from './routes/usage'
+import { Route as ManagersIndexRouteImport } from './routes/managers.index'
+import { Route as ManagersManagerIdRouteImport } from './routes/managers.$managerId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -28,14 +32,14 @@ const CustomersRoute = CustomersRouteImport.update({
   path: '/customers',
   getParentRoute: () => rootRouteImport,
 } as any)
-const InvoicesRoute = InvoicesRouteImport.update({
-  id: '/invoices',
-  path: '/invoices',
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const NetworksRoute = NetworksRouteImport.update({
-  id: '/networks',
-  path: '/networks',
+const MonitorRoute = MonitorRouteImport.update({
+  id: '/monitor',
+  path: '/monitor',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlansRoute = PlansRouteImport.update({
@@ -48,6 +52,11 @@ const ReportsRoute = ReportsRouteImport.update({
   path: '/reports',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ServersRoute = ServersRouteImport.update({
+  id: '/servers',
+  path: '/servers',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -58,80 +67,123 @@ const SubscribersRoute = SubscribersRouteImport.update({
   path: '/subscribers',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UsageRoute = UsageRouteImport.update({
+  id: '/usage',
+  path: '/usage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ManagersIndexRoute = ManagersIndexRouteImport.update({
+  id: '/managers/',
+  path: '/managers/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ManagersManagerIdRoute = ManagersManagerIdRouteImport.update({
+  id: '/managers/$managerId',
+  path: '/managers/$managerId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/customers': typeof CustomersRoute
-  '/invoices': typeof InvoicesRoute
-  '/networks': typeof NetworksRoute
+  '/login': typeof LoginRoute
+  '/monitor': typeof MonitorRoute
   '/plans': typeof PlansRoute
   '/reports': typeof ReportsRoute
+  '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/subscribers': typeof SubscribersRoute
+  '/usage': typeof UsageRoute
+  '/managers/$managerId': typeof ManagersManagerIdRoute
+  '/managers/': typeof ManagersIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/customers': typeof CustomersRoute
-  '/invoices': typeof InvoicesRoute
-  '/networks': typeof NetworksRoute
+  '/login': typeof LoginRoute
+  '/monitor': typeof MonitorRoute
   '/plans': typeof PlansRoute
   '/reports': typeof ReportsRoute
+  '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/subscribers': typeof SubscribersRoute
+  '/usage': typeof UsageRoute
+  '/managers/$managerId': typeof ManagersManagerIdRoute
+  '/managers': typeof ManagersIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/customers': typeof CustomersRoute
-  '/invoices': typeof InvoicesRoute
-  '/networks': typeof NetworksRoute
+  '/login': typeof LoginRoute
+  '/monitor': typeof MonitorRoute
   '/plans': typeof PlansRoute
   '/reports': typeof ReportsRoute
+  '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
   '/subscribers': typeof SubscribersRoute
+  '/usage': typeof UsageRoute
+  '/managers/$managerId': typeof ManagersManagerIdRoute
+  '/managers/': typeof ManagersIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/customers'
-    | '/invoices'
-    | '/networks'
+    | '/login'
+    | '/monitor'
     | '/plans'
     | '/reports'
+    | '/servers'
     | '/settings'
     | '/subscribers'
+    | '/usage'
+    | '/managers/$managerId'
+    | '/managers/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/customers'
-    | '/invoices'
-    | '/networks'
+    | '/login'
+    | '/monitor'
     | '/plans'
     | '/reports'
+    | '/servers'
     | '/settings'
     | '/subscribers'
+    | '/usage'
+    | '/managers/$managerId'
+    | '/managers'
   id:
     | '__root__'
     | '/'
     | '/customers'
-    | '/invoices'
-    | '/networks'
+    | '/login'
+    | '/monitor'
     | '/plans'
     | '/reports'
+    | '/servers'
     | '/settings'
     | '/subscribers'
+    | '/usage'
+    | '/managers/$managerId'
+    | '/managers/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CustomersRoute: typeof CustomersRoute
-  InvoicesRoute: typeof InvoicesRoute
-  NetworksRoute: typeof NetworksRoute
+  LoginRoute: typeof LoginRoute
+  MonitorRoute: typeof MonitorRoute
   PlansRoute: typeof PlansRoute
   ReportsRoute: typeof ReportsRoute
+  ServersRoute: typeof ServersRoute
   SettingsRoute: typeof SettingsRoute
   SubscribersRoute: typeof SubscribersRoute
+  UsageRoute: typeof UsageRoute
+  ManagersManagerIdRoute: typeof ManagersManagerIdRoute
+  ManagersIndexRoute: typeof ManagersIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -150,18 +202,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CustomersRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/invoices': {
-      id: '/invoices'
-      path: '/invoices'
-      fullPath: '/invoices'
-      preLoaderRoute: typeof InvoicesRouteImport
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/networks': {
-      id: '/networks'
-      path: '/networks'
-      fullPath: '/networks'
-      preLoaderRoute: typeof NetworksRouteImport
+    '/monitor': {
+      id: '/monitor'
+      path: '/monitor'
+      fullPath: '/monitor'
+      preLoaderRoute: typeof MonitorRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/plans': {
@@ -178,6 +230,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReportsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/servers': {
+      id: '/servers'
+      path: '/servers'
+      fullPath: '/servers'
+      preLoaderRoute: typeof ServersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/settings': {
       id: '/settings'
       path: '/settings'
@@ -192,18 +251,43 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SubscribersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/usage': {
+      id: '/usage'
+      path: '/usage'
+      fullPath: '/usage'
+      preLoaderRoute: typeof UsageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/managers/': {
+      id: '/managers/'
+      path: '/managers'
+      fullPath: '/managers/'
+      preLoaderRoute: typeof ManagersIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/managers/$managerId': {
+      id: '/managers/$managerId'
+      path: '/managers/$managerId'
+      fullPath: '/managers/$managerId'
+      preLoaderRoute: typeof ManagersManagerIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CustomersRoute: CustomersRoute,
-  InvoicesRoute: InvoicesRoute,
-  NetworksRoute: NetworksRoute,
+  LoginRoute: LoginRoute,
+  MonitorRoute: MonitorRoute,
   PlansRoute: PlansRoute,
   ReportsRoute: ReportsRoute,
+  ServersRoute: ServersRoute,
   SettingsRoute: SettingsRoute,
   SubscribersRoute: SubscribersRoute,
+  UsageRoute: UsageRoute,
+  ManagersManagerIdRoute: ManagersManagerIdRoute,
+  ManagersIndexRoute: ManagersIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

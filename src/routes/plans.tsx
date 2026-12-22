@@ -1,23 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { PlansPage } from "@/components/dashboard/pages";
+import { pageHead } from "@/components/dashboard/head";
+import { PlansPage } from "@/components/dashboard/plans";
+
 export const Route = createFileRoute("/plans")({
-  head: () => ({
-    meta: [
-      { title: "الباقات والاشتراكات | راديوس كلاود" },
-      {
-        name: "description",
-        content:
-          "الباقات والاشتراكات في راديوس كلاود — منصة لإدارة الشبكات والاشتراكات ومتابعة أصحاب الشبكات.",
-      },
-      { property: "og:title", content: "الباقات والاشتراكات | راديوس كلاود" },
-      {
-        property: "og:description",
-        content:
-          "الباقات والاشتراكات في راديوس كلاود — منصة لإدارة الشبكات والاشتراكات ومتابعة أصحاب الشبكات.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () => pageHead("الخطط وحدود المشتركين", "حدود المشتركين النشطين وعدد السيرفرات لكل خطة."),
   component: PlansPage,
 });

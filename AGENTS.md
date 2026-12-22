@@ -30,5 +30,7 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project architecture
-- Keep the Arabic network-management UI in `src/components/dashboard` with distinct TanStack leaf routes; shared presentation prevents divergence between administration and network-owner views.
-- Treat the current records, prices and operations as explicitly labelled demo data until the user confirms the service and authorizes live integration; never imply that a demo role switch authenticates or isolates users.
+- Keep the Arabic management UI in `src/components/dashboard` with distinct TanStack leaf routes; shared presentation prevents divergence between administration and network-owner views.
+- Keep business rules (RADIUS stop conditions, server limits, MikroTik script generation) as pure functions in `src/components/dashboard/rules.ts` with tests in `src/test`; pages only render their results, so the same rules can move to the VPS API unchanged.
+- Hold demo records in the React context store (`store.tsx`), labelled as demo in the UI; never imply the demo login or role preview authenticates or isolates users.
+- Do not wire Lovable Cloud: the user deploys everything on their own VPS with separate platform and RADIUS PostgreSQL databases.

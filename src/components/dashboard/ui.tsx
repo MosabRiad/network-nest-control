@@ -1,0 +1,200 @@
+import { useState, type ReactNode } from "react";
+import { Check, Copy, type LucideIcon } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { tunnelLabel, type RadiusStatus, type Server } from "./rules";
+
+export type Tone = "success" | "warning" | "danger" | "neutral";
+
+export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
+  return (
+    <span className={`status-badge ${tone}`}>
+      <span />
+      {children}
+    </span>
+  );
+}
+
+const radiusTone: Record<RadiusStatus["state"], Tone> = {
+  running: "success",
+  full: "warning",
+  expired: "danger",
+  suspended: "danger",
+};
+
+export function RadiusBadge({ status }: { status: RadiusStatus }) {
+  return <Badge tone={radiusTone[status.state]}>{status.label}</Badge>;
+}
+
+export function Meter({ value, label }: { value: number; label: string }) {
+  const clamped = Math.max(0, Math.min(100, value));
+  const tone = clamped >= 90 ? "bad" : clamped >= 70 ? "warn" : "";
+  return (
+    <div
+      className={`meter ${tone}`}
+      role="progressbar"
+      aria-label={label}
+      aria-valuenow={Math.round(clamped)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      <i style={{ width: `${clamped}%` }} />
+    </div>
+  );
+}
+
+export function Kpi({
+  label,
+  value,
+  hint,
+  icon: Icon,
+  tone = "teal",
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  icon: LucideIcon;
+  tone?: "teal" | "blue" | "violet" | "orange" | "pink";
+}) {
+  return (
+    <div className={`kpi-card kpi-${tone}`}>
+      <span className={`icon-tile ${tone}`}>
+        <Icon size={20} />
+      </span>
+      <div>
+        <strong dir="ltr">{value}</strong>
+        <span>{label}</span>
+        {hint && <small>{hint}</small>}
+      </div>
+    </div>
+  );
+}
+
+export function FormSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  return (
+    <div className="form-field">
+      <span>{label}</span>
+      <Select value={value} onValueChange={onChange} dir="rtl">
+        <SelectTrigger className="form-select" aria-label={label}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+export function CopyButton({ text, label }: { text: string; label: string }) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  return (
+    <button
+      type="button"
+      className="primary-button"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setState("done");
+        } catch {
+          setState("failed");
+        }
+      }}
+    >
+      {state === "done" ? <Check size={16} /> : <Copy size={16} />}
+      {state === "done"
+        ? "تم النسخ"
+        : state === "failed"
+          ? "تعذّر النسخ — حدّد النص يدوياً"
+          : label}
+    </button>
+  );
+}
+
+export function PingValue({ ping }: { ping: number | null }) {
+  if (ping === null) return <span className="text-danger">Timeout</span>;
+  return (
+    <span className={ping > 120 ? "text-warning" : "text-success"} dir="ltr">
+      {ping}ms
+    </span>
+  );
+}
+
+export function LossValue({ loss }: { loss: number }) {
+  return (
+    <span className={loss === 0 ? "text-success" : "text-danger"} dir="ltr">
+      {loss}%
+    </span>
+  );
+}
+
+/** One router's own readings. Used wherever a manager's servers are listed separately. */
+export function ServerCard({ server, children }: { server: Server; children?: ReactNode }) {
+  return (
+    <section className="panel server-card">
+      <div className="server-card-head">
+        <div>
+          <h2 dir="ltr">{server.name}</h2>
+          <p dir="ltr">
+            #{server.id} · {server.ip}
+          </p>
+        </div>
+        <Badge tone={server.apiConnected ? "success" : "danger"}>
+          {server.apiConnected ? "متصل" : "غير متصل"}
+        </Badge>
+      </div>
+      <dl className="stat-row">
+        <div>
+          <dt>المشتركون</dt>
+          <dd>{server.subscribers.toLocaleString("en-US")}</dd>
+        </div>
+        <div>
+          <dt>النشطون</dt>
+          <dd>{server.activeSubscribers.toLocaleString("en-US")}</dd>
+        </div>
+        <div>
+          <dt>الأونلاين</dt>
+          <dd>{server.online.toLocaleString("en-US")}</dd>
+        </div>
+      </dl>
+      <div className="meter-line">
+        <span>المعالج</span>
+        <Meter value={server.cpu} label={`معالج ${server.name}`} />
+        <b dir="ltr">{server.cpu}%</b>
+      </div>
+      <div className="meter-line">
+        <span>الذاكرة</span>
+        <Meter value={server.ram} label={`ذاكرة ${server.name}`} />
+        <b dir="ltr">{server.ram}%</b>
+      </div>
+      <div className="server-card-foot">
+        <span dir="ltr">
+          RouterOS {server.routeros} · {tunnelLabel(server.tunnel)} · {server.model}
+        </span>
+        <span>
+          Ping <PingValue ping={server.ping} />
+        </span>
+      </div>
+      {children}
+    </section>
+  );
+}

@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { DemoStoreProvider } from "../components/dashboard/store";
 
 function NotFoundComponent() {
   return (
@@ -81,13 +82,13 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "راديوس كلاود" },
-      { name: "description", content: "منصة عربية لإدارة الشبكات والاشتراكات وأصحاب الشبكات" },
+      { title: "كرتي اونلاين" },
+      { name: "description", content: "منصة عربية لإدارة RADIUS وسيرفرات MikroTik لأصحاب الشبكات" },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "راديوس كلاود" },
+      { property: "og:title", content: "كرتي اونلاين" },
       {
         property: "og:description",
-        content: "منصة عربية لإدارة الشبكات والاشتراكات وأصحاب الشبكات",
+        content: "منصة عربية لإدارة RADIUS وسيرفرات MikroTik لأصحاب الشبكات",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -131,7 +132,9 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <DemoStoreProvider>
+        <Outlet />
+      </DemoStoreProvider>
     </QueryClientProvider>
   );
 }

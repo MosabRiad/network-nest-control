@@ -1,23 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SettingsPage } from "@/components/dashboard/pages";
+import { pageHead } from "@/components/dashboard/head";
+import { SettingsPage } from "@/components/dashboard/settings";
+
 export const Route = createFileRoute("/settings")({
-  head: () => ({
-    meta: [
-      { title: "الإعدادات | راديوس كلاود" },
-      {
-        name: "description",
-        content:
-          "الإعدادات في راديوس كلاود — منصة لإدارة الشبكات والاشتراكات ومتابعة أصحاب الشبكات.",
-      },
-      { property: "og:title", content: "الإعدادات | راديوس كلاود" },
-      {
-        property: "og:description",
-        content:
-          "الإعدادات في راديوس كلاود — منصة لإدارة الشبكات والاشتراكات ومتابعة أصحاب الشبكات.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
+  head: () =>
+    pageHead(
+      "إعدادات النظام",
+      "إعدادات المنصة: الهوية، ربط MikroTik والريديس، الأمان والنسخ الاحتياطي.",
+    ),
   component: SettingsPage,
 });

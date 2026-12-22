@@ -1,317 +1,155 @@
-import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import {
-  Activity,
-  ArrowLeft,
-  ArrowUpLeft,
-  CalendarDays,
-  Check,
-  ChevronDown,
-  CircleDollarSign,
-  Clock3,
-  Network,
-  Plus,
-  Radio,
-  ShieldCheck,
-  Users,
-  Wifi,
-} from "lucide-react";
-import { DashboardShell, Metric, PageHeading } from "./shell";
-import { NetworkTable } from "./network-table";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-export function RevenueChart() {
-  const [period, setPeriod] = useState("year");
-  const values =
-    period === "year"
-      ? [45, 64, 52, 82, 72, 98, 84, 115, 102, 127, 114, 147]
-      : [35, 56, 68, 48, 82, 105, 74, 96, 89, 120, 105, 132];
-  return (
-    <section className="panel revenue-panel">
-      <div className="panel-header">
-        <div>
-          <h2>نظرة على الإيرادات</h2>
-          <p>إيرادات الاشتراكات وأداء المنصة</p>
-        </div>
-        <Select value={period} onValueChange={setPeriod} dir="rtl">
-          <SelectTrigger className="period-select" aria-label="الفترة الزمنية">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="year">هذا العام</SelectItem>
-            <SelectItem value="last">العام الماضي</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="chart-summary">
-        <strong dir="ltr">
-          {period === "year" ? "48,650" : "39,200"} <small>$</small>
-        </strong>
-        <span className="trend-badge">↗ {period === "year" ? "18.6" : "12.4"}%</span>
-        <span className="chart-legend">
-          <i />
-          الإيرادات
-        </span>
-      </div>
-      <div className="bar-chart" aria-label="رسم الإيرادات الشهرية التجريبية">
-        <div className="chart-axis">
-          <span>$6,000</span>
-          <span>$4,000</span>
-          <span>$2,000</span>
-          <span>$0</span>
-        </div>
-        <div className="chart-plot">
-          <div className="grid-lines">
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
-          <div className="bars" dir="ltr">
-            {values.map((v, i) => (
-              <div className="bar-column" key={i}>
-                <div
-                  className={`chart-bar ${i === 11 ? "highlight" : ""}`}
-                  style={{ height: `${v}px` }}
-                  title={`شهر ${i + 1}: $${v * 35}`}
-                />
-                <span>
-                  {
-                    [
-                      "يناير",
-                      "فبراير",
-                      "مارس",
-                      "أبريل",
-                      "مايو",
-                      "يونيو",
-                      "يوليو",
-                      "أغسطس",
-                      "سبتمبر",
-                      "أكتوبر",
-                      "نوفمبر",
-                      "ديسمبر",
-                    ][i]
-                  }
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-      <div className="chart-footer">
-        <span>
-          <span className="status-dot" />
-          نمو مستمر في إيرادات الاشتراكات
-        </span>
-        <span>بيانات تجريبية لعام {period === "year" ? "2026" : "2025"}</span>
-      </div>
-    </section>
-  );
-}
+import { ArrowLeft, ArrowUpLeft, Cpu, Server, UserCheck, UserCog, Users, Wifi } from "lucide-react";
+import { demoHost } from "./data";
+import { isoToday, managerSummary } from "./rules";
+import { DashboardShell, DemoNote, PageHeading } from "./shell";
+import { useDemo } from "./store";
+import { Badge, Kpi, LossValue, PingValue, RadiusBadge } from "./ui";
+
+const n = (value: number) => value.toLocaleString("en-US");
+
 export function Overview() {
+  const { managers, plans, servers } = useDemo();
+  const today = isoToday();
+  const summaries = managers.map((m) => ({
+    manager: m,
+    ...managerSummary(m, plans, servers, today),
+  }));
+  const total = (pick: (s: (typeof servers)[number]) => number) =>
+    servers.reduce((sum, s) => sum + pick(s), 0);
+  const connected = servers.filter((s) => s.apiConnected).length;
+  const attention = summaries.filter((s) => s.status.state !== "running").length;
   return (
     <DashboardShell>
-      <PageHeading title="نظرة عامة" description="أهلاً بك مجدداً، إليك ما يحدث في منصتك اليوم.">
-        <span className="date-button">
-          <CalendarDays size={17} />
-          22 ديسمبر 2026
-        </span>
-        <Link to="/networks" className="primary-button">
-          <Plus size={18} />
-          إضافة شبكة
+      <PageHeading title="الرئيسية" description="حالة المدراء والسيرفرات والمشتركين في لمحة واحدة.">
+        <Link to="/servers" className="primary-button">
+          <Server size={17} />
+          السيرفرات
         </Link>
       </PageHeading>
-      <div className="welcome-banner">
-        <div className="welcome-text">
-          <span className="banner-label">
-            <span /> منصتك، تحت السيطرة
-          </span>
-          <h2>كل شبكاتك. في مكان واحد.</h2>
-          <p>تابع نمو أعمالك، وأدِر اشتراكات عملائك بثقة ووضوح.</p>
-          <Link to="/customers">
-            استعرض تجربة صاحب الشبكة
-            <ArrowUpLeft size={16} />
-          </Link>
-        </div>
-        <div className="network-art" aria-hidden="true">
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
-          <div className="art-core">
-            <Wifi size={35} />
-          </div>
-          <span className="art-node node-a">
-            <Users size={19} />
-          </span>
-          <span className="art-node node-b">
-            <Network size={19} />
-          </span>
-          <span className="art-node node-c">
-            <ShieldCheck size={19} />
-          </span>
-          <span className="art-pill">
-            <span />
-            متصل دائماً
-          </span>
-          <i className="art-dot dot-a" />
-          <i className="art-dot dot-b" />
-        </div>
-      </div>
-      <div className="metrics-grid">
-        <Metric label="إجمالي الشبكات" value="24" trend="12.5%" icon={Network} />
-        <Metric label="إجمالي المشتركين" value="12,846" trend="8.2%" icon={Users} tone="blue" />
-        <Metric
-          label="الإيرادات الشهرية"
-          value="4,850"
-          unit="$"
-          trend="18.6%"
-          icon={CircleDollarSign}
-          tone="violet"
+      <DemoNote />
+      <div className="kpi-grid">
+        <Kpi
+          label="المدراء"
+          value={n(managers.length)}
+          icon={UserCog}
+          hint={`${attention} يحتاج متابعة`}
         />
-        <Metric
-          label="الشبكات النشطة"
-          value="21"
-          unit="/ 24"
-          trend="4.8%"
-          icon={Radio}
+        <Kpi
+          label="السيرفرات المتصلة"
+          value={`${connected} / ${servers.length}`}
+          icon={Server}
+          tone="blue"
+        />
+        <Kpi label="المشتركون" value={n(total((s) => s.subscribers))} icon={Users} tone="violet" />
+        <Kpi
+          label="المشتركون النشطون"
+          value={n(total((s) => s.activeSubscribers))}
+          icon={UserCheck}
           tone="orange"
         />
+        <Kpi label="المتصلون الآن" value={n(total((s) => s.online))} icon={Wifi} tone="pink" />
+        <Kpi label="معالج الخادم" value={`${demoHost.cpu}%`} icon={Cpu} hint="قراءة تجريبية" />
       </div>
-      <div className="analytics-grid">
-        <RevenueChart />
-        <section className="panel subscription-panel">
-          <div className="panel-header">
-            <div>
-              <h2>حالة الاشتراكات</h2>
-              <p>توزيع اشتراكات الشبكات</p>
-            </div>
-            <span className="icon-button">
-              <Activity size={18} />
-            </span>
+      <section className="panel">
+        <div className="panel-header">
+          <div>
+            <h2>ريديس كل شبكة</h2>
+            <p>كل شبكة تُحسب لوحدها، ولا تتأثر بغيرها</p>
           </div>
-          <div className="donut">
-            <div>
-              <strong>24</strong>
-              <span>إجمالي الشبكات</span>
-            </div>
-          </div>
-          <div className="donut-legend">
-            <div>
-              <span>
-                <i className="legend-dot green" />
-                اشتراكات نشطة
-              </span>
-              <strong>
-                21<span>87.5%</span>
-              </strong>
-            </div>
-            <div>
-              <span>
-                <i className="legend-dot amber" />
-                تنتهي قريباً
-              </span>
-              <strong>
-                2<span>8.3%</span>
-              </strong>
-            </div>
-            <div>
-              <span>
-                <i className="legend-dot gray" />
-                اشتراكات موقوفة
-              </span>
-              <strong>
-                1<span>4.2%</span>
-              </strong>
-            </div>
-          </div>
-          <Link to="/plans" className="subscription-link">
-            إدارة الاشتراكات
+          <Link to="/managers" className="text-link">
+            كل المدراء
             <ArrowLeft size={15} />
           </Link>
-        </section>
-      </div>
-      <NetworkTable />
-      <div className="bottom-grid">
-        <section className="panel activity-panel">
-          <div className="panel-header">
-            <div>
-              <h2>آخر النشاطات</h2>
-              <p>آخر التحديثات على منصتك</p>
-            </div>
-            <span className="muted-label">اليوم</span>
+        </div>
+        <div className="table-scroll" style={{ marginTop: 16 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>الشبكة</th>
+                <th>المدير</th>
+                <th>السيرفرات</th>
+                <th>النشطون / الحد</th>
+                <th>ينتهي في</th>
+                <th>حالة الريديس</th>
+              </tr>
+            </thead>
+            <tbody>
+              {summaries.map(({ manager, plan, servers: own, active, status }) => (
+                <tr key={manager.id}>
+                  <td>
+                    <Link
+                      to="/managers/$managerId"
+                      params={{ managerId: String(manager.id) }}
+                      className="text-link"
+                    >
+                      {manager.network}
+                    </Link>
+                  </td>
+                  <td>{manager.name}</td>
+                  <td>{own.length}</td>
+                  <td dir="ltr">
+                    {n(active)} /{" "}
+                    {plan && plan.maxActiveSubscribers > 0 ? n(plan.maxActiveSubscribers) : "∞"}
+                  </td>
+                  <td className="date-cell" dir="ltr">
+                    {manager.expiresAt}
+                  </td>
+                  <td>
+                    <RadiusBadge status={status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="panel" style={{ marginTop: 22 }}>
+        <div className="panel-header">
+          <div>
+            <h2>السيرفرات</h2>
+            <p>حالة الاتصال بكل راوتر MikroTik</p>
           </div>
-          <div className="activity-list">
-            {[
-              {
-                icon: Plus,
-                tone: "teal",
-                title: "انضمام شبكة جديدة",
-                text: "شبكة المدار انضمت إلى الباقة الأساسية",
-                time: "منذ 15 دقيقة",
-              },
-              {
-                icon: Check,
-                tone: "blue",
-                title: "تجديد اشتراك فايبر نت",
-                text: "تم تجديد باقة الأعمال لمدة شهر",
-                time: "منذ 45 دقيقة",
-              },
-              {
-                icon: Clock3,
-                tone: "orange",
-                title: "اشتراك يقترب من الانتهاء",
-                text: "اشتراك شبكة النور ينتهي خلال يومين",
-                time: "منذ ساعة",
-              },
-            ].map((a) => (
-              <div className="activity-item" key={a.title}>
-                <span className={`icon-tile ${a.tone}`}>
-                  <a.icon size={18} />
-                </span>
-                <div>
-                  <strong>{a.title}</strong>
-                  <p>{a.text}</p>
-                </div>
-                <small>{a.time}</small>
-              </div>
-            ))}
-          </div>
-        </section>
-        <section className="panel quick-panel">
-          <div className="panel-header">
-            <div>
-              <h2>إجراءات سريعة</h2>
-              <p>كل ما تحتاجه، على بُعد خطوة</p>
-            </div>
-          </div>
-          <div className="quick-grid">
-            <Link to="/networks">
-              <Network size={20} />
-              <strong>إدارة الشبكات</strong>
-              <ArrowUpLeft size={14} />
-            </Link>
-            <Link to="/subscribers">
-              <Users size={20} />
-              <strong>استعراض المشتركين</strong>
-              <ArrowUpLeft size={14} />
-            </Link>
-            <Link to="/invoices">
-              <CircleDollarSign size={20} />
-              <strong>متابعة الفواتير</strong>
-              <ArrowUpLeft size={14} />
-            </Link>
-            <Link to="/reports">
-              <Activity size={20} />
-              <strong>تقارير المنصة</strong>
-              <ArrowUpLeft size={14} />
-            </Link>
-          </div>
-        </section>
-      </div>
+          <Link to="/monitor" className="text-link">
+            المراقبة والخدمات
+            <ArrowUpLeft size={15} />
+          </Link>
+        </div>
+        <div className="table-scroll" style={{ marginTop: 16 }}>
+          <table>
+            <thead>
+              <tr>
+                <th>اسم السيرفر</th>
+                <th>تابع لـ</th>
+                <th>الأونلاين</th>
+                <th>Api Status</th>
+                <th>ping</th>
+                <th>packet loss</th>
+              </tr>
+            </thead>
+            <tbody>
+              {servers.map((s) => (
+                <tr key={s.id}>
+                  <td dir="ltr">{s.name}</td>
+                  <td>{managers.find((m) => m.id === s.managerId)?.name ?? "—"}</td>
+                  <td>{n(s.online)}</td>
+                  <td>
+                    <Badge tone={s.apiConnected ? "success" : "danger"}>
+                      {s.apiConnected ? "متصل" : "غير متصل"}
+                    </Badge>
+                  </td>
+                  <td>
+                    <PingValue ping={s.ping} />
+                  </td>
+                  <td>
+                    <LossValue loss={s.loss} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </DashboardShell>
   );
 }
