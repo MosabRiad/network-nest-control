@@ -104,6 +104,32 @@ export function SettingsPage() {
               </div>
               <div className="form-grid">
                 <label>
+                  مفتاح IPsec لخادم L2TP (كما في ملف الخادم)
+                  <input
+                    dir="ltr"
+                    type="password"
+                    autoComplete="off"
+                    minLength={20}
+                    title="20 حرفاً على الأقل"
+                    value={draft.ipsecSecret}
+                    onChange={(e) => set({ ipsecSecret: e.target.value.trim() })}
+                  />
+                </label>
+                <label>
+                  منفذ SSTP على الخادم
+                  <input
+                    required
+                    type="number"
+                    min={1}
+                    max={65535}
+                    dir="ltr"
+                    value={draft.sstpPort}
+                    onChange={(e) => set({ sstpPort: Math.min(65535, whole(e.target.value, 1)) })}
+                  />
+                </label>
+              </div>
+              <div className="form-grid">
+                <label>
                   عنوان الريديس داخل النفق
                   <input
                     required
@@ -150,8 +176,9 @@ export function SettingsPage() {
                 />
               </div>
               <div className="info-box">
-                لكل سيرفر مفتاح RADIUS خاص به وحساب API محدود الصلاحية لا يقبل الاتصال إلا من عنوان
-                الريديس داخل النفق.
+                لكل سيرفر حساب نفق ومفتاح RADIUS خاصان به وحساب API محدود الصلاحية لا يقبل الاتصال
+                إلا من عنوان الريديس داخل النفق. مفتاح IPsec واحد لخادم النفق، ومنفذ 443 على الخادم
+                مخصص للموقع لذلك يعمل SSTP على منفذ آخر.
               </div>
             </>
           )}

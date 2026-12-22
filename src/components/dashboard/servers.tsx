@@ -13,6 +13,7 @@ import {
   generateActivationScript,
   generateCredentials,
   generateRemovalScript,
+  generateVpsCommands,
   tunnelLabel,
   type Credentials,
   type RouterOs,
@@ -40,7 +41,7 @@ export function ServersPage() {
   });
   const [error, setError] = useState("");
   const [script, setScript] = useState<{ serverId: number; cred: Credentials } | null>(null);
-  const [mode, setMode] = useState<"activate" | "remove">("activate");
+  const [mode, setMode] = useState<"activate" | "vps" | "remove">("activate");
   const [detailId, setDetailId] = useState<number | null>(null);
 
   const managerName = (id: number) => managers.find((m) => m.id === id)?.name ?? "—";
@@ -62,8 +63,17 @@ export function ServersPage() {
             settings,
             script.cred,
           )
-        : generateRemovalScript(scriptServer, managerName(scriptServer.managerId))
+        : mode === "vps"
+          ? generateVpsCommands(scriptServer, script.cred)
+          : generateRemovalScript(scriptServer, managerName(scriptServer.managerId))
       : "";
+  const needsIpsecKey =
+    mode === "activate" && scriptServer?.tunnel === "l2tp" && !settings.ipsecSecret;
+  const copyLabel = {
+    activate: "نسخ سكريبت التفعيل",
+    vps: "نسخ أوامر الخادم",
+    remove: "نسخ سكريبت الإزالة",
+  }[mode];
   const openScript = (server: Server) => {
     setMode("activate");
     setScript({ serverId: server.id, cred: generateCredentials() });
@@ -279,7 +289,7 @@ export function ServersPage() {
                 onChange={(v) => setForm({ ...form, tunnel: v === "sstp" ? "sstp" : "l2tp" })}
                 options={[
                   { value: "l2tp", label: "L2TP/IPsec (الافتراضي)" },
-                  { value: "sstp", label: "SSTP (منفذ 443)" },
+                  { value: "sstp", label: "SSTP" },
                 ]}
               />
             </div>
@@ -298,19 +308,24 @@ export function ServersPage() {
             سكريبت <span dir="ltr">{scriptServer?.name}</span>
           </DialogTitle>
           <DialogDescription>
-            انسخه والصقه في Terminal المايكروتيك. RouterOS {scriptServer?.routeros} ·{" "}
-            {scriptServer && tunnelLabel(scriptServer.tunnel)}
+            {mode === "vps"
+              ? "نفّذ هذه الأوامر في طرفية الخادم (VPS) أولاً، ثم الصق سكريبت التفعيل في المايكروتيك."
+              : "انسخه والصقه في Terminal المايكروتيك."}{" "}
+            RouterOS {scriptServer?.routeros} · {scriptServer && tunnelLabel(scriptServer.tunnel)}
           </DialogDescription>
           <div className="button-row">
             <div className="segmented">
               <button aria-pressed={mode === "activate"} onClick={() => setMode("activate")}>
                 سكريبت التفعيل
               </button>
+              <button aria-pressed={mode === "vps"} onClick={() => setMode("vps")}>
+                أوامر الخادم
+              </button>
               <button aria-pressed={mode === "remove"} onClick={() => setMode("remove")}>
                 سكريبت الإزالة
               </button>
             </div>
-            {mode === "activate" && (
+            {mode !== "remove" && (
               <button
                 className="secondary-button small-button"
                 onClick={() => script && setScript({ ...script, cred: generateCredentials() })}
@@ -320,16 +335,27 @@ export function ServersPage() {
               </button>
             )}
           </div>
-          <pre className="script-box" data-testid="script-box">
-            {scriptText}
-          </pre>
-          <div className="button-row">
-            <CopyButton
-              key={scriptText}
-              text={scriptText}
-              label={mode === "activate" ? "نسخ سكريبت التفعيل" : "نسخ سكريبت الإزالة"}
-            />
-          </div>
+          {needsIpsecKey ? (
+            <p className="form-error" data-testid="ipsec-missing">
+              أدخل مفتاح IPsec لخادم النفق من «إعدادات النظام ← ربط MikroTik والريديس» ليظهر سكريبت
+              L2TP/IPsec.
+            </p>
+          ) : (
+            <>
+              <pre className="script-box" data-testid="script-box">
+                {scriptText}
+              </pre>
+              <div className="button-row">
+                <CopyButton key={scriptText} text={scriptText} label={copyLabel} />
+              </div>
+            </>
+          )}
+          {mode !== "remove" && (
+            <div className="info-box">
+              سكريبت التفعيل وأوامر الخادم يستخدمان نفس المفاتيح المعروضة الآن. انسخ الاثنين قبل
+              إغلاق هذه النافذة أو توليد مفاتيح جديدة.
+            </div>
+          )}
           <div className="info-box">
             <strong>الدخول من خارج الشبكة:</strong> اتصل بالـ VPN الخاص بك على الخادم، ثم افتح
             Winbox على العنوان <span dir="ltr">{scriptServer?.ip}</span>. لا يُفتح أي منفذ Winbox

@@ -17,11 +17,61 @@ export type Manager = {
   name: string;
   username: string;
   network: string;
+  /** First label of the network's own login address, e.g. "riyadh" for riyadh.karty.tech. */
+  subdomain: string;
   planId: string;
   /** ISO date, YYYY-MM-DD. The account works through this day. */
   expiresAt: string;
   suspended: boolean;
 };
+
+/** Labels the platform itself uses; a network can never take one. */
+export const RESERVED_SUBDOMAINS = [
+  "www",
+  "vpn",
+  "api",
+  "admin",
+  "app",
+  "panel",
+  "mail",
+  "radius",
+  "ns1",
+  "ns2",
+];
+
+export const normalizeSubdomain = (value: string) => value.trim().toLowerCase();
+
+/** Arabic reason the label cannot be used, or null when it is free and valid. */
+export function subdomainError(label: string, managers: Manager[], selfId?: number): string | null {
+  if (!/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/.test(label)) {
+    return "الدومين الفرعي من 3 إلى 32 حرفاً إنجليزياً صغيراً أو رقماً أو شرطة (-)، ولا يبدأ أو ينتهي بشرطة.";
+  }
+  if (RESERVED_SUBDOMAINS.includes(label)) {
+    return `الاسم «${label}» محجوز للمنصة، اختر اسماً آخر.`;
+  }
+  if (managers.some((m) => m.subdomain === label && m.id !== selfId)) {
+    return "هذا الدومين الفرعي مستخدم لشبكة أخرى.";
+  }
+  return null;
+}
+
+export const networkHost = (label: string, domain: string) => `${label}.${domain}`;
+
+/**
+ * The network label a request host points at, or null for the platform's own
+ * addresses (the main domain, www, vpn...) and for hosts outside the domain.
+ */
+export function subdomainFromHost(host: string, domain: string): string | null {
+  const name = (host.split(":")[0] ?? "").toLowerCase();
+  const suffix = `.${domain.toLowerCase()}`;
+  if (!name.endsWith(suffix)) return null;
+  const label = name.slice(0, -suffix.length);
+  if (!label || label.includes(".") || RESERVED_SUBDOMAINS.includes(label)) return null;
+  return label;
+}
+
+/** Run on the VPS so Caddy serves the network's address with its own certificate. */
+export const subdomainCommand = (label: string) => `sudo karty-add-subdomain ${label}`;
 
 export type RouterOs = "v6" | "v7";
 export type Tunnel = "l2tp" | "sstp";
@@ -153,6 +203,10 @@ export function nextServerIp(servers: Server[]): string {
 export type LinkSettings = {
   /** Public address of the VPS that runs the tunnel server. */
   vpnHost: string;
+  /** TCP port of the SSTP server. 443 on the VPS belongs to the website. */
+  sstpPort: number;
+  /** IPsec key of the L2TP server, the same for every router (see deploy/README.md). */
+  ipsecSecret: string;
   /** Address of FreeRADIUS inside the tunnel. */
   radiusIp: string;
   coaPort: number;
@@ -162,7 +216,6 @@ export type LinkSettings = {
 export type Credentials = {
   vpnUser: string;
   vpnPassword: string;
-  ipsecSecret: string;
   radiusSecret: string;
   apiUser: string;
   apiPassword: string;
@@ -183,7 +236,6 @@ export function generateCredentials(): Credentials {
   return {
     vpnUser: `karty-${randomString(8).toLowerCase()}`,
     vpnPassword: randomString(20),
-    ipsecSecret: randomString(32),
     radiusSecret: randomString(32),
     apiUser: "karty-api",
     apiPassword: randomString(24),
@@ -219,8 +271,8 @@ export function generateActivationScript(
 ): string {
   const tunnelLine =
     server.tunnel === "l2tp"
-      ? `/interface l2tp-client add name=${TUNNEL_NAME} connect-to=${link.vpnHost} user="${cred.vpnUser}" password="${cred.vpnPassword}" profile=${PROFILE} use-ipsec=yes ipsec-secret="${cred.ipsecSecret}" disabled=no comment="${TAG}"`
-      : `/interface sstp-client add name=${TUNNEL_NAME} connect-to=${link.vpnHost}:443 user="${cred.vpnUser}" password="${cred.vpnPassword}" profile=${PROFILE} disabled=no comment="${TAG}"`;
+      ? `/interface l2tp-client add name=${TUNNEL_NAME} connect-to=${link.vpnHost} user="${cred.vpnUser}" password="${cred.vpnPassword}" profile=${PROFILE} use-ipsec=yes ipsec-secret="${link.ipsecSecret}" disabled=no comment="${TAG}"`
+      : `/interface sstp-client add name=${TUNNEL_NAME} connect-to=${link.vpnHost}:${link.sstpPort} user="${cred.vpnUser}" password="${cred.vpnPassword}" profile=${PROFILE} disabled=no comment="${TAG}"`;
   return [
     `# --- Karty Online | ${managerName} | ${server.name} (#${server.id}) ---`,
     `# --- RouterOS ${server.routeros} | ${tunnelLabel(server.tunnel)} | tunnel address ${server.ip} ---`,
@@ -256,5 +308,19 @@ export function generateRemovalScript(server: Server, managerName: string): stri
     `/ip hotspot profile set [find name!=0] use-radius=no radius-accounting=no`,
     `/radius incoming set accept=no`,
     `/ip service set [find name=api] disabled=yes`,
+  ].join("\n");
+}
+
+/**
+ * Commands for the VPS terminal: they create the router's tunnel account with
+ * its fixed address and register its RADIUS secret. Must use the same
+ * credentials as the activation script.
+ */
+export function generateVpsCommands(server: Server, cred: Credentials): string {
+  return [
+    `# --- Karty Online | ${server.name} (#${server.id}) | run on the VPS ---`,
+    `sudo karty-add-router '${server.name}' '${server.ip}' '${cred.vpnUser}' '${cred.vpnPassword}' '${cred.radiusSecret}'`,
+    `# --- to remove this router from the VPS later ---`,
+    `# sudo karty-remove-router '${server.ip}' '${cred.vpnUser}'`,
   ].join("\n");
 }

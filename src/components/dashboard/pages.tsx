@@ -138,10 +138,13 @@ export function SubscribersPage() {
   );
 }
 
-export function CustomerPage() {
+/** On a network's own address the page is fixed to that network. */
+export function CustomerPage({ networkLabel }: { networkLabel: string | null }) {
   const { managers, plans, servers } = useDemo();
   const [picked, setPicked] = useState(String(managers[0]?.id ?? ""));
-  const manager = managers.find((m) => String(m.id) === picked) ?? managers[0];
+  const manager = networkLabel
+    ? managers.find((m) => m.subdomain === networkLabel)
+    : (managers.find((m) => String(m.id) === picked) ?? managers[0]);
   if (!manager) {
     return (
       <DashboardShell title="لوحة صاحب الشبكة">
@@ -164,22 +167,26 @@ export function CustomerPage() {
         title={`لوحة ${manager.network}`}
         description="ما يراه صاحب الشبكة: بيانات شبكته وسيرفراته فقط."
       >
-        <Link to="/" className="secondary-button">
-          <ShieldCheck size={17} />
-          العودة إلى الإدارة
-        </Link>
+        {!networkLabel && (
+          <Link to="/" className="secondary-button">
+            <ShieldCheck size={17} />
+            العودة إلى الإدارة
+          </Link>
+        )}
       </PageHeading>
-      <div style={{ maxWidth: 320, marginBottom: 22 }}>
-        <FormSelect
-          label="اختر الشبكة"
-          value={String(manager.id)}
-          onChange={setPicked}
-          options={managers.map((m) => ({
-            value: String(m.id),
-            label: `${m.network} — ${m.name}`,
-          }))}
-        />
-      </div>
+      {!networkLabel && (
+        <div style={{ maxWidth: 320, marginBottom: 22 }}>
+          <FormSelect
+            label="اختر الشبكة"
+            value={String(manager.id)}
+            onChange={setPicked}
+            options={managers.map((m) => ({
+              value: String(m.id),
+              label: `${m.network} — ${m.name}`,
+            }))}
+          />
+        </div>
+      )}
       <div className="status-box">
         <RadiusBadge status={status} />
         <div>

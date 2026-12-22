@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Opens a network's own login address (label.karty.tech) with its HTTPS certificate.
+# The label is the one the administration set for the manager in the panel.
+set -euo pipefail
+
+[[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+[[ $# -eq 1 ]] || { echo "Usage: karty-add-subdomain <label>   e.g. karty-add-subdomain riyadh" >&2; exit 1; }
+LABEL=$1
+DOMAIN=$(grep -E '^PLATFORM_DOMAIN=' /etc/karty/karty.env | cut -d= -f2)
+[[ -n $DOMAIN ]] || { echo "PLATFORM_DOMAIN is missing in /etc/karty/karty.env" >&2; exit 1; }
+
+[[ $LABEL =~ ^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$ ]] || { echo "Invalid label: 3-32 lowercase letters, digits or hyphens." >&2; exit 1; }
+case $LABEL in www|vpn|api|admin|app|panel|mail|radius|ns1|ns2) echo "\"$LABEL\" is reserved for the platform." >&2; exit 1;; esac
+
+mkdir -p /etc/caddy/networks
+FILE=/etc/caddy/networks/$LABEL.caddy
+printf '%s.%s {\n\timport karty_app\n}\n' "$LABEL" "$DOMAIN" > "$FILE"
+if ! caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
+  rm -f "$FILE"; echo "Caddy rejected the new address; nothing was changed." >&2; exit 1
+fi
+systemctl reload caddy
+echo "https://$LABEL.$DOMAIN is on. The certificate is issued on the first visit (needs the *.${DOMAIN} DNS record)."

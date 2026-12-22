@@ -1,0 +1,72 @@
+-- platform_db: managers, plans, servers and settings of Karty Online.
+-- radius_db is separate and uses the schema shipped with FreeRADIUS (see README).
+-- Load with: sudo -u postgres psql -d platform_db -f platform_schema.sql
+
+CREATE TABLE IF NOT EXISTS plans (
+  id                     text PRIMARY KEY,
+  name                   text NOT NULL,
+  max_active_subscribers integer NOT NULL DEFAULT 0 CHECK (max_active_subscribers >= 0), -- 0 = unlimited
+  max_servers            integer NOT NULL DEFAULT 0 CHECK (max_servers >= 0),            -- 0 = unlimited
+  block_new_at_limit     boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE IF NOT EXISTS admins (
+  id            bigserial PRIMARY KEY,
+  username      text NOT NULL UNIQUE,
+  password_hash text NOT NULL,              -- argon2id hash, never the password itself
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS managers (
+  id            bigserial PRIMARY KEY,
+  name          text NOT NULL,
+  username      text NOT NULL UNIQUE,
+  password_hash text,
+  network       text NOT NULL,
+  -- First label of the network's login address: "riyadh" -> riyadh.karty.tech
+  subdomain     text NOT NULL UNIQUE
+                CHECK (subdomain ~ '^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$'
+                       AND subdomain NOT IN ('www','vpn','api','admin','app','panel','mail','radius','ns1','ns2')),
+  plan_id       text NOT NULL REFERENCES plans(id),
+  expires_at    date NOT NULL,              -- the account works through this day
+  suspended     boolean NOT NULL DEFAULT false,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS servers (
+  id                bigint PRIMARY KEY,     -- 226600001, 226600002, ...
+  manager_id        bigint NOT NULL REFERENCES managers(id) ON DELETE RESTRICT,
+  name              text NOT NULL UNIQUE,
+  tunnel_ip         inet NOT NULL UNIQUE,   -- fixed address inside 10.143.0.0/16
+  routeros          text NOT NULL CHECK (routeros IN ('v6','v7')),
+  tunnel            text NOT NULL CHECK (tunnel IN ('l2tp','sstp')),
+  model             text NOT NULL DEFAULT 'MikroTik',
+  api_port          integer NOT NULL CHECK (api_port BETWEEN 1 AND 65535),
+  api_user          text NOT NULL DEFAULT 'karty-api',
+  api_password_enc  bytea,                  -- encrypted by the platform API
+  state             text NOT NULL DEFAULT 'pending' CHECK (state IN ('accepted','pending','stopped')),
+  created_by        text NOT NULL DEFAULT 'admin',
+  created_at        timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS servers_manager_idx ON servers (manager_id);
+
+CREATE TABLE IF NOT EXISTS settings (
+  key   text PRIMARY KEY,
+  value jsonb NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id         bigserial PRIMARY KEY,
+  at         timestamptz NOT NULL DEFAULT now(),
+  actor      text NOT NULL,
+  action     text NOT NULL,
+  target     text,
+  ip         inet,
+  details    jsonb
+);
+CREATE INDEX IF NOT EXISTS audit_log_at_idx ON audit_log (at DESC);
+
+INSERT INTO settings (key, value) VALUES
+  ('platform', '{"name":"كرتي اونلاين","domain":"karty.tech","timezone":"Asia/Hebron"}'),
+  ('link', '{"vpnHost":"vpn.karty.tech","sstpPort":4443,"radiusIp":"10.143.0.1","coaPort":3799,"interim":"3m","defaultTunnel":"l2tp"}')
+ON CONFLICT (key) DO NOTHING;

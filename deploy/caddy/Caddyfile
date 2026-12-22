@@ -1,0 +1,19 @@
+# /etc/caddy/Caddyfile — Karty Online
+# Caddy gets and renews the HTTPS certificates by itself (Let's Encrypt).
+
+{
+	email admin@karty.tech
+}
+
+(karty_app) {
+	encode zstd gzip
+	# The Host header reaches the app unchanged, so it knows which network was opened.
+	reverse_proxy 127.0.0.1:3000
+}
+
+karty.tech, www.karty.tech {
+	import karty_app
+}
+
+# One small file per network, written by `karty-add-subdomain <label>`.
+import /etc/caddy/networks/*.caddy

@@ -13,16 +13,25 @@ import {
   Wifi,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { addDays, daysLeft, isoToday, managerSummary } from "./rules";
+import {
+  addDays,
+  daysLeft,
+  isoToday,
+  managerSummary,
+  networkHost,
+  normalizeSubdomain,
+  subdomainCommand,
+  subdomainError,
+} from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
-import { FormSelect, Kpi, Meter, RadiusBadge, ServerCard } from "./ui";
+import { CopyButton, FormSelect, Kpi, Meter, RadiusBadge, ServerCard } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 const limitText = (limit: number | undefined) => (limit && limit > 0 ? n(limit) : "بلا حد");
 
 export function ManagersPage() {
-  const { managers, plans, servers, addManager } = useDemo();
+  const { managers, plans, servers, settings, addManager } = useDemo();
   const today = isoToday();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -30,6 +39,7 @@ export function ManagersPage() {
     name: "",
     username: "",
     network: "",
+    subdomain: "",
     planId: "",
     expiresAt: "",
   });
@@ -37,7 +47,7 @@ export function ManagersPage() {
   const rows = managers
     .map((m) => ({ manager: m, ...managerSummary(m, plans, servers, today) }))
     .filter(({ manager }) =>
-      `${manager.name} ${manager.username} ${manager.network}`
+      `${manager.name} ${manager.username} ${manager.network} ${manager.subdomain}`
         .toLowerCase()
         .includes(q.toLowerCase()),
     );
@@ -47,6 +57,7 @@ export function ManagersPage() {
       name: "",
       username: "",
       network: "",
+      subdomain: "",
       planId: plans[0]?.id ?? "",
       expiresAt: addDays(today, 30),
     });
@@ -115,7 +126,12 @@ export function ManagersPage() {
                         <small>{manager.username}</small>
                       </div>
                     </td>
-                    <td>{manager.network}</td>
+                    <td>
+                      <div className="owner-cell">
+                        <strong>{manager.network}</strong>
+                        <small dir="ltr">{networkHost(manager.subdomain, settings.domain)}</small>
+                      </div>
+                    </td>
                     <td>
                       <span className="plan-badge">{plan?.name ?? "—"}</span>
                     </td>
@@ -174,12 +190,19 @@ export function ManagersPage() {
                 setError("اسم المستخدم مستخدم لمدير آخر.");
                 return;
               }
+              const subdomain = normalizeSubdomain(form.subdomain);
+              const subdomainProblem = subdomainError(subdomain, managers);
+              if (subdomainProblem) {
+                setError(subdomainProblem);
+                return;
+              }
               if (form.expiresAt < today) {
                 setError("تاريخ الانتهاء يجب أن يكون اليوم أو بعده.");
                 return;
               }
               addManager({
                 ...form,
+                subdomain,
                 name: form.name.trim(),
                 network: form.network.trim(),
                 username,
@@ -216,6 +239,20 @@ export function ManagersPage() {
                 onChange={(e) => setForm({ ...form, network: e.target.value })}
               />
             </label>
+            <label>
+              الدومين الفرعي لصفحة دخول الشبكة
+              <span className="subdomain-field" dir="ltr">
+                <input
+                  required
+                  dir="ltr"
+                  placeholder="network-name"
+                  aria-label="الدومين الفرعي"
+                  value={form.subdomain}
+                  onChange={(e) => setForm({ ...form, subdomain: e.target.value })}
+                />
+                <span>.{settings.domain}</span>
+              </span>
+            </label>
             <div className="form-grid">
               <FormSelect
                 label="الخطة"
@@ -250,9 +287,11 @@ export function ManagersPage() {
 }
 
 export function ManagerDetailPage({ managerId }: { managerId: number }) {
-  const { managers, plans, servers, updateManager } = useDemo();
+  const { managers, plans, servers, settings, updateManager } = useDemo();
   const today = isoToday();
   const manager = managers.find((m) => m.id === managerId);
+  const [label, setLabel] = useState(manager?.subdomain ?? "");
+  const [labelError, setLabelError] = useState("");
   if (!manager) {
     return (
       <DashboardShell title="المدراء">
@@ -347,6 +386,65 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
               }
             />
           </label>
+        </div>
+      </section>
+      <h2 className="section-title">رابط دخول {manager.network}</h2>
+      <section className="panel" style={{ padding: 20 }}>
+        <form
+          className="edit-form"
+          style={{ paddingTop: 0 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next = normalizeSubdomain(label);
+            const problem = subdomainError(next, managers, manager.id);
+            setLabelError(problem ?? "");
+            if (problem) return;
+            setLabel(next);
+            updateManager(manager.id, { subdomain: next });
+          }}
+        >
+          <label>
+            الدومين الفرعي
+            <span className="subdomain-field" dir="ltr">
+              <input
+                required
+                dir="ltr"
+                aria-label="الدومين الفرعي"
+                value={label}
+                onChange={(e) => {
+                  setLabel(e.target.value);
+                  setLabelError("");
+                }}
+              />
+              <span>.{settings.domain}</span>
+            </span>
+          </label>
+          {labelError && <p className="form-error">{labelError}</p>}
+          <div className="button-row">
+            <button
+              className="secondary-button"
+              type="submit"
+              disabled={normalizeSubdomain(label) === manager.subdomain}
+            >
+              حفظ الدومين الفرعي
+            </button>
+            <CopyButton
+              key={manager.subdomain}
+              text={`https://${networkHost(manager.subdomain, settings.domain)}`}
+              label="نسخ رابط الدخول"
+            />
+          </div>
+        </form>
+        <div className="info-box" style={{ marginTop: 16 }}>
+          صفحة دخول هذه الشبكة:{" "}
+          <strong dir="ltr" data-testid="network-url">
+            https://{networkHost(manager.subdomain, settings.domain)}
+          </strong>
+          <br />
+          لتفعيل هذا العنوان وشهادته على الخادم، نفّذ هذا الأمر في طرفية الخادم مرة واحدة:
+          <pre className="script-box" style={{ marginTop: 10 }} data-testid="subdomain-command">
+            {subdomainCommand(manager.subdomain)}
+          </pre>
         </div>
       </section>
       <h2 className="section-title">سيرفرات {manager.network} — كل سيرفر ببياناته</h2>

@@ -5,8 +5,11 @@ import {
   generateActivationScript,
   generateCredentials,
   generateRemovalScript,
+  generateVpsCommands,
   nextServerIp,
   radiusStatus,
+  subdomainError,
+  subdomainFromHost,
   type Manager,
   type Plan,
   type Server,
@@ -24,6 +27,7 @@ const manager: Manager = {
   name: "مدير",
   username: "m",
   network: "شبكة",
+  subdomain: "riyadh",
   planId: "p",
   expiresAt: "2026-12-31",
   suspended: false,
@@ -51,7 +55,14 @@ const server: Server = {
   tx: 0,
   apiPort: 29434,
 };
-const link = { vpnHost: "vpn.example.com", radiusIp: "10.143.0.1", coaPort: 3799, interim: "3m" };
+const link = {
+  vpnHost: "vpn.example.com",
+  sstpPort: 4443,
+  ipsecSecret: "shared-ipsec-key",
+  radiusIp: "10.143.0.1",
+  coaPort: 3799,
+  interim: "3m",
+};
 
 describe("subscriber limit", () => {
   it("refuses new subscribers once the network reaches its plan limit", () => {
@@ -104,18 +115,19 @@ describe("servers", () => {
 describe("MikroTik script", () => {
   const cred = generateCredentials();
 
-  it("uses L2TP with IPsec and the server's own secrets", () => {
+  it("uses L2TP with the server's IPsec key and the router's own secrets", () => {
     const script = generateActivationScript(server, "مدير", link, cred);
     expect(script).toContain("/interface l2tp-client add");
-    expect(script).toContain(`use-ipsec=yes ipsec-secret="${cred.ipsecSecret}"`);
+    expect(script).toContain('use-ipsec=yes ipsec-secret="shared-ipsec-key"');
+    expect(script).toContain(`user="${cred.vpnUser}" password="${cred.vpnPassword}"`);
     expect(script).toContain(`secret="${cred.radiusSecret}"`);
     expect(script).toContain("src-address=10.143.11.2");
   });
 
-  it("uses SSTP on port 443 when chosen", () => {
+  it("uses SSTP on the configured port, away from the website's 443", () => {
     const script = generateActivationScript({ ...server, tunnel: "sstp" }, "مدير", link, cred);
     expect(script).toContain(
-      "/interface sstp-client add name=KartyCloud connect-to=vpn.example.com:443",
+      "/interface sstp-client add name=KartyCloud connect-to=vpn.example.com:4443",
     );
     expect(script).not.toContain("l2tp-client add");
   });
@@ -135,5 +147,52 @@ describe("MikroTik script", () => {
     const script = generateRemovalScript(server, "مدير");
     expect(script).toContain('/radius remove [find comment="KARTY_RADIUS"]');
     expect(script).not.toContain(" add ");
+  });
+});
+
+describe("VPS commands", () => {
+  it("registers the router with the same credentials as its script", () => {
+    const cred = generateCredentials();
+    const commands = generateVpsCommands(server, cred);
+    expect(commands).toContain(
+      `sudo karty-add-router 'server-1' '10.143.11.2' '${cred.vpnUser}' '${cred.vpnPassword}' '${cred.radiusSecret}'`,
+    );
+  });
+});
+
+describe("network subdomain", () => {
+  const other: Manager = { ...manager, id: 2, subdomain: "ofoq" };
+
+  it("accepts a free, valid label", () => {
+    expect(subdomainError("skylink", [manager, other])).toBeNull();
+  });
+
+  it("refuses a label another network uses, but lets a network keep its own", () => {
+    expect(subdomainError("ofoq", [manager, other], 1)).not.toBeNull();
+    expect(subdomainError("riyadh", [manager, other], 1)).toBeNull();
+  });
+
+  it("refuses names reserved for the platform", () => {
+    for (const label of ["www", "vpn", "api", "admin"]) {
+      expect(subdomainError(label, [])).not.toBeNull();
+    }
+  });
+
+  it("refuses invalid labels", () => {
+    for (const label of ["ab", "-net", "net-", "my net", "شبكة", "a.b"]) {
+      expect(subdomainError(label, [])).not.toBeNull();
+    }
+  });
+
+  it("reads the network from the opened address", () => {
+    expect(subdomainFromHost("riyadh.karty.tech", "karty.tech")).toBe("riyadh");
+    expect(subdomainFromHost("Riyadh.karty.tech:443", "karty.tech")).toBe("riyadh");
+  });
+
+  it("treats the platform's own addresses as no network", () => {
+    for (const host of ["karty.tech", "www.karty.tech", "vpn.karty.tech", "a.b.karty.tech"]) {
+      expect(subdomainFromHost(host, "karty.tech")).toBeNull();
+    }
+    expect(subdomainFromHost("riyadh.other.com", "karty.tech")).toBeNull();
   });
 });

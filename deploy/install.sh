@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+# One-time preparation of a clean Ubuntu server for Karty Online.
+# Run as root from /opt/karty/deploy:   sudo bash install.sh
+# Safe to run again: it does not overwrite existing passwords or keys.
+set -euo pipefail
+
+[[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+HERE=$(cd "$(dirname "$0")" && pwd)
+ENV_FILE=/etc/karty/karty.env
+secret() { head -c 64 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c "$1"; }
+
+echo "== 1/8 Packages =="
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y curl git ufw unzip postgresql caddy \
+  freeradius freeradius-postgresql freeradius-utils strongswan xl2tpd ppp
+
+echo "== 2/8 Node.js 22 and Bun =="
+if ! command -v node >/dev/null || [[ $(node -p 'process.versions.node.split(".")[0]') -lt 22 ]]; then
+  curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  apt-get install -y nodejs
+fi
+command -v bun >/dev/null || npm install -g bun
+
+echo "== 3/8 User, folders and secrets =="
+id karty >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin karty
+mkdir -p /etc/karty /etc/caddy/networks
+chmod 750 /etc/karty; chgrp karty /etc/karty
+if [[ ! -f $ENV_FILE ]]; then
+  PLATFORM_PASS=$(secret 32); RADIUS_PASS=$(secret 32)
+  sed -e "s|karty_platform:CHANGE_ME|karty_platform:${PLATFORM_PASS}|" \
+      -e "s|karty_radius:CHANGE_ME|karty_radius:${RADIUS_PASS}|" "$HERE/.env.example" > "$ENV_FILE"
+  chown root:karty "$ENV_FILE"; chmod 640 "$ENV_FILE"
+else
+  PLATFORM_PASS=$(grep -E '^PLATFORM_DATABASE_URL=' "$ENV_FILE" | sed -E 's|.*://[^:]+:([^@]+)@.*|\1|')
+  RADIUS_PASS=$(grep -E '^RADIUS_DATABASE_URL=' "$ENV_FILE" | sed -E 's|.*://[^:]+:([^@]+)@.*|\1|')
+fi
+if [[ ! -f /etc/karty/ipsec-psk ]]; then secret 40 > /etc/karty/ipsec-psk; chmod 600 /etc/karty/ipsec-psk; fi
+
+echo "== 4/8 Databases: platform_db and radius_db =="
+pg() { sudo -u postgres psql -v ON_ERROR_STOP=1 "$@"; }
+for PAIR in "karty_platform:$PLATFORM_PASS:platform_db" "karty_radius:$RADIUS_PASS:radius_db"; do
+  IFS=: read -r ROLE PASS DB <<< "$PAIR"
+  pg -tAc "SELECT 1 FROM pg_roles WHERE rolname='$ROLE'" | grep -q 1 || pg -c "CREATE ROLE $ROLE LOGIN PASSWORD '$PASS'"
+  pg -tAc "SELECT 1 FROM pg_database WHERE datname='$DB'" | grep -q 1 || pg -c "CREATE DATABASE $DB OWNER $ROLE"
+done
+pg -q -d platform_db -f "$HERE/db/platform_schema.sql"
+pg -d platform_db -c "GRANT ALL ON ALL TABLES IN SCHEMA public TO karty_platform; GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO karty_platform"
+RADIUS_SCHEMA=$(ls /etc/freeradius/*/mods-config/sql/main/postgresql/schema.sql | head -n 1)
+pg -d radius_db -tAc "SELECT to_regclass('public.nas')" | grep -q nas || pg -q -d radius_db -f "$RADIUS_SCHEMA"
+pg -d radius_db -c "GRANT ALL ON ALL TABLES IN SCHEMA public TO karty_radius; GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO karty_radius"
+
+echo "== 5/8 L2TP/IPsec tunnel server =="
+install -m 644 "$HERE/vpn/ipsec.conf" /etc/ipsec.conf
+install -m 644 "$HERE/vpn/xl2tpd.conf" /etc/xl2tpd/xl2tpd.conf
+install -m 644 "$HERE/vpn/options.xl2tpd" /etc/ppp/options.xl2tpd
+printf '%%any %%any : PSK "%s"\n' "$(cat /etc/karty/ipsec-psk)" > /etc/ipsec.secrets
+chmod 600 /etc/ipsec.secrets
+touch /etc/ppp/chap-secrets; chmod 600 /etc/ppp/chap-secrets
+# The administration's own VPN (10.143.0.10) may reach routers; routers never reach each other.
+echo 'net.ipv4.ip_forward=1' > /etc/sysctl.d/60-karty.conf
+sysctl -q --system
+systemctl enable --now xl2tpd
+systemctl restart xl2tpd
+systemctl restart strongswan-starter 2>/dev/null || systemctl restart ipsec 2>/dev/null || systemctl restart strongswan
+
+echo "== 6/8 Firewall =="
+ufw default deny incoming
+ufw default allow outgoing
+ufw default deny routed
+ufw limit 22/tcp
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw allow 500/udp
+ufw allow 4500/udp
+# RADIUS is reachable only from inside the tunnel network.
+ufw allow from 10.143.0.0/16 to 10.143.0.1 port 1812,1813 proto udp
+ufw route allow from 10.143.0.10 to 10.143.0.0/16
+# L2TP (1701) is accepted only when it arrives inside IPsec.
+if ! grep -q 'karty-l2tp' /etc/ufw/before.rules; then
+  sed -i '0,/^COMMIT/s//# karty-l2tp\n-A ufw-before-input -p udp --dport 1701 -m policy --dir in --pol ipsec -j ACCEPT\nCOMMIT/' /etc/ufw/before.rules
+fi
+ufw --force enable
+
+echo "== 7/8 Helper commands and daily backup =="
+install -m 755 "$HERE"/scripts/karty-* /usr/local/sbin/
+printf '15 3 * * * root /usr/local/sbin/karty-backup\n' > /etc/cron.d/karty-backup
+
+echo "== 8/8 Website service and Caddy =="
+install -m 644 "$HERE/systemd/karty-web.service" /etc/systemd/system/karty-web.service
+install -m 644 "$HERE/caddy/Caddyfile" /etc/caddy/Caddyfile
+systemctl daemon-reload
+systemctl enable karty-web
+systemctl reload caddy || systemctl restart caddy
+
+cat <<MSG
+
+Done. Next:
+  1) Finish the FreeRADIUS database link (README.md, section 5).
+  2) Build and start the website:   sudo bash $HERE/update.sh
+  3) IPsec key for the panel settings: sudo cat /etc/karty/ipsec-psk
+MSG

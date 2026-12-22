@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Removes a router's tunnel account and RADIUS secret from the VPS.
+set -euo pipefail
+
+[[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+[[ $# -eq 2 ]] || { echo "Usage: karty-remove-router <tunnel-ip> <vpn-user>" >&2; exit 1; }
+IP=$1 VPN_USER=$2
+[[ $IP =~ ^10\.143\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || { echo "Invalid tunnel address." >&2; exit 1; }
+[[ $VPN_USER =~ ^[a-z0-9-]{6,40}$ ]] || { echo "Invalid tunnel user." >&2; exit 1; }
+
+sed -i -E "/^\"?${VPN_USER}\"?[[:space:]]/d" /etc/ppp/chap-secrets
+sudo -u postgres psql -q -v ON_ERROR_STOP=1 -d radius_db -v ip="$IP" <<'SQL'
+DELETE FROM nas WHERE nasname = :'ip';
+SQL
+systemctl restart freeradius
+echo "Router at $IP removed."

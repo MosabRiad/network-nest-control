@@ -5,6 +5,9 @@
 - [x] Plans with an active-subscriber limit that blocks new subscribers only for that network (current ones continue).
 - [x] Monitoring: CPU/RAM/disk, services start/stop/restart (demo readings).
 - [x] Platform settings sections.
-- [ ] Real sign-in, saved records and live FreeRADIUS/MikroTik link: waits on the user's Hostinger VPS (address, domain) — data stays labelled demo until then.
+- [x] Per-network subdomain set by the administration; that address opens the network's own login page.
+- [x] `deploy/` folder: install/update scripts, Caddy, systemd, L2TP/IPsec, SSTP, database schema and Arabic guide for karty.tech on the VPS.
+- [ ] Run `deploy/install.sh` on the real VPS and fix what it reports: waits on the user running it (not tested on a real server; Ubuntu 26.04 packages unverified).
+- [ ] Real sign-in, records saved in platform_db, live FreeRADIUS/MikroTik readings and plan-limit enforcement in FreeRADIUS: next build step once the VPS is up.
 - [ ] Test the generated MikroTik script on a real router (v6 and v7): waits on the user's VPS tunnel server.
 - Deferred by the user: invoices, payment gateways, cards.

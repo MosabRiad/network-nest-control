@@ -13,11 +13,33 @@ import {
   Wifi,
 } from "lucide-react";
 import { demoSubscribers } from "./data";
+import { useDemo } from "./store";
 import { Badge } from "./ui";
 
-export function LoginPage() {
+/** `networkLabel` is the network whose own address was opened, null on the platform address. */
+export function LoginPage({ networkLabel }: { networkLabel: string | null }) {
   const navigate = useNavigate();
+  const { managers } = useDemo();
   const [show, setShow] = useState(false);
+  const network = networkLabel ? managers.find((m) => m.subdomain === networkLabel) : undefined;
+  if (networkLabel && !network) {
+    return (
+      <div className="usage-page" dir="rtl">
+        <section className="panel usage-card">
+          <div className="login-brand" style={{ marginBottom: 18 }}>
+            <span className="brand-symbol">
+              <Wifi size={22} />
+            </span>
+            كرتي اونلاين
+          </div>
+          <h1 style={{ fontSize: 21 }}>هذا الرابط غير مرتبط بأي شبكة</h1>
+          <p style={{ marginTop: 10 }}>
+            تأكد من عنوان شبكتك، أو تواصل مع إدارة المنصة للحصول على رابط الدخول الصحيح.
+          </p>
+        </section>
+      </div>
+    );
+  }
   return (
     <div className="login-page" dir="rtl">
       <div className="login-form-side">
@@ -26,15 +48,19 @@ export function LoginPage() {
             <span className="brand-symbol">
               <Wifi size={22} />
             </span>
-            كرتي اونلاين
+            {network ? network.network : "كرتي اونلاين"}
           </div>
           <h1>تسجيل الدخول</h1>
-          <p>ادخل إلى لوحة إدارة الريديس وسيرفرات MikroTik.</p>
+          <p>
+            {network
+              ? `لوحة ${network.network} على كرتي اونلاين: مشتركوك وسيرفراتك.`
+              : "ادخل إلى لوحة إدارة الريديس وسيرفرات MikroTik."}
+          </p>
           <form
             className="edit-form"
             onSubmit={(e) => {
               e.preventDefault();
-              void navigate({ to: "/" });
+              void navigate({ to: network ? "/customers" : "/" });
             }}
           >
             <label>
