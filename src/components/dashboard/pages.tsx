@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Server, ShieldCheck, UserCheck, Users, Wifi } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { demoSubscribers, type Subscriber } from "./data";
+import type { Subscriber } from "./data";
 import { isoToday, managerSummary } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
@@ -17,13 +17,13 @@ const subscriberTone: Record<Subscriber["status"], Tone> = {
 
 /** Lists subscribers of one manager only, or of the manager picked in the filter. */
 export function SubscriberTable({ managerId }: { managerId?: number }) {
-  const { servers, managers } = useDemo();
+  const { servers, managers, subscribers } = useDemo();
   const [q, setQ] = useState("");
   const [owner, setOwner] = useState("all");
   const [detail, setDetail] = useState<Subscriber | null>(null);
   const serverOf = (id: number) => servers.find((s) => s.id === id);
   const scope = managerId ?? (owner === "all" ? undefined : Number(owner));
-  const visible = demoSubscribers.filter((s) => {
+  const visible = subscribers.filter((s) => {
     const server = serverOf(s.serverId);
     return server && (scope === undefined || server.managerId === scope);
   });
@@ -95,7 +95,11 @@ export function SubscriberTable({ managerId }: { managerId?: number }) {
             ))}
           </tbody>
         </table>
-        {!filtered.length && <div className="empty-state">لا يوجد مشتركون يطابقون البحث.</div>}
+        {!filtered.length && (
+          <div className="empty-state">
+            {visible.length ? "لا يوجد مشتركون يطابقون البحث." : "لا يوجد مشتركون بعد."}
+          </div>
+        )}
       </div>
       <div className="table-footer">
         عرض {filtered.length} من {visible.length} مشترك
@@ -139,8 +143,10 @@ export function SubscribersPage() {
 }
 
 /** On a network's own address the page is fixed to that network. */
-export function CustomerPage({ networkLabel }: { networkLabel: string | null }) {
-  const { managers, plans, servers } = useDemo();
+export function CustomerPage() {
+  const { managers, plans, servers, session } = useDemo();
+  const networkLabel =
+    session.user?.role === "manager" ? session.user.subdomain : session.label;
   const [picked, setPicked] = useState(String(managers[0]?.id ?? ""));
   const manager = networkLabel
     ? managers.find((m) => m.subdomain === networkLabel)
@@ -165,10 +171,14 @@ export function CustomerPage({ networkLabel }: { networkLabel: string | null }) 
     <DashboardShell title="لوحة صاحب الشبكة">
       <PageHeading
         title={`لوحة ${manager.network}`}
-        description="ما يراه صاحب الشبكة: بيانات شبكته وسيرفراته فقط."
+        description={
+          networkLabel
+            ? "بيانات شبكتك وسيرفراتك فقط."
+            : "ما يراه صاحب الشبكة: بيانات شبكته وسيرفراته فقط."
+        }
       >
         {!networkLabel && (
-          <Link to="/" className="secondary-button">
+          <Link to="/dashboard" className="secondary-button">
             <ShieldCheck size={17} />
             العودة إلى الإدارة
           </Link>

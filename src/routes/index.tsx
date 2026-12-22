@@ -1,18 +1,20 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { pageHead } from "@/components/dashboard/head";
-import { Overview } from "@/components/dashboard/overview";
-import { getNetworkLabel } from "@/lib/host.functions";
+import { createFileRoute } from "@tanstack/react-router";
+import { LandingPage } from "@/components/dashboard/landing";
+
+const TITLE = "كرتي اونلاين | منصة RADIUS لإدارة شبكات MikroTik";
+const DESCRIPTION =
+  "منصة عربية تربط راوترات MikroTik بخادم RADIUS واحد: حسابات المشتركين، السرعات، الاستهلاك وتاريخ الانتهاء لكل شبكة من لوحة واحدة.";
 
 export const Route = createFileRoute("/")({
-  // A network's own address (riyadh.karty.tech) opens its login page, never the administration home.
-  beforeLoad: async () => {
-    const { label } = await getNetworkLabel();
-    if (label) throw redirect({ to: "/login" });
-  },
-  head: () =>
-    pageHead(
-      "الرئيسية",
-      "لوحة إدارة RADIUS وسيرفرات MikroTik: المدراء، السيرفرات والمشتركون في لمحة واحدة.",
-    ),
-  component: Overview,
+  head: () => ({
+    meta: [
+      { title: TITLE },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: TITLE },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: LandingPage,
 });

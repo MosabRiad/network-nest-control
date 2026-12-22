@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import {
   Activity,
   Eye,
@@ -12,16 +14,50 @@ import {
   User,
   Wifi,
 } from "lucide-react";
-import { demoSubscribers } from "./data";
+import { bootQuery } from "@/lib/boot";
+import { signIn } from "@/lib/platform.functions";
 import { useDemo } from "./store";
 import { Badge } from "./ui";
 
-/** `networkLabel` is the network whose own address was opened, null on the platform address. */
-export function LoginPage({ networkLabel }: { networkLabel: string | null }) {
+/** On a network's own address the page carries that network's name and signs its manager in. */
+export function LoginPage() {
   const navigate = useNavigate();
-  const { managers } = useDemo();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const send = useServerFn(signIn);
+  const { managers, session } = useDemo();
   const [show, setShow] = useState(false);
-  const network = networkLabel ? managers.find((m) => m.subdomain === networkLabel) : undefined;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const networkLabel = session.label;
+  const networkName = !networkLabel
+    ? null
+    : session.live
+      ? session.network
+      : (managers.find((m) => m.subdomain === networkLabel)?.network ?? null);
+  const network = networkName ? { network: networkName } : undefined;
+  const submit = async (username: string, password: string) => {
+    if (!session.live) {
+      await navigate({ to: network ? "/customers" : "/dashboard" });
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const result = await send({ data: { username, password } });
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
+      await router.invalidate();
+      await navigate({ to: result.role === "admin" ? "/dashboard" : "/customers" });
+    } catch {
+      setError("تعذّر الاتصال بالخادم. حاول مرة أخرى.");
+    } finally {
+      setBusy(false);
+    }
+  };
   if (networkLabel && !network) {
     return (
       <div className="usage-page" dir="rtl">
@@ -60,7 +96,8 @@ export function LoginPage({ networkLabel }: { networkLabel: string | null }) {
             className="edit-form"
             onSubmit={(e) => {
               e.preventDefault();
-              void navigate({ to: network ? "/customers" : "/" });
+              const form = new FormData(e.currentTarget);
+              void submit(String(form.get("username") ?? ""), String(form.get("password") ?? ""));
             }}
           >
             <label>
@@ -97,9 +134,14 @@ export function LoginPage({ networkLabel }: { networkLabel: string | null }) {
               </label>
               <span>اللغة: العربية</span>
             </div>
-            <button className="primary-button login-submit" type="submit">
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <button className="primary-button login-submit" type="submit" disabled={busy}>
               <LogIn size={18} />
-              دخول
+              {busy ? "جارٍ التحقق..." : "دخول"}
             </button>
           </form>
           <div className="login-divider">أو</div>
@@ -134,7 +176,8 @@ export function LoginPage({ networkLabel }: { networkLabel: string | null }) {
 export function UsagePage() {
   const [username, setUsername] = useState("");
   const [asked, setAsked] = useState<string | null>(null);
-  const found = asked === null ? undefined : demoSubscribers.find((s) => s.username === asked);
+  const { subscribers } = useDemo();
+  const found = asked === null ? undefined : subscribers.find((s) => s.username === asked);
   return (
     <div className="usage-page" dir="rtl">
       <section className="panel usage-card">

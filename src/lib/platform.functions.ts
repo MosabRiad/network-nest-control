@@ -1,0 +1,173 @@
+import { createServerFn } from "@tanstack/react-start";
+import { setResponseHeader } from "@tanstack/react-start/server";
+import { z } from "zod";
+import { readUser, requestLabel } from "./auth.server";
+import { hasDatabase } from "./db.server";
+import { readHostStatus } from "./host.server";
+import * as platform from "./platform.server";
+import type { Boot, HostStatus, SaveResult, SignInResult } from "./platform.types";
+
+const NO_DATABASE = "قاعدة بيانات المنصة غير متصلة على هذا الخادم.";
+const offline = (): SaveResult => ({ ok: false, error: NO_DATABASE });
+
+const label = z.string().regex(/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/);
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const password = z.string().min(8).max(128);
+const text = (max: number) => z.string().trim().min(1).max(max);
+const id = z.number().int().positive();
+
+/** Who is signed in, which network's address was opened, and the records that account may see. */
+export const getBoot = createServerFn({ method: "GET" }).handler(async (): Promise<Boot> => {
+  setResponseHeader("Cache-Control", "no-store");
+  const network = requestLabel();
+  if (!hasDatabase()) {
+    return { mode: "local", label: network, network: null, user: null, data: null, stamp: 0 };
+  }
+  let user = await readUser();
+  const data = user ? await platform.loadData(user) : null;
+  if (user && !data) {
+    await platform.signOut();
+    user = null;
+  }
+  return {
+    mode: "database",
+    label: network,
+    network: network ? await platform.networkName(network) : null,
+    user,
+    data,
+    stamp: Date.now(),
+  };
+});
+
+export const signIn = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z.object({ username: z.string().trim().min(1).max(64), password: z.string().min(1).max(128) }).parse(d),
+  )
+  .handler(async ({ data }): Promise<SignInResult> => {
+    if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
+    return platform.signIn(data.username, data.password);
+  });
+
+export const signOut = createServerFn({ method: "POST" }).handler(async () => {
+  if (hasDatabase()) await platform.signOut();
+  return { ok: true };
+});
+
+export const createManager = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        id,
+        name: text(80),
+        username: z.string().regex(/^[a-z0-9._-]{3,32}$/),
+        network: text(80),
+        subdomain: label,
+        planId: text(60),
+        expiresAt: day,
+        password,
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => (hasDatabase() ? platform.createManager(data) : offline()));
+
+export const updateManager = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        id,
+        planId: text(60).optional(),
+        expiresAt: day.optional(),
+        suspended: z.boolean().optional(),
+        subdomain: label.optional(),
+        password: password.optional(),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => {
+    if (!hasDatabase()) return offline();
+    const patch: platform.ManagerPatch = {};
+    if (data.planId !== undefined) patch.planId = data.planId;
+    if (data.expiresAt !== undefined) patch.expiresAt = data.expiresAt;
+    if (data.suspended !== undefined) patch.suspended = data.suspended;
+    if (data.subdomain !== undefined) patch.subdomain = data.subdomain;
+    if (data.password !== undefined) patch.password = data.password;
+    return platform.updateManager(data.id, patch);
+  });
+
+export const createServer = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        id,
+        managerId: id,
+        name: z.string().regex(/^[A-Za-z0-9._-]{3,40}$/),
+        ip: z.string().max(15),
+        routeros: z.enum(["v6", "v7"]),
+        tunnel: z.enum(["l2tp", "sstp"]),
+        model: text(60),
+        apiPort: z.number().int().min(1024).max(65535),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => (hasDatabase() ? platform.createServer(data) : offline()));
+
+export const updateServerState = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z.object({ id, state: z.enum(["مقبول", "بانتظار الربط", "موقوف"]) }).parse(d),
+  )
+  .handler(({ data }) =>
+    hasDatabase() ? platform.updateServerState(data.id, data.state) : offline(),
+  );
+
+export const deleteServer = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id }).parse(d))
+  .handler(({ data }) => (hasDatabase() ? platform.deleteServer(data.id) : offline()));
+
+export const savePlan = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        id: text(60),
+        name: text(60),
+        maxActiveSubscribers: z.number().int().min(0).max(10_000_000),
+        maxServers: z.number().int().min(0).max(100_000),
+        blockNewAtLimit: z.boolean(),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => (hasDatabase() ? platform.savePlan(data) : offline()));
+
+export const saveSettings = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        platformName: text(60),
+        domain: text(120),
+        vpsIp: text(45),
+        timezone: text(60),
+        vpnHost: text(120),
+        sstpPort: z.number().int().min(1).max(65535),
+        ipsecSecret: z.string().max(128),
+        radiusIp: text(45),
+        coaPort: z.number().int().min(1).max(65535),
+        interim: text(10),
+        defaultTunnel: z.enum(["l2tp", "sstp"]),
+        sessionMinutes: z.number().int().min(5).max(1440),
+        lockAfterAttempts: z.number().int().min(1).max(50),
+        twoFactor: z.boolean(),
+        backupSchedule: text(20),
+        sessionLogDays: z.number().int().min(1).max(3650),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => (hasDatabase() ? platform.saveSettings(data) : offline()));
+
+/** Readings of the VPS itself, for the administration only. */
+export const getHostStatus = createServerFn({ method: "GET" }).handler(
+  async (): Promise<HostStatus | null> => {
+    setResponseHeader("Cache-Control", "no-store");
+    if (!hasDatabase()) return null;
+    const user = await readUser();
+    return user?.role === "admin" ? readHostStatus() : null;
+  },
+);

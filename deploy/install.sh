@@ -7,7 +7,7 @@ set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
 HERE=$(cd "$(dirname "$0")" && pwd)
 ENV_FILE=/etc/karty/karty.env
-secret() { head -c 64 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c "$1"; }
+secret() { head -c 1024 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c "$1"; }
 
 echo "== 1/8 Packages =="
 export DEBIAN_FRONTEND=noninteractive
@@ -29,12 +29,15 @@ chmod 750 /etc/karty; chgrp karty /etc/karty
 if [[ ! -f $ENV_FILE ]]; then
   PLATFORM_PASS=$(secret 32); RADIUS_PASS=$(secret 32)
   sed -e "s|karty_platform:CHANGE_ME|karty_platform:${PLATFORM_PASS}|" \
-      -e "s|karty_radius:CHANGE_ME|karty_radius:${RADIUS_PASS}|" "$HERE/.env.example" > "$ENV_FILE"
+      -e "s|karty_radius:CHANGE_ME|karty_radius:${RADIUS_PASS}|" \
+      -e "s|CHANGE_ME_SESSION|$(secret 48)|" "$HERE/.env.example" > "$ENV_FILE"
   chown root:karty "$ENV_FILE"; chmod 640 "$ENV_FILE"
 else
   PLATFORM_PASS=$(grep -E '^PLATFORM_DATABASE_URL=' "$ENV_FILE" | sed -E 's|.*://[^:]+:([^@]+)@.*|\1|')
   RADIUS_PASS=$(grep -E '^RADIUS_DATABASE_URL=' "$ENV_FILE" | sed -E 's|.*://[^:]+:([^@]+)@.*|\1|')
 fi
+# Servers installed before sign-in existed get the cookie key added.
+grep -q '^SESSION_SECRET=' "$ENV_FILE" || printf '\nSESSION_SECRET=%s\n' "$(secret 48)" >> "$ENV_FILE"
 if [[ ! -f /etc/karty/ipsec-psk ]]; then secret 40 > /etc/karty/ipsec-psk; chmod 600 /etc/karty/ipsec-psk; fi
 
 echo "== 4/8 Databases: platform_db and radius_db =="
@@ -98,5 +101,6 @@ cat <<MSG
 Done. Next:
   1) Finish the FreeRADIUS database link (README.md, section 5).
   2) Build and start the website:   sudo bash $HERE/update.sh
-  3) IPsec key for the panel settings: sudo cat /etc/karty/ipsec-psk
+  3) Create the administration account: sudo karty-create-admin admin
+  4) IPsec key for the panel settings: sudo cat /etc/karty/ipsec-psk
 MSG

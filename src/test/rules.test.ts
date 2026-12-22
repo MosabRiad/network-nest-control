@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  accessRedirect,
   canAddServer,
   canAddSubscriber,
   generateActivationScript,
@@ -194,5 +195,53 @@ describe("network subdomain", () => {
       expect(subdomainFromHost(host, "karty.tech")).toBeNull();
     }
     expect(subdomainFromHost("riyadh.other.com", "karty.tech")).toBeNull();
+  });
+});
+
+describe("accessRedirect", () => {
+  const admin = { role: "admin", username: "admin" } as const;
+  const manager = {
+    role: "manager",
+    username: "mosab",
+    managerId: 1,
+    subdomain: "riyadh",
+  } as const;
+  const visit = (path: string, user: typeof admin | typeof manager | null, label: string | null) =>
+    accessRedirect({ guarded: true, user, label, path });
+
+  it("shows the introduction page on the main domain to everyone", () => {
+    expect(visit("/", null, null)).toBeNull();
+    expect(visit("/", admin, null)).toBeNull();
+  });
+
+  it("opens a network's own address on its login page, never the introduction", () => {
+    expect(visit("/", null, "riyadh")).toBe("/login");
+    expect(visit("/", manager, "riyadh")).toBe("/customers");
+  });
+
+  it("sends visitors who are not signed in to the login page", () => {
+    for (const path of ["/dashboard", "/managers", "/managers/3", "/servers", "/settings"]) {
+      expect(visit(path, null, null)).toBe("/login");
+    }
+    expect(visit("/customers", null, "riyadh")).toBe("/login");
+  });
+
+  it("keeps the usage check and the login page open without an account", () => {
+    expect(visit("/usage", null, null)).toBeNull();
+    expect(visit("/login", null, "riyadh")).toBeNull();
+  });
+
+  it("lets a manager open his network's panel only", () => {
+    expect(visit("/customers", manager, "riyadh")).toBeNull();
+    for (const path of ["/dashboard", "/managers", "/servers", "/plans", "/settings", "/monitor"]) {
+      expect(visit(path, manager, "riyadh")).toBe("/customers");
+    }
+  });
+
+  it("lets the administration open every page and skips the login page once signed in", () => {
+    expect(visit("/managers/", admin, null)).toBeNull();
+    expect(visit("/settings", admin, null)).toBeNull();
+    expect(visit("/login", admin, null)).toBe("/dashboard");
+    expect(visit("/login", manager, "riyadh")).toBe("/customers");
   });
 });

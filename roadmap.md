@@ -7,7 +7,10 @@
 - [x] Platform settings sections.
 - [x] Per-network subdomain set by the administration; that address opens the network's own login page.
 - [x] `deploy/` folder: install/update scripts, Caddy, systemd, L2TP/IPsec, SSTP, database schema and Arabic guide for karty.tech on the VPS.
-- [ ] Run `deploy/install.sh` on the real VPS and fix what it reports: waits on the user running it (not tested on a real server; Ubuntu 26.04 packages unverified).
-- [ ] Real sign-in, records saved in platform_db, live FreeRADIUS/MikroTik readings and plan-limit enforcement in FreeRADIUS: next build step once the VPS is up.
+- [x] `deploy/install.sh` ran on the user's VPS; FreeRADIUS is linked to radius_db.
+- [x] Introduction page about RADIUS on the main domain; administration home moved to `/dashboard`.
+- [x] Real sign-in (administration on the main domain, managers on their subdomain) and managers, servers, plans and settings saved in platform_db; host readings on the monitor page.
+- [ ] User updates the VPS (`git pull`, `install.sh`, `update.sh`, `karty-create-admin admin`) and reports any error: waits on the user.
+- [ ] Subscribers and usage from radius_db, plan-limit and expiry enforcement in FreeRADIUS, router readings, and registering routers/subdomains on the VPS without a copied command: next build steps.
 - [ ] Test the generated MikroTik script on a real router (v6 and v7): waits on the user's VPS tunnel server.
 - Deferred by the user: invoices, payment gateways, cards.

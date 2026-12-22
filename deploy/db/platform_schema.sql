@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS plans (
 CREATE TABLE IF NOT EXISTS admins (
   id            bigserial PRIMARY KEY,
   username      text NOT NULL UNIQUE,
-  password_hash text NOT NULL,              -- argon2id hash, never the password itself
+  password_hash text NOT NULL,              -- scrypt hash (karty-create-admin), never the password itself
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
@@ -65,6 +65,16 @@ CREATE TABLE IF NOT EXISTS audit_log (
   details    jsonb
 );
 CREATE INDEX IF NOT EXISTS audit_log_at_idx ON audit_log (at DESC);
+
+-- Starting plans; the administration edits them from the panel.
+INSERT INTO plans (id, name, max_active_subscribers, max_servers) VALUES
+  ('basic', 'أساسية', 300, 2),
+  ('pro', 'احترافية', 1000, 5),
+  ('business', 'أعمال', 5000, 20)
+ON CONFLICT (id) DO NOTHING;
+
+-- Failed sign-ins are counted from here to lock an account for 15 minutes.
+CREATE INDEX IF NOT EXISTS audit_log_login_idx ON audit_log (target, at) WHERE action = 'login_failed';
 
 INSERT INTO settings (key, value) VALUES
   ('platform', '{"name":"كرتي اونلاين","domain":"karty.tech","timezone":"Asia/Hebron"}'),

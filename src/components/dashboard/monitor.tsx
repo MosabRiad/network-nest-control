@@ -1,6 +1,7 @@
 import { Cpu, HardDrive, MemoryStick, Network, Play, Power, RotateCw, Square } from "lucide-react";
 import { useState } from "react";
-import { demoHost, serviceInfo, type ServiceKey } from "./data";
+import { serviceInfo, type ServiceKey } from "./data";
+import { useHost } from "./host";
 import { isoToday, managerSummary } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
@@ -11,6 +12,7 @@ const serviceKeys: ServiceKey[] = ["freeradius", "accounting", "tunnel"];
 export function MonitorPage() {
   const { services, setService, managers, plans, servers, updateManager } = useDemo();
   const [restarted, setRestarted] = useState<ServiceKey | null>(null);
+  const host = useHost(true);
   const today = isoToday();
   return (
     <DashboardShell title="المراقبة والخدمات">
@@ -19,20 +21,20 @@ export function MonitorPage() {
         description="استهلاك الخادم، حالة الخدمات، وريديس كل شبكة لوحدها."
       />
       <div className="kpi-grid">
-        <Kpi label="معالج الخادم" value={`${demoHost.cpu}%`} icon={Cpu} />
-        <Kpi label="الذاكرة" value={`${demoHost.ram}%`} icon={MemoryStick} tone="blue" />
-        <Kpi label="القرص" value={`${demoHost.disk}%`} icon={HardDrive} tone="violet" />
+        <Kpi label="معالج الخادم" value={host.cpu} icon={Cpu} />
+        <Kpi label="الذاكرة" value={host.ram} icon={MemoryStick} tone="blue" />
+        <Kpi label="القرص" value={host.disk} icon={HardDrive} tone="violet" />
         <Kpi
-          label="حركة البيانات"
-          value={`↓${demoHost.rx} ↑${demoHost.tx}`}
-          hint="Mbps"
+          label={host.extra.label}
+          value={host.extra.value}
+          {...(host.extra.hint ? { hint: host.extra.hint } : {})}
           icon={Network}
           tone="orange"
         />
       </div>
       <div className="service-grid">
         {serviceKeys.map((key) => {
-          const running = services[key];
+          const running = host.services ? host.services[key] : services[key];
           return (
             <section className="panel service-card" key={key}>
               <h2>
@@ -40,37 +42,44 @@ export function MonitorPage() {
                 <Badge tone={running ? "success" : "danger"}>{running ? "يعمل" : "متوقف"}</Badge>
               </h2>
               <p>{serviceInfo[key].detail}</p>
-              <div className="button-row">
-                <button
-                  className="secondary-button small-button"
-                  disabled={running}
-                  aria-label={`تشغيل ${serviceInfo[key].name}`}
-                  onClick={() => setService(key, true)}
-                >
-                  <Play size={14} />
-                  تشغيل
-                </button>
-                <button
-                  className="secondary-button small-button danger-button"
-                  disabled={!running}
-                  aria-label={`إيقاف ${serviceInfo[key].name}`}
-                  onClick={() => setService(key, false)}
-                >
-                  <Square size={14} />
-                  إيقاف التشغيل
-                </button>
-                <button
-                  className="secondary-button small-button"
-                  aria-label={`إعادة تشغيل ${serviceInfo[key].name}`}
-                  onClick={() => {
-                    setService(key, true);
-                    setRestarted(key);
-                  }}
-                >
-                  <RotateCw size={14} />
-                  إعادة التشغيل
-                </button>
-              </div>
+              {host.services && (
+                <p className="date-cell" style={{ whiteSpace: "normal" }}>
+                  الحالة مقروءة من الخادم مباشرة. التشغيل والإيقاف من طرفية الخادم.
+                </p>
+              )}
+              {!host.services && (
+                <div className="button-row">
+                  <button
+                    className="secondary-button small-button"
+                    disabled={running}
+                    aria-label={`تشغيل ${serviceInfo[key].name}`}
+                    onClick={() => setService(key, true)}
+                  >
+                    <Play size={14} />
+                    تشغيل
+                  </button>
+                  <button
+                    className="secondary-button small-button danger-button"
+                    disabled={!running}
+                    aria-label={`إيقاف ${serviceInfo[key].name}`}
+                    onClick={() => setService(key, false)}
+                  >
+                    <Square size={14} />
+                    إيقاف التشغيل
+                  </button>
+                  <button
+                    className="secondary-button small-button"
+                    aria-label={`إعادة تشغيل ${serviceInfo[key].name}`}
+                    onClick={() => {
+                      setService(key, true);
+                      setRestarted(key);
+                    }}
+                  >
+                    <RotateCw size={14} />
+                    إعادة التشغيل
+                  </button>
+                </div>
+              )}
               {restarted === key && <p className="form-success">تمت إعادة التشغيل.</p>}
             </section>
           );

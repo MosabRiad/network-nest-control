@@ -1,4 +1,6 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Activity,
@@ -21,11 +23,13 @@ import {
   X,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { bootQuery } from "@/lib/boot";
+import { signOut } from "@/lib/platform.functions";
 import { daysLeft, isoToday, managerSummary } from "./rules";
 import { useDemo } from "./store";
 
 const nav = [
-  { to: "/", label: "الرئيسية", icon: LayoutDashboard },
+  { to: "/dashboard", label: "الرئيسية", icon: LayoutDashboard },
   { to: "/managers", label: "المدراء", icon: UserCog },
   { to: "/servers", label: "السيرفرات", icon: Server },
   { to: "/subscribers", label: "المشتركون", icon: Users },
@@ -42,8 +46,24 @@ export function DashboardShell({
   title?: string;
 }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const { managers, plans, servers } = useDemo();
-  const { settings } = useDemo();
+  const { managers, plans, servers, settings, session, saveError, clearSaveError } = useDemo();
+  const navigate = useNavigate();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const sendSignOut = useServerFn(signOut);
+  // A manager, or anyone on a network's own address, gets that network's panel only.
+  const ownerView = session.user?.role === "manager" || session.label !== null;
+  const account = ownerView
+    ? { name: managers[0]?.name ?? "صاحب الشبكة", role: managers[0]?.network ?? "لوحة الشبكة" }
+    : { name: "إدارة المنصة", role: session.user?.username ?? "مدير النظام" };
+  const leave = async () => {
+    if (session.live) {
+      await sendSignOut();
+      await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
+      await router.invalidate();
+    }
+    await navigate({ to: "/login" });
+  };
   const [mobile, setMobile] = useState(false);
   const [notice, setNotice] = useState(false);
   const [help, setHelp] = useState(false);
@@ -62,12 +82,13 @@ export function DashboardShell({
     "/managers": managers.length,
     "/servers": servers.length,
   };
-  const isActive = (to: string) => (to === "/" ? path === "/" : path.startsWith(to));
+  const isActive = (to: string) => path.startsWith(to);
+  const home = ownerView ? "/customers" : "/dashboard";
   return (
     <div className="app-shell" dir="rtl">
       <aside className={`sidebar ${mobile ? "is-open" : ""}`}>
         <div className="brand">
-          <Link to="/" className="brand-link" onClick={() => setMobile(false)}>
+          <Link to={home} className="brand-link" onClick={() => setMobile(false)}>
             <span className="brand-symbol">
               <Wifi size={22} />
             </span>
@@ -83,9 +104,15 @@ export function DashboardShell({
             <X size={18} />
           </button>
         </div>
-        <p className="nav-caption">إدارة الريديس</p>
+        <p className="nav-caption">{ownerView ? "شبكتي" : "إدارة الريديس"}</p>
         <nav aria-label="القائمة الرئيسية">
-          {nav.map((item) => (
+          {ownerView && (
+            <Link to="/customers" onClick={() => setMobile(false)} className="nav-item active">
+              <ShieldCheck size={19} />
+              <span>لوحة الشبكة</span>
+            </Link>
+          )}
+          {(ownerView ? [] : nav).map((item) => (
             <Link
               key={item.to}
               to={item.to}
@@ -98,6 +125,8 @@ export function DashboardShell({
             </Link>
           ))}
         </nav>
+        {!ownerView && (
+          <>
         <div className="sidebar-divider" />
         <p className="nav-caption">المنصة</p>
         <Link
@@ -121,16 +150,18 @@ export function DashboardShell({
           <CircleHelp size={19} />
           <span>المساعدة</span>
         </button>
+          </>
+        )}
         <div className="sidebar-bottom">
           <div className="sidebar-account">
-            <span className="profile-avatar">إ</span>
+            <span className="profile-avatar">{account.name.charAt(0)}</span>
             <div>
-              <strong>إدارة المنصة</strong>
-              <small>مدير النظام</small>
+              <strong>{account.name}</strong>
+              <small>{account.role}</small>
             </div>
-            <Link to="/login" aria-label="تسجيل الخروج">
+            <button className="logout-button" aria-label="تسجيل الخروج" onClick={() => void leave()}>
               <LogOut size={17} />
-            </Link>
+            </button>
           </div>
         </div>
       </aside>
@@ -145,7 +176,7 @@ export function DashboardShell({
               <Menu size={21} />
             </button>
             <LayoutDashboard size={17} />
-            <span>إدارة الريديس</span>
+            <span>{ownerView ? "شبكتي" : "إدارة الريديس"}</span>
             <ChevronLeft size={14} />
             <strong>{title}</strong>
           </div>
@@ -155,7 +186,7 @@ export function DashboardShell({
               {alerts.length > 0 && <i />}
             </button>
             <span className="header-divider" />
-            <span className="profile-avatar small">إ</span>
+            <span className="profile-avatar small">{account.name.charAt(0)}</span>
           </div>
         </header>
         <main>
@@ -163,6 +194,14 @@ export function DashboardShell({
             <span data-testid="app-ready" className="sr-only">
               جاهز
             </span>
+          )}
+          {saveError && (
+            <div className="save-error" role="alert">
+              <span>{saveError}</span>
+              <button className="text-link" onClick={clearSaveError}>
+                إخفاء
+              </button>
+            </div>
           )}
           {children}
         </main>

@@ -42,7 +42,11 @@ export const RESERVED_SUBDOMAINS = [
 export const normalizeSubdomain = (value: string) => value.trim().toLowerCase();
 
 /** Arabic reason the label cannot be used, or null when it is free and valid. */
-export function subdomainError(label: string, managers: Manager[], selfId?: number): string | null {
+export function subdomainError(
+  label: string,
+  managers: Pick<Manager, "id" | "subdomain">[],
+  selfId?: number,
+): string | null {
   if (!/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/.test(label)) {
     return "الدومين الفرعي من 3 إلى 32 حرفاً إنجليزياً صغيراً أو رقماً أو شرطة (-)، ولا يبدأ أو ينتهي بشرطة.";
   }
@@ -72,6 +76,42 @@ export function subdomainFromHost(host: string, domain: string): string | null {
 
 /** Run on the VPS so Caddy serves the network's address with its own certificate. */
 export const subdomainCommand = (label: string) => `sudo karty-add-subdomain ${label}`;
+
+/** The signed-in account. A manager belongs to one network and its address. */
+export type SessionUser =
+  | { role: "admin"; username: string }
+  | { role: "manager"; username: string; managerId: number; subdomain: string };
+
+export type AppPath = "/login" | "/dashboard" | "/customers";
+
+const PUBLIC_PATHS = ["/", "/login", "/usage"];
+
+/**
+ * Where a visitor is sent instead of `path`, or null when the page may open.
+ * `guarded` is true when accounts are checked against platform_db.
+ */
+export function accessRedirect(visit: {
+  guarded: boolean;
+  user: SessionUser | null;
+  label: string | null;
+  path: string;
+}): AppPath | null {
+  const path = visit.path.length > 1 ? visit.path.replace(/\/+$/, "") : visit.path;
+  const home: AppPath | null = !visit.user
+    ? null
+    : visit.user.role === "admin"
+      ? "/dashboard"
+      : "/customers";
+  // A network's own address never shows the platform's home page.
+  if (path === "/") return visit.label ? (home ?? "/login") : null;
+  if (!visit.guarded) return null;
+  if (path === "/login") return home;
+  if (PUBLIC_PATHS.includes(path)) return null;
+  if (!visit.user) return "/login";
+  // A manager sees his own network's panel and nothing of the administration.
+  if (visit.user.role === "manager" && path !== "/customers") return "/customers";
+  return null;
+}
 
 export type RouterOs = "v6" | "v7";
 export type Tunnel = "l2tp" | "sstp";
@@ -179,7 +219,11 @@ export function managerSummary(manager: Manager, plans: Plan[], servers: Server[
   };
 }
 
-export function canAddServer(manager: Manager, plan: Plan | undefined, servers: Server[]): boolean {
+export function canAddServer(
+  manager: Pick<Manager, "id">,
+  plan: Plan | undefined,
+  servers: Pick<Server, "managerId">[],
+): boolean {
   if (!plan || plan.maxServers === 0) return true;
   return servers.filter((s) => s.managerId === manager.id).length < plan.maxServers;
 }

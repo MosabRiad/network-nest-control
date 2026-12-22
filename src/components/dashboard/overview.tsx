@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUpLeft, Cpu, Server, UserCheck, UserCog, Users, Wifi } from "lucide-react";
-import { demoHost } from "./data";
+import { useHost } from "./host";
 import { isoToday, managerSummary } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
@@ -10,6 +10,7 @@ const n = (value: number) => value.toLocaleString("en-US");
 
 export function Overview() {
   const { managers, plans, servers } = useDemo();
+  const host = useHost();
   const today = isoToday();
   const summaries = managers.map((m) => ({
     manager: m,
@@ -48,7 +49,7 @@ export function Overview() {
           tone="orange"
         />
         <Kpi label="المتصلون الآن" value={n(total((s) => s.online))} icon={Wifi} tone="pink" />
-        <Kpi label="معالج الخادم" value={`${demoHost.cpu}%`} icon={Cpu} />
+        <Kpi label="معالج الخادم" value={host.cpu} icon={Cpu} />
       </div>
       <section className="panel">
         <div className="panel-header">

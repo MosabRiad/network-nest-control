@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Creates the administration account of the panel, or sets a new password for it.
+# The password is typed here, on the server, and only its hash is stored.
+set -euo pipefail
+
+[[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+[[ $# -eq 1 ]] || { echo "Usage: karty-create-admin <username>   e.g. karty-create-admin admin" >&2; exit 1; }
+NAME=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+[[ $NAME =~ ^[a-z0-9._-]{3,32}$ ]] || { echo "Invalid username: 3-32 letters, digits, dot, dash or underscore." >&2; exit 1; }
+
+read -r -s -p "Password (8 characters or more): " PASS; echo
+read -r -s -p "Repeat the password: " AGAIN; echo
+[[ $PASS == "$AGAIN" ]] || { echo "The two passwords are different." >&2; exit 1; }
+[[ ${#PASS} -ge 8 && ${#PASS} -le 128 ]] || { echo "The password must be 8 to 128 characters." >&2; exit 1; }
+
+# Same format the website checks: scrypt$<salt hex>$<key hex>
+HASH=$(KARTY_PASS="$PASS" node -e '
+  const crypto = require("node:crypto");
+  const salt = crypto.randomBytes(16);
+  const key = crypto.scryptSync(process.env.KARTY_PASS, salt, 64);
+  process.stdout.write("scrypt$" + salt.toString("hex") + "$" + key.toString("hex"));
+')
+
+sudo -u postgres psql -q -v ON_ERROR_STOP=1 -d platform_db -v name="$NAME" -v hash="$HASH" -v target="@:$NAME" <<'SQL'
+INSERT INTO admins (username, password_hash) VALUES (:'name', :'hash')
+ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash;
+DELETE FROM audit_log WHERE action = 'login_failed' AND target = :'target';
+SQL
+echo "Administration account \"$NAME\" is ready. Sign in at the main address /login."

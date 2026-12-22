@@ -31,7 +31,7 @@ const n = (value: number) => value.toLocaleString("en-US");
 const limitText = (limit: number | undefined) => (limit && limit > 0 ? n(limit) : "بلا حد");
 
 export function ManagersPage() {
-  const { managers, plans, servers, settings, addManager } = useDemo();
+  const { managers, plans, servers, settings, session, addManager } = useDemo();
   const today = isoToday();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -42,6 +42,7 @@ export function ManagersPage() {
     subdomain: "",
     planId: "",
     expiresAt: "",
+    password: "",
   });
   const [error, setError] = useState("");
   const rows = managers
@@ -60,6 +61,7 @@ export function ManagersPage() {
       subdomain: "",
       planId: plans[0]?.id ?? "",
       expiresAt: addDays(today, 30),
+      password: "",
     });
     setError("");
     setOpen(true);
@@ -200,13 +202,17 @@ export function ManagersPage() {
                 setError("تاريخ الانتهاء يجب أن يكون اليوم أو بعده.");
                 return;
               }
-              addManager({
-                ...form,
-                subdomain,
-                name: form.name.trim(),
-                network: form.network.trim(),
-                username,
-              });
+              const { password, ...rest } = form;
+              addManager(
+                {
+                  ...rest,
+                  subdomain,
+                  name: form.name.trim(),
+                  network: form.network.trim(),
+                  username,
+                },
+                password,
+              );
               setOpen(false);
             }}
           >
@@ -274,6 +280,21 @@ export function ManagersPage() {
                 />
               </label>
             </div>
+            {session.live && (
+              <label>
+                كلمة مرور المدير (8 أحرف على الأقل)
+                <input
+                  required
+                  dir="ltr"
+                  type="password"
+                  minLength={8}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                />
+              </label>
+            )}
             {error && <p className="form-error">{error}</p>}
             <button className="primary-button" type="submit">
               <Plus size={17} />
@@ -287,9 +308,12 @@ export function ManagersPage() {
 }
 
 export function ManagerDetailPage({ managerId }: { managerId: number }) {
-  const { managers, plans, servers, settings, updateManager } = useDemo();
+  const { managers, plans, servers, settings, session, updateManager, setManagerPassword } =
+    useDemo();
   const today = isoToday();
   const manager = managers.find((m) => m.id === managerId);
+  const [password, setPassword] = useState("");
+  const [passwordSent, setPasswordSent] = useState(false);
   const [label, setLabel] = useState(manager?.subdomain ?? "");
   const [labelError, setLabelError] = useState("");
   if (!manager) {
@@ -447,6 +471,46 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
           </pre>
         </div>
       </section>
+      {session.live && (
+        <>
+          <h2 className="section-title">كلمة مرور {manager.name}</h2>
+          <section className="panel" style={{ padding: 20 }}>
+            <form
+              className="edit-form"
+              style={{ paddingTop: 0 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                setManagerPassword(manager.id, password);
+                setPassword("");
+                setPasswordSent(true);
+              }}
+            >
+              <label>
+                كلمة مرور جديدة (8 أحرف على الأقل)
+                <input
+                  required
+                  dir="ltr"
+                  type="password"
+                  minLength={8}
+                  maxLength={128}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setPasswordSent(false);
+                  }}
+                />
+              </label>
+              <div className="button-row">
+                <button className="secondary-button" type="submit">
+                  تغيير كلمة المرور
+                </button>
+              </div>
+              {passwordSent && <p className="form-success">أُرسلت كلمة المرور الجديدة للحفظ.</p>}
+            </form>
+          </section>
+        </>
+      )}
       <h2 className="section-title">سيرفرات {manager.network} — كل سيرفر ببياناته</h2>
       {own.length === 0 && (
         <div className="info-box">
