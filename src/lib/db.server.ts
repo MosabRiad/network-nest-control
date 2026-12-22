@@ -15,3 +15,16 @@ export function db(): postgres.Sql {
   client ??= postgres(url, { max: 5, idle_timeout: 30, connect_timeout: 10, onnotice: () => {} });
   return client;
 }
+
+let radiusClient: postgres.Sql | undefined;
+
+/** True when the server also names radius_db, the database FreeRADIUS reads. */
+export const hasRadius = () => Boolean(process.env["RADIUS_DATABASE_URL"]);
+
+/** The pool for radius_db (radcheck, radreply, radacct). Created on first use. */
+export function radiusDb(): postgres.Sql {
+  const url = process.env["RADIUS_DATABASE_URL"];
+  if (!url) throw new Error("RADIUS_DATABASE_URL is not set");
+  radiusClient ??= postgres(url, { max: 3, idle_timeout: 30, connect_timeout: 10, onnotice: () => {} });
+  return radiusClient;
+}

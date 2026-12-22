@@ -5,7 +5,14 @@ import { readUser, requestLabel } from "./auth.server";
 import { hasDatabase } from "./db.server";
 import { readHostStatus } from "./host.server";
 import * as platform from "./platform.server";
-import type { Boot, HostStatus, SaveResult, SignInResult } from "./platform.types";
+import * as network from "./subscribers.server";
+import type {
+  Boot,
+  HostStatus,
+  SaveResult,
+  SignInResult,
+  UsageResult,
+} from "./platform.types";
 
 const NO_DATABASE = "قاعدة بيانات المنصة غير متصلة على هذا الخادم.";
 const offline = (): SaveResult => ({ ok: false, error: NO_DATABASE });
@@ -161,6 +168,80 @@ export const saveSettings = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(({ data }) => (hasDatabase() ? platform.saveSettings(data) : offline()));
+
+export const savePackage = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        id: id.nullable(),
+        managerId: id,
+        name: text(60),
+        downMbps: z.number().int().min(0).max(10_000),
+        upMbps: z.number().int().min(0).max(10_000),
+        days: z.number().int().min(1).max(3650),
+        price: z.number().min(0).max(1_000_000_000),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => (hasDatabase() ? network.savePackage(data) : offline()));
+
+export const deletePackage = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id }).parse(d))
+  .handler(({ data }) => (hasDatabase() ? network.deletePackage(data.id) : offline()));
+
+export const saveSubscriber = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        id: id.nullable(),
+        managerId: id,
+        packageId: id,
+        serverId: id.nullable(),
+        service: z.enum(["any", "hotspot", "pppoe"]),
+        username: z.string().regex(/^[A-Za-z0-9._@-]{3,32}$/),
+        password: z.string().regex(/^[\x21-\x7e]{4,64}$/),
+        firstName: text(60),
+        lastName: z.string().trim().max(60),
+        sessions: z.number().int().min(1).max(50),
+        mac: z.string().max(17),
+        expiresAt: day,
+        suspended: z.boolean(),
+        mobile: z.string().max(30),
+        address: z.string().max(200),
+        notes: z.string().max(1000),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => (hasDatabase() ? network.saveSubscriber(data) : offline()));
+
+const ids = z.array(id).min(1).max(10_000);
+
+export const patchSubscribers = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z.object({ ids, suspended: z.boolean().optional(), expiresAt: day.optional() }).parse(d),
+  )
+  .handler(({ data }) => {
+    if (!hasDatabase()) return offline();
+    const patch: { suspended?: boolean; expiresAt?: string } = {};
+    if (data.suspended !== undefined) patch.suspended = data.suspended;
+    if (data.expiresAt !== undefined) patch.expiresAt = data.expiresAt;
+    return network.patchSubscribers(data.ids, patch);
+  });
+
+export const deleteSubscribers = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ ids }).parse(d))
+  .handler(({ data }) => (hasDatabase() ? network.deleteSubscribers(data.ids) : offline()));
+
+/** Public: a subscriber reads his own usage with his username and password. */
+export const lookupUsage = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z.object({ username: z.string().trim().min(1).max(32), password: z.string().min(1).max(64) }).parse(d),
+  )
+  .handler(async ({ data }): Promise<UsageResult> => {
+    setResponseHeader("Cache-Control", "no-store");
+    if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
+    return network.lookupUsage(data.username, data.password);
+  });
 
 /** Readings of the VPS itself, for the administration only. */
 export const getHostStatus = createServerFn({ method: "GET" }).handler(

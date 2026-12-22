@@ -1,10 +1,20 @@
 import type { PlatformSettings } from "@/components/dashboard/data";
-import type { Manager, Plan, Server, SessionUser } from "@/components/dashboard/rules";
+import type {
+  Manager,
+  Package,
+  Plan,
+  Server,
+  SessionUser,
+  Subscriber,
+  SubscriberState,
+} from "@/components/dashboard/rules";
 
 export type PlatformData = {
   plans: Plan[];
   managers: Manager[];
   servers: Server[];
+  packages: Package[];
+  subscribers: Subscriber[];
   settings: PlatformSettings;
 };
 
@@ -35,3 +45,15 @@ export type HostStatus = {
   uptimeDays: number;
   services: ServiceState;
 };
+
+/** A subscriber's own view of his account on the public usage page. */
+export type UsageResult =
+  | {
+      ok: true;
+      name: string;
+      state: SubscriberState;
+      speed: string;
+      usedBytes: number;
+      expiresAt: string;
+    }
+  | { ok: false; error: string };

@@ -1,4 +1,4 @@
--- platform_db: managers, plans, servers and settings of Karty Online.
+-- platform_db: managers, plans, servers, packages, subscribers and settings of Karty Online.
 -- radius_db is separate and uses the schema shipped with FreeRADIUS (see README).
 -- Load with: sudo -u postgres psql -d platform_db -f platform_schema.sql
 
@@ -49,6 +49,42 @@ CREATE TABLE IF NOT EXISTS servers (
   created_at        timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS servers_manager_idx ON servers (manager_id);
+
+-- Speed packages a network sells to its own subscribers.
+CREATE TABLE IF NOT EXISTS packages (
+  id         bigserial PRIMARY KEY,
+  manager_id bigint NOT NULL REFERENCES managers(id) ON DELETE CASCADE,
+  name       text NOT NULL,
+  down_mbps  integer NOT NULL DEFAULT 0 CHECK (down_mbps >= 0),   -- 0 = no speed limit
+  up_mbps    integer NOT NULL DEFAULT 0 CHECK (up_mbps >= 0),
+  days       integer NOT NULL CHECK (days BETWEEN 1 AND 3650),    -- one subscription period
+  price      numeric(12,2) NOT NULL DEFAULT 0 CHECK (price >= 0),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (manager_id, name)
+);
+
+-- Hotspot and PPPoE subscribers. The panel writes each one to radius_db (radcheck/radreply),
+-- which is what FreeRADIUS reads; this table stays the record the panel edits.
+CREATE TABLE IF NOT EXISTS subscribers (
+  id         bigserial PRIMARY KEY,
+  manager_id bigint NOT NULL REFERENCES managers(id) ON DELETE CASCADE,
+  package_id bigint NOT NULL REFERENCES packages(id) ON DELETE RESTRICT,
+  server_id  bigint REFERENCES servers(id) ON DELETE SET NULL,     -- NULL = any router of the network
+  service    text NOT NULL DEFAULT 'any' CHECK (service IN ('any','hotspot','pppoe')),
+  username   text NOT NULL UNIQUE CHECK (username ~ '^[A-Za-z0-9._@-]{3,32}$'),
+  password   text NOT NULL,                 -- RADIUS needs the password itself (CHAP), not a hash
+  first_name text NOT NULL,
+  last_name  text NOT NULL DEFAULT '',
+  sessions   integer NOT NULL DEFAULT 1 CHECK (sessions BETWEEN 1 AND 50),
+  mac        text NOT NULL DEFAULT '',      -- AA:BB:CC:DD:EE:FF when locked to one device
+  expires_at date NOT NULL,                 -- the subscription works through this day
+  suspended  boolean NOT NULL DEFAULT false,
+  mobile     text NOT NULL DEFAULT '',
+  address    text NOT NULL DEFAULT '',
+  notes      text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS subscribers_manager_idx ON subscribers (manager_id);
 
 CREATE TABLE IF NOT EXISTS settings (
   key   text PRIMARY KEY,

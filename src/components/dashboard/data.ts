@@ -1,4 +1,4 @@
-import type { LinkSettings, Manager, Plan, Server, Tunnel } from "./rules";
+import type { LinkSettings, Manager, Package, Plan, Server, Subscriber, Tunnel } from "./rules";
 
 // Demo records only. Nothing here comes from a real router or database.
 
@@ -217,99 +217,64 @@ export const demoServers: Server[] = [
   },
 ];
 
-export type Subscriber = {
-  name: string;
-  username: string;
-  ip: string;
-  plan: string;
-  status: "متصل" | "غير متصل" | "منتهي";
-  usage: string;
-  expiry: string;
-  serverId: number;
-};
-
-export const demoSubscribers: Subscriber[] = [
-  {
-    name: "محمود أحمد",
-    username: "mahmoud.ah",
-    ip: "10.0.1.24",
-    plan: "50 Mbps",
-    status: "متصل",
-    usage: "24.8 GB",
-    expiry: "2026-12-28",
-    serverId: 226600001,
-  },
-  {
-    name: "يوسف خالد",
-    username: "yousef.kh",
-    ip: "10.0.1.38",
-    plan: "100 Mbps",
-    status: "متصل",
-    usage: "62.1 GB",
-    expiry: "2027-01-02",
-    serverId: 226600001,
-  },
-  {
-    name: "سارة محمد",
-    username: "sara.mo",
-    ip: "10.0.2.42",
-    plan: "50 Mbps",
-    status: "غير متصل",
-    usage: "18.4 GB",
-    expiry: "2026-12-26",
-    serverId: 226600002,
-  },
-  {
-    name: "علي إبراهيم",
-    username: "ali.ib",
-    ip: "10.0.3.56",
-    plan: "25 Mbps",
-    status: "غير متصل",
-    usage: "12.7 GB",
-    expiry: "2026-12-30",
-    serverId: 226600003,
-  },
-  {
-    name: "نور حسن",
-    username: "noor.ha",
-    ip: "10.1.1.62",
-    plan: "100 Mbps",
-    status: "متصل",
-    usage: "45.2 GB",
-    expiry: "2027-01-11",
-    serverId: 226600004,
-  },
-  {
-    name: "هبة سليم",
-    username: "heba.sa",
-    ip: "10.1.2.17",
-    plan: "25 Mbps",
-    status: "متصل",
-    usage: "9.6 GB",
-    expiry: "2026-12-29",
-    serverId: 226600005,
-  },
-  {
-    name: "طارق منصور",
-    username: "tareq.ma",
-    ip: "10.2.1.90",
-    plan: "200 Mbps",
-    status: "متصل",
-    usage: "131.4 GB",
-    expiry: "2027-01-05",
-    serverId: 226600006,
-  },
-  {
-    name: "ليان عمر",
-    username: "layan.om",
-    ip: "10.3.1.12",
-    plan: "50 Mbps",
-    status: "منتهي",
-    usage: "30.9 GB",
-    expiry: "2026-12-17",
-    serverId: 226600007,
-  },
+export const demoPackages: Package[] = [
+  { id: 1, managerId: 1, name: "منزلي 10 ميجا", downMbps: 10, upMbps: 2, days: 30, price: 50 },
+  { id: 2, managerId: 1, name: "منزلي 25 ميجا", downMbps: 25, upMbps: 5, days: 30, price: 90 },
+  { id: 3, managerId: 2, name: "شهري 8 ميجا", downMbps: 8, upMbps: 2, days: 30, price: 40 },
+  { id: 4, managerId: 3, name: "أعمال 50 ميجا", downMbps: 50, upMbps: 10, days: 30, price: 180 },
+  { id: 5, managerId: 4, name: "اقتصادي 5 ميجا", downMbps: 5, upMbps: 1, days: 30, price: 30 },
 ];
+
+type Seed = [
+  managerId: number,
+  packageId: number,
+  serverId: number | null,
+  service: Subscriber["service"],
+  username: string,
+  name: string,
+  expiresAt: string,
+  online: number | null,
+  usedGb: number,
+];
+
+const seeds: Seed[] = [
+  [1, 1, null, "pppoe", "mahmoud.ah", "محمود أحمد", "2027-01-18", 226600001, 24.8],
+  [1, 2, null, "pppoe", "yousef.kh", "يوسف خالد", "2027-01-02", 226600001, 62.1],
+  [1, 1, 226600002, "hotspot", "sara.mo", "سارة محمد", "2026-12-26", null, 18.4],
+  [1, 1, null, "any", "ali.ib", "علي إبراهيم", "2026-12-10", null, 12.7],
+  [1, 2, null, "pppoe", "omar.sa", "عمر سالم", "2027-02-01", 226600002, 40.3],
+  [2, 3, null, "pppoe", "noor.ha", "نور حسن", "2027-01-11", 226600004, 45.2],
+  [2, 3, 226600005, "hotspot", "heba.sa", "هبة سليم", "2026-12-29", 226600005, 9.6],
+  [2, 3, null, "pppoe", "fadi.na", "فادي ناصر", "2026-12-01", null, 5.1],
+  [3, 4, null, "pppoe", "tareq.ma", "طارق منصور", "2027-01-05", 226600006, 131.4],
+  [3, 4, null, "pppoe", "rana.yo", "رنا يوسف", "2027-03-15", null, 77.9],
+  [4, 5, null, "hotspot", "layan.om", "ليان عمر", "2026-12-17", null, 30.9],
+  [4, 5, null, "any", "samer.ad", "سامر عادل", "2027-01-09", null, 2.2],
+];
+
+export const demoSubscribers: Subscriber[] = seeds.map(
+  ([managerId, packageId, serverId, service, username, name, expiresAt, online, usedGb], i) => ({
+    id: i + 1,
+    managerId,
+    packageId,
+    serverId,
+    service,
+    username,
+    password: `pass${1000 + i * 37}`,
+    firstName: name.split(" ")[0] ?? name,
+    lastName: name.split(" ").slice(1).join(" "),
+    sessions: 1,
+    mac: "",
+    expiresAt,
+    suspended: false,
+    mobile: "",
+    address: "",
+    notes: "",
+    onlineServerId: online,
+    ip: online === null ? null : `10.${managerId}.1.${20 + i}`,
+    usedBytes: Math.round(usedGb * 1024 ** 3),
+  }),
+);
 
 export type PlatformSettings = LinkSettings & {
   platformName: string;

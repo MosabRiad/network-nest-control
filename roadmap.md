@@ -11,6 +11,9 @@
 - [x] Introduction page about RADIUS on the main domain; administration home moved to `/dashboard`.
 - [x] Real sign-in (administration on the main domain, managers on their subdomain) and managers, servers, plans and settings saved in platform_db; host readings on the monitor page.
 - [ ] User updates the VPS (`git pull`, `install.sh`, `update.sh`, `karty-create-admin admin`) and reports any error: waits on the user.
-- [ ] Subscribers and usage from radius_db, plan-limit and expiry enforcement in FreeRADIUS, router readings, and registering routers/subdomains on the VPS without a copied command: next build steps.
-- [ ] Test the generated MikroTik script on a real router (v6 and v7): waits on the user's VPS tunnel server.
-- Deferred by the user: invoices, payment gateways, cards.
+- [x] Phase 1: packages and Hotspot/PPPoE subscribers per network (add, edit, renew, suspend, delete, bulk actions, MAC search, Excel export), six network figures, written to radius_db; online and usage read from radacct; plan limit blocks new subscribers; usage page asks for the subscriber's password.
+- [ ] Phase 2: card batches (type, package, price, username/password length, prefix, batch name, count, expiry, lock to server/MAC, username = password, fixed password) with a batches list and used/total counter: next build step.
+- [ ] Phase 3: card designs tab (templates with a background image and field positions) and a print page per batch: after phase 2.
+- [ ] Disconnect an online subscriber at once when suspended or expired (CoA through the tunnel), router readings, registering routers/subdomains on the VPS without a copied command: later build steps.
+- [ ] Test the generated MikroTik script and a real subscriber login (speed, MAC lock, service type) on a real router: waits on the user having a MikroTik router.
+- Deferred by the user: invoices, payment gateways, balance and auto-renew from balance.

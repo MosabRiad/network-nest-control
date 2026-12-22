@@ -1,0 +1,610 @@
+import { useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  Clock,
+  FileSpreadsheet,
+  Network,
+  Pencil,
+  RefreshCw,
+  Timer,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  UserX,
+  Users,
+  Wifi,
+} from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  SERVICE_LABEL,
+  SUBSCRIBER_STATE_LABEL,
+  addDays,
+  formatBytes,
+  isoToday,
+  macMatches,
+  normalizeMac,
+  renewedExpiry,
+  speedLabel,
+  subscriberState,
+  subscriberStats,
+  toCsv,
+  type MacSearch,
+  type ServiceType,
+  type Subscriber,
+  type SubscriberState,
+} from "./rules";
+import { DashboardShell, PageHeading, SearchField } from "./shell";
+import { useDemo, type SubscriberInput } from "./store";
+import { Badge, FormSelect, Kpi, type Tone } from "./ui";
+
+const n = (value: number) => value.toLocaleString("en-US");
+
+const stateTone: Record<SubscriberState, Tone> = {
+  online: "success",
+  offline: "neutral",
+  expired: "danger",
+  suspended: "warning",
+};
+
+export const SUBSCRIBER_TABS = ["all", "online", "active", "suspended", "expired"] as const;
+export type SubscriberTab = (typeof SUBSCRIBER_TABS)[number];
+
+const tabLabel: Record<SubscriberTab, string> = {
+  all: "المشتركين",
+  online: "الأونلاين",
+  active: "المفعّلين",
+  suspended: "الموقوفين",
+  expired: "المنتهي",
+};
+
+const inTab = (tab: SubscriberTab, state: SubscriberState) =>
+  tab === "all" ||
+  (tab === "active" ? state === "online" || state === "offline" : tab === state);
+
+const macModes: { value: MacSearch; label: string }[] = [
+  { value: "full", label: "الماك كامل" },
+  { value: "starts", label: "يبدأ بـ" },
+  { value: "ends", label: "ينتهي بـ" },
+];
+
+/** The six figures of one network, or of all networks for the administration. */
+export function SubscriberKpis({ list }: { list: Subscriber[] }) {
+  const stats = subscriberStats(list, isoToday());
+  return (
+    <div className="kpi-grid">
+      <Kpi label="المشتركين" value={n(stats.total)} icon={Users} tone="blue" />
+      <Kpi label="المتصلين" value={n(stats.online)} icon={Wifi} />
+      <Kpi label="مفعلين غير متصلين" value={n(stats.activeOffline)} icon={UserX} tone="violet" />
+      <Kpi label="المشتركين المفعلين" value={n(stats.active)} icon={UserCheck} tone="blue" />
+      <Kpi label="المنتهي اشتراكهم" value={n(stats.expired)} icon={Clock} tone="pink" />
+      <Kpi label="ينتهي اشتراكهم اليوم" value={n(stats.expiringToday)} icon={Timer} tone="orange" />
+    </div>
+  );
+}
+
+function download(name: string, text: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export function SubscribersPage() {
+  const store = useDemo();
+  const { managers, servers, packages, subscribers, session } = store;
+  const { tab: asked } = useSearch({ from: "/subscribers" });
+  const navigate = useNavigate({ from: "/subscribers" });
+  const tab = SUBSCRIBER_TABS.find((t) => t === asked) ?? "all";
+  const ownerView = session.user?.role === "manager" || session.label !== null;
+  const own = ownerView ? managers[0] : undefined;
+  const [network, setNetwork] = useState("all");
+  const [q, setQ] = useState("");
+  const [mac, setMac] = useState("");
+  const [macMode, setMacMode] = useState<MacSearch>("full");
+  const [picked, setPicked] = useState<number[]>([]);
+  const [form, setForm] = useState<SubscriberInput | null>(null);
+  const [removing, setRemoving] = useState<number[] | null>(null);
+  const today = isoToday();
+
+  const scope = own?.id ?? (network === "all" ? undefined : Number(network));
+  const scoped = subscribers.filter((s) => scope === undefined || s.managerId === scope);
+  const word = q.trim().toLowerCase();
+  const rows = scoped.filter(
+    (s) =>
+      inTab(tab, subscriberState(s, today)) &&
+      `${s.firstName} ${s.lastName} ${s.username} ${s.mobile}`.toLowerCase().includes(word) &&
+      macMatches(s.mac, mac, macMode),
+  );
+  const chosen = picked.filter((id) => rows.some((s) => s.id === id));
+  const packageOf = (id: number) => packages.find((p) => p.id === id);
+  const serverName = (id: number | null) =>
+    id === null ? "أي سيرفر" : (servers.find((s) => s.id === id)?.name ?? "—");
+  const networkOf = (id: number) => managers.find((m) => m.id === id)?.network ?? "—";
+
+  const startNew = () => {
+    const managerId = scope ?? managers[0]?.id;
+    if (managerId === undefined) return;
+    const first = packages.find((p) => p.managerId === managerId);
+    setForm({
+      id: null,
+      managerId,
+      packageId: first?.id ?? 0,
+      serverId: null,
+      service: "any",
+      username: "",
+      password: "",
+      firstName: "",
+      lastName: "",
+      sessions: 1,
+      mac: "",
+      expiresAt: addDays(today, first?.days ?? 30),
+      suspended: false,
+      mobile: "",
+      address: "",
+      notes: "",
+    });
+  };
+
+  const exportRows = () =>
+    download(
+      `subscribers-${today}.csv`,
+      toCsv([
+        ["الاسم", "اسم المستخدم", "كلمة المرور", "الشبكة", "الباقة", "الخدمة", "السيرفر", "الحالة", "الماك", "الموبايل", "الاستهلاك", "انتهاء الاشتراك"],
+        ...rows.map((s) => [
+          `${s.firstName} ${s.lastName}`.trim(),
+          s.username,
+          s.password,
+          networkOf(s.managerId),
+          packageOf(s.packageId)?.name ?? "",
+          SERVICE_LABEL[s.service],
+          serverName(s.serverId),
+          SUBSCRIBER_STATE_LABEL[subscriberState(s, today)],
+          s.mac,
+          s.mobile,
+          formatBytes(s.usedBytes),
+          s.expiresAt,
+        ]),
+      ]),
+    );
+
+  return (
+    <DashboardShell title="المشتركون">
+      <PageHeading
+        title="المشتركون"
+        description={
+          ownerView
+            ? "مشتركو شبكتك على Hotspot و PPPoE: إضافة وتجديد وإيقاف."
+            : "مشتركو كل الشبكات على Hotspot و PPPoE، مع حالة الاتصال والاستهلاك."
+        }
+      >
+        <button className="primary-button" onClick={startNew} disabled={managers.length === 0}>
+          <UserPlus size={17} />
+          إضافة مشترك
+        </button>
+      </PageHeading>
+      <SubscriberKpis list={scoped} />
+      <section className="panel">
+        <div className="subscriber-tabs settings-tabs" role="group" aria-label="تصفية المشتركين">
+          {SUBSCRIBER_TABS.map((t) => (
+            <button
+              key={t}
+              aria-pressed={tab === t}
+              onClick={() => {
+                setPicked([]);
+                void navigate({ to: ".", search: t === "all" ? {} : { tab: t }, replace: true });
+              }}
+            >
+              {tabLabel[t]}
+              <b>{n(scoped.filter((s) => inTab(t, subscriberState(s, today))).length)}</b>
+            </button>
+          ))}
+        </div>
+        <div className="table-toolbar subscriber-toolbar">
+          <SearchField value={q} onChange={setQ} placeholder="ابحث بالاسم أو اسم المستخدم أو الموبايل" />
+          <div className="search-field mac-field">
+            <Network size={17} />
+            <input
+              dir="ltr"
+              aria-label="بحث بالماك أدرس"
+              placeholder="AA:BB:CC:DD:EE:FF"
+              value={mac}
+              onChange={(e) => setMac(e.target.value)}
+            />
+          </div>
+          <div className="segmented" role="group" aria-label="طريقة مطابقة الماك">
+            {macModes.map((m) => (
+              <button
+                key={m.value}
+                type="button"
+                aria-pressed={macMode === m.value}
+                onClick={() => setMacMode(m.value)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          {!ownerView && (
+            <div style={{ width: 170 }}>
+              <FormSelect
+                label="تصفية حسب الشبكة"
+                value={network}
+                onChange={(v) => {
+                  setNetwork(v);
+                  setPicked([]);
+                }}
+                options={[
+                  { value: "all", label: "كل الشبكات" },
+                  ...managers.map((m) => ({ value: String(m.id), label: m.network })),
+                ]}
+              />
+            </div>
+          )}
+          <button className="secondary-button" onClick={exportRows} disabled={rows.length === 0}>
+            <FileSpreadsheet size={16} />
+            تصدير Excel
+          </button>
+        </div>
+        {chosen.length > 0 && (
+          <div className="bulk-bar" role="group" aria-label="إجراءات على المحددين">
+            <strong>تم تحديد {n(chosen.length)}</strong>
+            <button
+              className="secondary-button small-button"
+              onClick={() => {
+                store.patchSubscribers(chosen, { suspended: true });
+                setPicked([]);
+              }}
+            >
+              إيقاف المحددين
+            </button>
+            <button
+              className="secondary-button small-button"
+              onClick={() => {
+                store.patchSubscribers(chosen, { suspended: false });
+                setPicked([]);
+              }}
+            >
+              تفعيل المحددين
+            </button>
+            <button className="danger-button small-button" onClick={() => setRemoving(chosen)}>
+              حذف المحددين
+            </button>
+          </div>
+        )}
+        <p className="table-count">اجمالي النتائج ({n(rows.length)}) صف</p>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>
+                  <Checkbox
+                    aria-label="تحديد الكل"
+                    checked={rows.length > 0 && chosen.length === rows.length}
+                    onCheckedChange={(on) => setPicked(on === true ? rows.map((s) => s.id) : [])}
+                  />
+                </th>
+                <th>المشترك</th>
+                {!ownerView && <th>الشبكة</th>}
+                <th>الباقة</th>
+                <th>الخدمة</th>
+                <th>السيرفر</th>
+                <th>الحالة</th>
+                <th>الاستهلاك</th>
+                <th>انتهاء الاشتراك</th>
+                <th>إجراءات</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((s) => {
+                const state = subscriberState(s, today);
+                const pkg = packageOf(s.packageId);
+                const label = `${s.firstName} ${s.lastName}`.trim();
+                return (
+                  <tr key={s.id}>
+                    <td>
+                      <Checkbox
+                        aria-label={`تحديد ${s.username}`}
+                        checked={chosen.includes(s.id)}
+                        onCheckedChange={(on) =>
+                          setPicked(
+                            on === true ? [...chosen, s.id] : chosen.filter((id) => id !== s.id),
+                          )
+                        }
+                      />
+                    </td>
+                    <td>
+                      <div className="owner-cell">
+                        <strong>{label}</strong>
+                        <small dir="ltr">{s.username}</small>
+                      </div>
+                    </td>
+                    {!ownerView && <td>{networkOf(s.managerId)}</td>}
+                    <td>
+                      <div className="owner-cell">
+                        <strong>{pkg?.name ?? "—"}</strong>
+                        {pkg && <small dir="ltr">{speedLabel(pkg)}</small>}
+                      </div>
+                    </td>
+                    <td dir="ltr">{SERVICE_LABEL[s.service]}</td>
+                    <td dir="ltr">{serverName(s.serverId)}</td>
+                    <td>
+                      <Badge tone={stateTone[state]}>{SUBSCRIBER_STATE_LABEL[state]}</Badge>
+                      {s.ip && (
+                        <small className="cell-note" dir="ltr">
+                          {s.ip}
+                        </small>
+                      )}
+                    </td>
+                    <td dir="ltr">{formatBytes(s.usedBytes)}</td>
+                    <td className="date-cell" dir="ltr">
+                      {s.expiresAt}
+                    </td>
+                    <td>
+                      <div className="row-actions">
+                        <button
+                          className="text-link"
+                          aria-label={`تعديل ${s.username}`}
+                          onClick={() => {
+                            const { onlineServerId: _o, ip: _i, usedBytes: _u, ...rest } = s;
+                            setForm(rest);
+                          }}
+                        >
+                          <Pencil size={14} />
+                          تعديل
+                        </button>
+                        <button
+                          className="text-link"
+                          aria-label={`تجديد ${s.username}`}
+                          disabled={!pkg}
+                          onClick={() =>
+                            store.patchSubscribers([s.id], {
+                              expiresAt: renewedExpiry(s.expiresAt, pkg?.days ?? 30, today),
+                            })
+                          }
+                        >
+                          <RefreshCw size={14} />
+                          تجديد
+                        </button>
+                        <button
+                          className="text-link"
+                          aria-label={`${s.suspended ? "تفعيل" : "إيقاف"} ${s.username}`}
+                          onClick={() =>
+                            store.patchSubscribers([s.id], { suspended: !s.suspended })
+                          }
+                        >
+                          {s.suspended ? "تفعيل" : "إيقاف"}
+                        </button>
+                        <button
+                          className="text-link text-danger"
+                          aria-label={`حذف ${s.username}`}
+                          onClick={() => setRemoving([s.id])}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {rows.length === 0 && (
+            <div className="empty-state">
+              {scoped.length ? "لا يوجد مشتركون يطابقون البحث." : "لا يوجد مشتركون بعد. أضف أول مشترك."}
+            </div>
+          )}
+        </div>
+      </section>
+      {form && <SubscriberForm key={form.id ?? "new"} start={form} onClose={() => setForm(null)} />}
+      <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+        <DialogContent dir="rtl">
+          <DialogTitle>حذف {removing?.length === 1 ? "المشترك" : `${n(removing?.length ?? 0)} مشترك`}</DialogTitle>
+          <DialogDescription>
+            يُحذف الحساب من اللوحة ومن الريديس ولا يستطيع الدخول بعدها. لا يمكن التراجع.
+          </DialogDescription>
+          <div className="button-row">
+            <button
+              className="danger-button primary-button"
+              onClick={() => {
+                store.removeSubscribers(removing ?? []);
+                setRemoving(null);
+                setPicked([]);
+              }}
+            >
+              تأكيد الحذف
+            </button>
+            <button className="secondary-button" onClick={() => setRemoving(null)}>
+              إلغاء
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </DashboardShell>
+  );
+}
+
+const services: ServiceType[] = ["any", "hotspot", "pppoe"];
+
+function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: () => void }) {
+  const { managers, servers, packages, session, saveSubscriber } = useDemo();
+  const [draft, setDraft] = useState(start);
+  const [error, setError] = useState<string | null>(null);
+  const isNew = start.id === null;
+  const ownerView = session.user?.role === "manager" || session.label !== null;
+  const today = isoToday();
+  const own = packages.filter((p) => p.managerId === draft.managerId);
+  const routers = servers.filter((s) => s.managerId === draft.managerId);
+  const set = (patch: Partial<SubscriberInput>) => setDraft((d) => ({ ...d, ...patch }));
+  const pickPackage = (packageId: number, managerId = draft.managerId) => {
+    const pkg = packages.find((p) => p.id === packageId);
+    // A new subscriber's end date follows the package; an existing one keeps his date.
+    set({ packageId, managerId, ...(isNew && pkg ? { expiresAt: addDays(today, pkg.days) } : {}) });
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent dir="rtl" className="wide-dialog">
+        <DialogTitle>{isNew ? "إضافة مشترك" : `تعديل ${start.username}`}</DialogTitle>
+        <DialogDescription>
+          يُكتب الحساب في الريديس فور الحفظ ويستطيع المشترك الدخول من راوترات الشبكة.
+        </DialogDescription>
+        <form
+          className="edit-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const mac = draft.mac.trim() === "" ? "" : normalizeMac(draft.mac);
+            if (draft.mac.trim() !== "" && mac === "") {
+              setError("الماك أدرس غير صحيح. مثال: AA:BB:CC:DD:EE:FF");
+              return;
+            }
+            const problem = saveSubscriber({ ...draft, mac, username: draft.username.trim() });
+            if (problem) setError(problem);
+            else onClose();
+          }}
+        >
+          {own.length === 0 && (
+            <div className="info-box">
+              لا توجد باقات لهذه الشبكة بعد.{" "}
+              <Link to="/packages" className="text-link">
+                أضف باقة أولاً
+              </Link>
+            </div>
+          )}
+          <div className="form-grid">
+            {!ownerView && isNew && (
+              <FormSelect
+                label="تابع إلى (الشبكة)"
+                value={String(draft.managerId)}
+                onChange={(v) => {
+                  const managerId = Number(v);
+                  const first = packages.find((p) => p.managerId === managerId);
+                  set({ serverId: null });
+                  pickPackage(first?.id ?? 0, managerId);
+                }}
+                options={managers.map((m) => ({ value: String(m.id), label: m.network }))}
+              />
+            )}
+            <FormSelect
+              label="نوع الاتصال"
+              value={draft.service}
+              onChange={(v) => set({ service: services.find((s) => s === v) ?? "any" })}
+              options={services.map((s) => ({ value: s, label: SERVICE_LABEL[s] }))}
+            />
+            <FormSelect
+              label="الباقة"
+              value={String(draft.packageId)}
+              onChange={(v) => pickPackage(Number(v))}
+              options={own.map((p) => ({
+                value: String(p.id),
+                label: `${p.name} — ${speedLabel(p)} — ${p.days} يوم`,
+              }))}
+            />
+            <FormSelect
+              label="السيرفر"
+              value={draft.serverId === null ? "any" : String(draft.serverId)}
+              onChange={(v) => set({ serverId: v === "any" ? null : Number(v) })}
+              options={[
+                { value: "any", label: "الدخول من أي سيرفر في الشبكة" },
+                ...routers.map((s) => ({ value: String(s.id), label: `${s.name} فقط` })),
+              ]}
+            />
+            <label>
+              عدد الاتصالات
+              <input
+                required
+                type="number"
+                min={1}
+                max={50}
+                dir="ltr"
+                value={draft.sessions}
+                onChange={(e) => set({ sessions: Math.floor(Number(e.target.value)) })}
+              />
+            </label>
+            <label>
+              الاسم الأول
+              <input
+                required
+                value={draft.firstName}
+                onChange={(e) => set({ firstName: e.target.value })}
+              />
+            </label>
+            <label>
+              الاسم الأخير
+              <input value={draft.lastName} onChange={(e) => set({ lastName: e.target.value })} />
+            </label>
+            <label>
+              اسم المستخدم
+              <input
+                required
+                dir="ltr"
+                autoComplete="off"
+                disabled={!isNew}
+                value={draft.username}
+                onChange={(e) => set({ username: e.target.value })}
+              />
+            </label>
+            <label>
+              كلمة المرور
+              <input
+                required
+                dir="ltr"
+                autoComplete="off"
+                value={draft.password}
+                onChange={(e) => set({ password: e.target.value })}
+              />
+            </label>
+            <label>
+              تاريخ الانتهاء
+              <input
+                required
+                type="date"
+                dir="ltr"
+                value={draft.expiresAt}
+                onChange={(e) => set({ expiresAt: e.target.value })}
+              />
+            </label>
+            <label>
+              قفل على ماك أدرس (اختياري)
+              <input
+                dir="ltr"
+                placeholder="AA:BB:CC:DD:EE:FF"
+                value={draft.mac}
+                onChange={(e) => set({ mac: e.target.value })}
+              />
+            </label>
+            <label>
+              الموبايل
+              <input
+                dir="ltr"
+                inputMode="tel"
+                value={draft.mobile}
+                onChange={(e) => set({ mobile: e.target.value })}
+              />
+            </label>
+            <label>
+              العنوان
+              <input value={draft.address} onChange={(e) => set({ address: e.target.value })} />
+            </label>
+          </div>
+          <label>
+            ملاحظات
+            <textarea
+              rows={2}
+              value={draft.notes}
+              onChange={(e) => set({ notes: e.target.value })}
+            />
+          </label>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button className="primary-button" type="submit" disabled={own.length === 0}>
+            {isNew ? "حفظ المشترك" : "حفظ التعديل"}
+          </button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

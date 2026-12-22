@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   CircleHelp,
   FileChartColumn,
+  Gauge,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -33,9 +34,17 @@ const nav = [
   { to: "/managers", label: "المدراء", icon: UserCog },
   { to: "/servers", label: "السيرفرات", icon: Server },
   { to: "/subscribers", label: "المشتركون", icon: Users },
+  { to: "/packages", label: "باقات المشتركين", icon: Gauge },
   { to: "/plans", label: "الخطط وحدود المشتركين", icon: Layers },
   { to: "/monitor", label: "المراقبة والخدمات", icon: Activity },
   { to: "/reports", label: "التقارير", icon: FileChartColumn },
+] as const;
+
+/** What a network's own manager sees: his panel, his subscribers and his packages. */
+const ownerNav = [
+  { to: "/customers", label: "لوحة الشبكة", icon: ShieldCheck },
+  { to: "/subscribers", label: "المشتركون", icon: Users },
+  { to: "/packages", label: "الباقات", icon: Gauge },
 ] as const;
 
 export function DashboardShell({
@@ -46,7 +55,8 @@ export function DashboardShell({
   title?: string;
 }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const { managers, plans, servers, settings, session, saveError, clearSaveError } = useDemo();
+  const { managers, plans, servers, subscribers, settings, session, saveError, clearSaveError } =
+    useDemo();
   const navigate = useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -71,17 +81,16 @@ export function DashboardShell({
   useEffect(() => setReady(true), []);
   const today = isoToday();
   const alerts = managers.flatMap((m) => {
-    const { status } = managerSummary(m, plans, servers, today);
+    const { status } = managerSummary(m, plans, servers, subscribers, today);
     const left = daysLeft(m.expiresAt, today);
     if (status.state !== "running") return [{ id: m.id, title: m.network, text: status.reason }];
     if (left <= 7)
       return [{ id: m.id, title: m.network, text: `ينتهي اشتراك ${m.name} خلال ${left} يوم.` }];
     return [];
   });
-  const counts: Record<string, number> = {
-    "/managers": managers.length,
-    "/servers": servers.length,
-  };
+  const counts: Record<string, number> = ownerView
+    ? { "/subscribers": subscribers.length }
+    : { "/managers": managers.length, "/servers": servers.length };
   const isActive = (to: string) => path.startsWith(to);
   const home = ownerView ? "/customers" : "/dashboard";
   return (
@@ -106,13 +115,7 @@ export function DashboardShell({
         </div>
         <p className="nav-caption">{ownerView ? "شبكتي" : "إدارة الريديس"}</p>
         <nav aria-label="القائمة الرئيسية">
-          {ownerView && (
-            <Link to="/customers" onClick={() => setMobile(false)} className="nav-item active">
-              <ShieldCheck size={19} />
-              <span>لوحة الشبكة</span>
-            </Link>
-          )}
-          {(ownerView ? [] : nav).map((item) => (
+          {(ownerView ? ownerNav : nav).map((item) => (
             <Link
               key={item.to}
               to={item.to}

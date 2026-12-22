@@ -15,7 +15,15 @@ import {
   Wifi,
 } from "lucide-react";
 import { bootQuery } from "@/lib/boot";
-import { signIn } from "@/lib/platform.functions";
+import { lookupUsage, signIn } from "@/lib/platform.functions";
+import type { UsageResult } from "@/lib/platform.types";
+import {
+  SUBSCRIBER_STATE_LABEL,
+  formatBytes,
+  isoToday,
+  speedLabel,
+  subscriberState,
+} from "./rules";
 import { useDemo } from "./store";
 import { Badge } from "./ui";
 
@@ -175,9 +183,26 @@ export function LoginPage() {
 
 export function UsagePage() {
   const [username, setUsername] = useState("");
-  const [asked, setAsked] = useState<string | null>(null);
-  const { subscribers } = useDemo();
-  const found = asked === null ? undefined : subscribers.find((s) => s.username === asked);
+  const [password, setPassword] = useState("");
+  const [result, setResult] = useState<UsageResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const { subscribers, packages, session } = useDemo();
+  const ask = useServerFn(lookupUsage);
+  const look = async (): Promise<UsageResult> => {
+    const name = username.trim();
+    if (session.live) return ask({ data: { username: name, password } });
+    const sub = subscribers.find((s) => s.username === name && s.password === password);
+    const pkg = packages.find((p) => p.id === sub?.packageId);
+    if (!sub) return { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." };
+    return {
+      ok: true,
+      name: `${sub.firstName} ${sub.lastName}`.trim(),
+      state: subscriberState(sub, isoToday()),
+      speed: pkg ? speedLabel(pkg) : "—",
+      usedBytes: sub.usedBytes,
+      expiresAt: sub.expiresAt,
+    };
+  };
   return (
     <div className="usage-page" dir="rtl">
       <section className="panel usage-card">
@@ -192,7 +217,11 @@ export function UsagePage() {
           className="edit-form"
           onSubmit={(e) => {
             e.preventDefault();
-            setAsked(username.trim().toLowerCase());
+            setBusy(true);
+            look()
+              .then(setResult)
+              .catch(() => setResult({ ok: false, error: "تعذّر الاتصال بالخادم. حاول مرة أخرى." }))
+              .finally(() => setBusy(false));
           }}
         >
           <label>
@@ -200,45 +229,56 @@ export function UsagePage() {
             <input
               required
               dir="ltr"
-              placeholder="mahmoud.ah"
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
             />
           </label>
-          <button className="primary-button" type="submit">
+          <label>
+            كلمة المرور
+            <input
+              required
+              dir="ltr"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          <button className="primary-button" type="submit" disabled={busy}>
             <Gauge size={17} />
             عرض الاستهلاك
           </button>
         </form>
-        {asked !== null && !found && (
-          <p className="form-error" style={{ marginTop: 16 }}>
-            لا يوجد مشترك بهذا الاسم.
+        {result && !result.ok && (
+          <p className="form-error" role="alert" style={{ marginTop: 16 }}>
+            {result.error}
           </p>
         )}
-        {found && (
+        {result?.ok && (
           <dl className="detail-grid">
             <dt>المشترك</dt>
-            <dd>{found.name}</dd>
+            <dd>{result.name}</dd>
             <dt>الحالة</dt>
             <dd>
               <Badge
                 tone={
-                  found.status === "متصل"
+                  result.state === "online"
                     ? "success"
-                    : found.status === "منتهي"
-                      ? "danger"
-                      : "warning"
+                    : result.state === "offline"
+                      ? "neutral"
+                      : "danger"
                 }
               >
-                {found.status}
+                {SUBSCRIBER_STATE_LABEL[result.state]}
               </Badge>
             </dd>
             <dt>السرعة</dt>
-            <dd dir="ltr">{found.plan}</dd>
+            <dd dir="ltr">{result.speed}</dd>
             <dt>الاستهلاك</dt>
-            <dd dir="ltr">{found.usage}</dd>
+            <dd dir="ltr">{formatBytes(result.usedBytes)}</dd>
             <dt>انتهاء الاشتراك</dt>
-            <dd dir="ltr">{found.expiry}</dd>
+            <dd dir="ltr">{result.expiresAt}</dd>
           </dl>
         )}
         <Link to="/login" className="text-link" style={{ marginTop: 16 }}>

@@ -14,6 +14,7 @@ import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MonitorRouteImport } from './routes/monitor'
+import { Route as PackagesRouteImport } from './routes/packages'
 import { Route as PlansRouteImport } from './routes/plans'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as ServersRouteImport } from './routes/servers'
@@ -46,6 +47,11 @@ const LoginRoute = LoginRouteImport.update({
 const MonitorRoute = MonitorRouteImport.update({
   id: '/monitor',
   path: '/monitor',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PackagesRoute = PackagesRouteImport.update({
+  id: '/packages',
+  path: '/packages',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlansRoute = PlansRouteImport.update({
@@ -95,6 +101,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
+  '/packages': typeof PackagesRoute
   '/plans': typeof PlansRoute
   '/reports': typeof ReportsRoute
   '/servers': typeof ServersRoute
@@ -110,6 +117,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
+  '/packages': typeof PackagesRoute
   '/plans': typeof PlansRoute
   '/reports': typeof ReportsRoute
   '/servers': typeof ServersRoute
@@ -126,6 +134,7 @@ export interface FileRoutesById {
   '/dashboard': typeof DashboardRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
+  '/packages': typeof PackagesRoute
   '/plans': typeof PlansRoute
   '/reports': typeof ReportsRoute
   '/servers': typeof ServersRoute
@@ -143,6 +152,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/login'
     | '/monitor'
+    | '/packages'
     | '/plans'
     | '/reports'
     | '/servers'
@@ -158,6 +168,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/login'
     | '/monitor'
+    | '/packages'
     | '/plans'
     | '/reports'
     | '/servers'
@@ -173,6 +184,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/login'
     | '/monitor'
+    | '/packages'
     | '/plans'
     | '/reports'
     | '/servers'
@@ -189,6 +201,7 @@ export interface RootRouteChildren {
   DashboardRoute: typeof DashboardRoute
   LoginRoute: typeof LoginRoute
   MonitorRoute: typeof MonitorRoute
+  PackagesRoute: typeof PackagesRoute
   PlansRoute: typeof PlansRoute
   ReportsRoute: typeof ReportsRoute
   ServersRoute: typeof ServersRoute
@@ -234,6 +247,13 @@ declare module '@tanstack/react-router' {
       path: '/monitor'
       fullPath: '/monitor'
       preLoaderRoute: typeof MonitorRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/packages': {
+      id: '/packages'
+      path: '/packages'
+      fullPath: '/packages'
+      preLoaderRoute: typeof PackagesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/plans': {
@@ -301,6 +321,7 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardRoute: DashboardRoute,
   LoginRoute: LoginRoute,
   MonitorRoute: MonitorRoute,
+  PackagesRoute: PackagesRoute,
   PlansRoute: PlansRoute,
   ReportsRoute: ReportsRoute,
   ServersRoute: ServersRoute,

@@ -10,7 +10,8 @@ import { Badge, Kpi, Meter, PingValue, RadiusBadge } from "./ui";
 const serviceKeys: ServiceKey[] = ["freeradius", "accounting", "tunnel"];
 
 export function MonitorPage() {
-  const { services, setService, managers, plans, servers, updateManager } = useDemo();
+  const { services, setService, managers, plans, servers, subscribers, updateManager } =
+    useDemo();
   const [restarted, setRestarted] = useState<ServiceKey | null>(null);
   const host = useHost(true);
   const today = isoToday();
@@ -105,7 +106,7 @@ export function MonitorPage() {
             </thead>
             <tbody>
               {managers.map((m) => {
-                const { plan, active, status } = managerSummary(m, plans, servers, today);
+                const { plan, active, status } = managerSummary(m, plans, servers, subscribers, today);
                 return (
                   <tr key={m.id}>
                     <td>

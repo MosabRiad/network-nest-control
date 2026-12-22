@@ -85,6 +85,8 @@ export type SessionUser =
 export type AppPath = "/login" | "/dashboard" | "/customers";
 
 const PUBLIC_PATHS = ["/", "/login", "/usage"];
+/** Pages of a network's own panel. */
+const MANAGER_PATHS = ["/customers", "/subscribers", "/packages"];
 
 /**
  * Where a visitor is sent instead of `path`, or null when the page may open.
@@ -109,7 +111,7 @@ export function accessRedirect(visit: {
   if (PUBLIC_PATHS.includes(path)) return null;
   if (!visit.user) return "/login";
   // A manager sees his own network's panel and nothing of the administration.
-  if (visit.user.role === "manager" && path !== "/customers") return "/customers";
+  if (visit.user.role === "manager" && !MANAGER_PATHS.includes(path)) return "/customers";
   return null;
 }
 
@@ -204,18 +206,25 @@ export function canAddSubscriber(plan: Plan | undefined, activeSubscribers: numb
   return activeSubscribers < plan.maxActiveSubscribers;
 }
 
-export function managerSummary(manager: Manager, plans: Plan[], servers: Server[], today: string) {
+export function managerSummary(
+  manager: Manager,
+  plans: Plan[],
+  servers: Server[],
+  subscribers: Subscriber[],
+  today: string,
+) {
   const plan = plans.find((p) => p.id === manager.planId);
-  const own = servers.filter((s) => s.managerId === manager.id);
-  const sum = (pick: (s: Server) => number) => own.reduce((total, s) => total + pick(s), 0);
-  const active = sum((s) => s.activeSubscribers);
+  const stats = subscriberStats(
+    subscribers.filter((s) => s.managerId === manager.id),
+    today,
+  );
   return {
     plan,
-    servers: own,
-    subscribers: sum((s) => s.subscribers),
-    active,
-    online: sum((s) => s.online),
-    status: radiusStatus(manager, plan, active, today),
+    servers: servers.filter((s) => s.managerId === manager.id),
+    subscribers: stats.total,
+    active: stats.active,
+    online: stats.online,
+    status: radiusStatus(manager, plan, stats.active, today),
   };
 }
 
@@ -367,4 +376,244 @@ export function generateVpsCommands(server: Server, cred: Credentials): string {
     `# --- to remove this router from the VPS later ---`,
     `# sudo karty-remove-router '${server.ip}' '${cred.vpnUser}'`,
   ].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Subscribers of a network (Hotspot and PPPoE) and their speed packages.
+
+export type ServiceType = "any" | "hotspot" | "pppoe";
+
+export const SERVICE_LABEL: Record<ServiceType, string> = {
+  any: "كل الخدمات",
+  hotspot: "Hotspot",
+  pppoe: "PPPoE",
+};
+
+/** A speed package a network sells to its subscribers. */
+export type Package = {
+  id: number;
+  managerId: number;
+  name: string;
+  /** Mbps, 0 means no speed limit. */
+  downMbps: number;
+  upMbps: number;
+  /** Length of one subscription period. */
+  days: number;
+  price: number;
+};
+
+export type Subscriber = {
+  id: number;
+  managerId: number;
+  packageId: number;
+  /** The only router the subscriber may use, or null for any router of the network. */
+  serverId: number | null;
+  service: ServiceType;
+  username: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  /** Devices that may be connected at the same time. */
+  sessions: number;
+  /** Device the account is locked to (AA:BB:CC:DD:EE:FF), "" when not locked. */
+  mac: string;
+  /** ISO date; the subscription works through this day. */
+  expiresAt: string;
+  suspended: boolean;
+  mobile: string;
+  address: string;
+  notes: string;
+  /** Router the subscriber is connected through now, null when offline. */
+  onlineServerId: number | null;
+  ip: string | null;
+  usedBytes: number;
+};
+
+export type SubscriberState = "online" | "offline" | "expired" | "suspended";
+
+export const SUBSCRIBER_STATE_LABEL: Record<SubscriberState, string> = {
+  online: "متصل",
+  offline: "غير متصل",
+  expired: "منتهي",
+  suspended: "موقوف",
+};
+
+type Standing = Pick<Subscriber, "suspended" | "expiresAt" | "onlineServerId">;
+
+export function subscriberState(s: Standing, today: string): SubscriberState {
+  if (s.suspended) return "suspended";
+  if (s.expiresAt < today) return "expired";
+  return s.onlineServerId === null ? "offline" : "online";
+}
+
+/** The six figures shown on top of a network's panel. */
+export function subscriberStats(list: Standing[], today: string) {
+  const stats = { total: list.length, online: 0, activeOffline: 0, active: 0, expired: 0, expiringToday: 0 };
+  for (const s of list) {
+    const state = subscriberState(s, today);
+    if (state === "online") stats.online += 1;
+    if (state === "offline") stats.activeOffline += 1;
+    if (state === "online" || state === "offline") stats.active += 1;
+    if (state === "expired") stats.expired += 1;
+    if (!s.suspended && s.expiresAt === today) stats.expiringToday += 1;
+  }
+  return stats;
+}
+
+/** AA:BB:CC:DD:EE:FF from any common spelling, "" when it is not a device address. */
+export function normalizeMac(value: string): string {
+  const hex = value.replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+  if (hex.length !== 12 || /[^0-9a-fA-F:.\s-]/.test(value)) return "";
+  return hex.match(/../g)?.join(":") ?? "";
+}
+
+export type MacSearch = "full" | "starts" | "ends";
+
+/** An empty query matches everyone; separators and letter case are ignored. */
+export function macMatches(mac: string, query: string, mode: MacSearch): boolean {
+  const wanted = query.replace(/[^0-9a-fA-F]/g, "").toUpperCase();
+  if (!wanted) return true;
+  const have = mac.replace(/:/g, "");
+  if (mode === "starts") return have.startsWith(wanted);
+  if (mode === "ends") return have.endsWith(wanted);
+  return have === wanted;
+}
+
+/** A renewal adds one package period after the current end, or after today when it already ended. */
+export function renewedExpiry(expiresAt: string, days: number, today: string): string {
+  return addDays(expiresAt > today ? expiresAt : today, days);
+}
+
+export type SubscriberDraft = Pick<
+  Subscriber,
+  "username" | "password" | "firstName" | "sessions" | "mac" | "expiresAt" | "packageId" | "serverId"
+>;
+
+/** Arabic reason a subscriber cannot be saved, or null. `taken` are the other usernames. */
+export function subscriberError(
+  draft: SubscriberDraft,
+  taken: string[],
+  packages: Pick<Package, "id">[],
+  servers: Pick<Server, "id">[],
+): string | null {
+  if (!draft.firstName.trim()) return "اكتب اسم المشترك.";
+  if (!/^[A-Za-z0-9._@-]{3,32}$/.test(draft.username)) {
+    return "اسم المستخدم من 3 إلى 32 حرفاً إنجليزياً أو رقماً، ويُسمح بـ . _ - @ فقط.";
+  }
+  if (taken.includes(draft.username)) return "اسم المستخدم مستخدم لمشترك آخر.";
+  if (!/^[\x21-\x7e]{4,64}$/.test(draft.password)) {
+    return "كلمة المرور من 4 إلى 64 حرفاً إنجليزياً أو رقماً أو رمزاً، بلا مسافات.";
+  }
+  if (!Number.isInteger(draft.sessions) || draft.sessions < 1 || draft.sessions > 50) {
+    return "عدد الاتصالات من 1 إلى 50.";
+  }
+  if (draft.mac !== "" && normalizeMac(draft.mac) !== draft.mac) {
+    return "الماك أدرس غير صحيح. مثال: AA:BB:CC:DD:EE:FF";
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.expiresAt)) return "اختر تاريخ انتهاء الاشتراك.";
+  if (!packages.some((p) => p.id === draft.packageId)) return "اختر باقة المشترك.";
+  if (draft.serverId !== null && !servers.some((s) => s.id === draft.serverId)) {
+    return "السيرفر المختار ليس من سيرفرات هذه الشبكة.";
+  }
+  return null;
+}
+
+export function packageError(pkg: Omit<Package, "id" | "managerId">): string | null {
+  if (!pkg.name.trim()) return "اكتب اسم الباقة.";
+  const whole = (n: number) => Number.isInteger(n) && n >= 0;
+  if (!whole(pkg.downMbps) || !whole(pkg.upMbps) || pkg.downMbps > 10000 || pkg.upMbps > 10000) {
+    return "السرعة رقم صحيح بالميجابت، و0 يعني بلا حد.";
+  }
+  if (!Number.isInteger(pkg.days) || pkg.days < 1 || pkg.days > 3650) {
+    return "مدة الباقة من يوم واحد إلى 3650 يوماً.";
+  }
+  if (!(pkg.price >= 0)) return "السعر لا يكون سالباً.";
+  return null;
+}
+
+/** "5M / 2M" as the subscriber sees it: download first. */
+export function speedLabel(pkg: Pick<Package, "downMbps" | "upMbps">): string {
+  if (pkg.downMbps === 0 && pkg.upMbps === 0) return "بلا حد";
+  return `${pkg.downMbps}M / ${pkg.upMbps}M`;
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return bytes > 0 ? `${Math.ceil(bytes / 1024)} KB` : "0";
+}
+
+export type RadiusRow = { attribute: string; op: string; value: string };
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** FreeRADIUS refuses logins from this moment on: the start of the day after the last valid day. */
+export function radiusExpiration(lastDay: string): string {
+  const [year, month, day] = addDays(lastDay, 1).split("-");
+  return `${MONTHS[Number(month) - 1] ?? "Jan"} ${day ?? "01"} ${year ?? "1970"}`;
+}
+
+/**
+ * What FreeRADIUS checks (radcheck) and sends back (radreply) for one subscriber.
+ * `routerIps` are the tunnel addresses of the routers the subscriber may use; a
+ * subscriber never gets in through another network's router.
+ */
+export function radiusRows(
+  sub: Pick<
+    Subscriber,
+    "password" | "sessions" | "mac" | "expiresAt" | "suspended" | "service"
+  >,
+  pkg: Pick<Package, "downMbps" | "upMbps"> | undefined,
+  network: Pick<Manager, "expiresAt" | "suspended">,
+  routerIps: string[],
+): { check: RadiusRow[]; reply: RadiusRow[] } {
+  const lastDay = sub.expiresAt < network.expiresAt ? sub.expiresAt : network.expiresAt;
+  const check: RadiusRow[] = [
+    { attribute: "Cleartext-Password", op: ":=", value: sub.password },
+    { attribute: "Simultaneous-Use", op: ":=", value: String(sub.sessions) },
+    { attribute: "Expiration", op: ":=", value: radiusExpiration(lastDay) },
+  ];
+  if (sub.suspended || network.suspended || routerIps.length === 0) {
+    check.push({ attribute: "Auth-Type", op: ":=", value: "Reject" });
+  }
+  const [only] = routerIps;
+  if (routerIps.length === 1 && only) {
+    check.push({ attribute: "NAS-IP-Address", op: "==", value: only });
+  } else if (routerIps.length > 1) {
+    const any = routerIps.map((ip) => ip.replace(/\./g, "[.]")).join("|");
+    check.push({ attribute: "NAS-IP-Address", op: "=~", value: `^(${any})$` });
+  }
+  if (sub.service === "pppoe") {
+    check.push({ attribute: "Service-Type", op: "==", value: "Framed-User" });
+  }
+  if (sub.service === "hotspot") {
+    check.push({ attribute: "Service-Type", op: "==", value: "Login-User" });
+  }
+  if (sub.mac) check.push({ attribute: "Calling-Station-Id", op: "==", value: sub.mac });
+  const reply: RadiusRow[] = [];
+  if (pkg && (pkg.downMbps > 0 || pkg.upMbps > 0)) {
+    // MikroTik reads rx/tx from the router's side: upload first, then download.
+    reply.push({
+      attribute: "Mikrotik-Rate-Limit",
+      op: ":=",
+      value: `${pkg.upMbps}M/${pkg.downMbps}M`,
+    });
+  }
+  return { check, reply };
+}
+
+/** Tunnel addresses a subscriber may log in through: his fixed router, or all working ones. */
+export function allowedRouterIps(
+  sub: Pick<Subscriber, "serverId">,
+  servers: Pick<Server, "id" | "ip" | "state">[],
+): string[] {
+  return servers
+    .filter((s) => s.state !== "موقوف" && (sub.serverId === null || s.id === sub.serverId))
+    .map((s) => s.ip);
+}
+
+/** A CSV that Excel opens with Arabic intact: BOM first, every cell quoted. */
+export function toCsv(rows: string[][]): string {
+  const cell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  return `\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}`;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   accessRedirect,
+  allowedRouterIps,
   canAddServer,
   canAddSubscriber,
   generateActivationScript,
@@ -9,11 +10,20 @@ import {
   generateVpsCommands,
   nextServerIp,
   radiusStatus,
+  macMatches,
+  managerSummary,
+  normalizeMac,
+  radiusRows,
+  renewedExpiry,
   subdomainError,
   subdomainFromHost,
+  subscriberError,
+  subscriberStats,
+  toCsv,
   type Manager,
   type Plan,
   type Server,
+  type Subscriber,
 } from "@/components/dashboard/rules";
 
 const plan: Plan = {
@@ -199,6 +209,15 @@ describe("network subdomain", () => {
 });
 
 describe("accessRedirect", () => {
+  it("opens the subscribers and packages pages of his network to a manager, nothing of the administration", () => {
+    const m = { role: "manager", username: "mosab", managerId: 1, subdomain: "riyadh" } as const;
+    const go = (path: string) => accessRedirect({ guarded: true, user: m, label: "riyadh", path });
+    expect(go("/subscribers")).toBeNull();
+    expect(go("/packages")).toBeNull();
+    expect(go("/managers")).toBe("/customers");
+    expect(go("/plans")).toBe("/customers");
+  });
+
   const admin = { role: "admin", username: "admin" } as const;
   const manager = {
     role: "manager",
@@ -243,5 +262,144 @@ describe("accessRedirect", () => {
     expect(visit("/settings", admin, null)).toBeNull();
     expect(visit("/login", admin, null)).toBe("/dashboard");
     expect(visit("/login", manager, "riyadh")).toBe("/customers");
+  });
+});
+
+describe("network subscribers", () => {
+  const today = "2026-12-22";
+  const sub = (patch: Partial<Subscriber>): Subscriber => ({
+    id: 1,
+    managerId: 1,
+    packageId: 1,
+    serverId: null,
+    service: "any",
+    username: "user1",
+    password: "secret1",
+    firstName: "أحمد",
+    lastName: "",
+    sessions: 1,
+    mac: "",
+    expiresAt: "2027-01-10",
+    suspended: false,
+    mobile: "",
+    address: "",
+    notes: "",
+    onlineServerId: null,
+    ip: null,
+    usedBytes: 0,
+    ...patch,
+  });
+  const list = [
+    sub({ id: 1, onlineServerId: 226600001 }),
+    sub({ id: 2 }),
+    sub({ id: 3, expiresAt: "2026-12-21" }),
+    sub({ id: 4, expiresAt: today }),
+    sub({ id: 5, suspended: true }),
+    sub({ id: 6, managerId: 2, onlineServerId: 9 }),
+  ];
+
+  it("counts the six figures of a network's panel", () => {
+    expect(subscriberStats(list.filter((s) => s.managerId === 1), today)).toEqual({
+      total: 5,
+      online: 1,
+      activeOffline: 2,
+      active: 3,
+      expired: 1,
+      expiringToday: 1,
+    });
+  });
+
+  it("counts each network from its own subscribers only", () => {
+    const summary = managerSummary(manager, [plan], [server], list, today);
+    expect(summary.subscribers).toBe(5);
+    expect(summary.active).toBe(3);
+    expect(summary.online).toBe(1);
+  });
+
+  it("stops new subscribers at the plan limit while the network keeps running", () => {
+    const small = { ...plan, maxActiveSubscribers: 3 };
+    expect(managerSummary(manager, [small], [server], list, today).status.state).toBe("full");
+  });
+
+  it("renews from the current end date, or from today when already expired", () => {
+    expect(renewedExpiry("2027-01-10", 30, today)).toBe("2027-02-09");
+    expect(renewedExpiry("2026-11-01", 30, today)).toBe("2027-01-21");
+  });
+
+  it("refuses a duplicate username, a bad password and a package of another network", () => {
+    const draft = sub({});
+    const ok = () => subscriberError(draft, [], [{ id: 1 }], [{ id: 226600001 }]);
+    expect(ok()).toBeNull();
+    expect(subscriberError(draft, ["user1"], [{ id: 1 }], [])).toContain("مستخدم لمشترك آخر");
+    expect(subscriberError(sub({ password: "a b" }), [], [{ id: 1 }], [])).toContain("كلمة المرور");
+    expect(subscriberError(draft, [], [{ id: 2 }], [])).toContain("باقة");
+    expect(subscriberError(sub({ serverId: 5 }), [], [{ id: 1 }], [{ id: 226600001 }])).toContain(
+      "السيرفر",
+    );
+  });
+
+  it("reads a MAC address in any spelling and searches it whole, by start or by end", () => {
+    expect(normalizeMac("aa-bb-cc-dd-ee-ff")).toBe("AA:BB:CC:DD:EE:FF");
+    expect(normalizeMac("aabb.ccdd.eeff")).toBe("AA:BB:CC:DD:EE:FF");
+    expect(normalizeMac("not a mac")).toBe("");
+    expect(macMatches("AA:BB:CC:DD:EE:FF", "aa:bb", "starts")).toBe(true);
+    expect(macMatches("AA:BB:CC:DD:EE:FF", "EE:FF", "ends")).toBe(true);
+    expect(macMatches("AA:BB:CC:DD:EE:FF", "AA:BB", "full")).toBe(false);
+    expect(macMatches("", "AA", "starts")).toBe(false);
+    expect(macMatches("", "", "full")).toBe(true);
+  });
+
+  it("writes password, device count, end date and speed for FreeRADIUS", () => {
+    const rows = radiusRows(
+      sub({ sessions: 2, service: "pppoe", mac: "AA:BB:CC:DD:EE:FF" }),
+      { downMbps: 10, upMbps: 2 },
+      { expiresAt: "2027-06-01", suspended: false },
+      ["10.143.11.2"],
+    );
+    expect(rows.check).toEqual([
+      { attribute: "Cleartext-Password", op: ":=", value: "secret1" },
+      { attribute: "Simultaneous-Use", op: ":=", value: "2" },
+      { attribute: "Expiration", op: ":=", value: "Jan 11 2027" },
+      { attribute: "NAS-IP-Address", op: "==", value: "10.143.11.2" },
+      { attribute: "Service-Type", op: "==", value: "Framed-User" },
+      { attribute: "Calling-Station-Id", op: "==", value: "AA:BB:CC:DD:EE:FF" },
+    ]);
+    // MikroTik wants upload first, then download.
+    expect(rows.reply).toEqual([{ attribute: "Mikrotik-Rate-Limit", op: ":=", value: "2M/10M" }]);
+  });
+
+  it("ends every subscriber with the network's own account and rejects a stopped one", () => {
+    const network = { expiresAt: "2026-12-31", suspended: false };
+    const early = radiusRows(sub({}), undefined, network, ["10.143.11.2", "10.143.11.3"]);
+    expect(early.check).toContainEqual({ attribute: "Expiration", op: ":=", value: "Jan 01 2027" });
+    expect(early.check).toContainEqual({
+      attribute: "NAS-IP-Address",
+      op: "=~",
+      value: "^(10[.]143[.]11[.]2|10[.]143[.]11[.]3)$",
+    });
+    expect(early.reply).toEqual([]);
+    const reject = { attribute: "Auth-Type", op: ":=", value: "Reject" };
+    expect(early.check).not.toContainEqual(reject);
+    expect(radiusRows(sub({ suspended: true }), undefined, network, ["10.143.11.2"]).check).toContainEqual(reject);
+    expect(
+      radiusRows(sub({}), undefined, { ...network, suspended: true }, ["10.143.11.2"]).check,
+    ).toContainEqual(reject);
+    // No router of his own network: he never gets in through another network's router.
+    expect(radiusRows(sub({}), undefined, network, []).check).toContainEqual(reject);
+  });
+
+  it("lets a subscriber in through his fixed router, or every working router of the network", () => {
+    const routers = [
+      { id: 1, ip: "10.143.11.2", state: "مقبول" as const },
+      { id: 2, ip: "10.143.11.3", state: "موقوف" as const },
+      { id: 3, ip: "10.143.11.4", state: "بانتظار الربط" as const },
+    ];
+    expect(allowedRouterIps({ serverId: null }, routers)).toEqual(["10.143.11.2", "10.143.11.4"]);
+    expect(allowedRouterIps({ serverId: 1 }, routers)).toEqual(["10.143.11.2"]);
+    expect(allowedRouterIps({ serverId: 2 }, routers)).toEqual([]);
+  });
+
+  it("exports a sheet Excel reads, with quotes kept inside cells", () => {
+    expect(toCsv([["الاسم", 'a "b"'], ["x,y", "1"]])).toBe('\uFEFF"الاسم","a ""b"""\r\n"x,y","1"');
   });
 });

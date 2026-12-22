@@ -13,6 +13,7 @@ import { endSession, readUser, requestLabel, startSession } from "./auth.server"
 import { db } from "./db.server";
 import { hashPassword, verifyPassword } from "./password.server";
 import type { PlatformData, SaveResult, SignInResult } from "./platform.types";
+import { loadNetworkData, syncRadius } from "./subscribers.server";
 
 type ManagerRow = {
   id: number;
@@ -74,8 +75,8 @@ const toManager = (row: ManagerRow): Manager => ({
   suspended: row.suspended,
 });
 
-// Subscriber counts and router readings come from RADIUS and the router API, which are not
-// read yet: they stay at zero instead of showing numbers nobody measured.
+// Subscriber counts are filled in by the panel from the subscriber list. Router readings come
+// from the router API, which is not read yet: they stay at zero instead of invented numbers.
 const toServer = (row: ServerRow): Server => ({
   id: row.id,
   name: row.name,
@@ -128,6 +129,7 @@ export async function loadData(user: SessionUser): Promise<PlatformData | null> 
     plans: plans.map(toPlan),
     managers: managers.map(toManager),
     servers: servers.map(toServer),
+    ...(await loadNetworkData(scope)),
     // The tunnel key is the administration's; a manager never receives it.
     settings: scope === null ? settings : { ...settings, ipsecSecret: "" },
   };
@@ -225,6 +227,15 @@ async function asAdmin(
   }
 }
 
+/**
+ * A change to a network's account or routers changes who FreeRADIUS lets in, so the
+ * network's subscribers are written to radius_db again.
+ */
+async function thenSync(result: SaveResult, managerId: number | undefined): Promise<SaveResult> {
+  if (!result.ok || managerId === undefined || (await syncRadius(managerId))) return result;
+  return { ok: false, error: "حُفظ التغيير لكن تعذّر تحديث قاعدة الريديس لمشتركي الشبكة." };
+}
+
 async function labelProblem(label: string, selfId?: number): Promise<string | null> {
   const taken = await db()<{ id: number; subdomain: string }[]>`
     select id::int as id, subdomain from managers`;
@@ -256,7 +267,10 @@ export type ManagerPatch = {
   password?: string;
 };
 
-export const updateManager = (id: number, patch: ManagerPatch) =>
+export const updateManager = async (id: number, patch: ManagerPatch) =>
+  thenSync(await changeManager(id, patch), id);
+
+const changeManager = (id: number, patch: ManagerPatch) =>
   asAdmin("manager_updated", String(id), async () => {
     const row: Record<string, string | boolean> = {};
     if (patch.subdomain !== undefined) {
@@ -287,7 +301,10 @@ function validTunnelIp(ip: string): boolean {
   return third >= 11 && third <= 254 && fourth >= 2 && fourth <= 254;
 }
 
-export const createServer = (input: ServerInput) =>
+export const createServer = async (input: ServerInput) =>
+  thenSync(await addServer(input), input.managerId);
+
+const addServer = (input: ServerInput) =>
   asAdmin("server_created", input.name, async () => {
     if (!validTunnelIp(input.ip)) return "عنوان النفق خارج نطاق عناوين الراوترات.";
     const sql = db();
@@ -314,17 +331,27 @@ export const createServer = (input: ServerInput) =>
     return undefined;
   });
 
-export const updateServerState = (id: number, state: ServerState) =>
-  asAdmin("server_state", String(id), async () => {
-    const done = await db()`
-      update servers set state = ${STATE_KEY[state]} where id = ${id} returning id`;
+export const updateServerState = async (id: number, state: ServerState) => {
+  let managerId: number | undefined;
+  const result = await asAdmin("server_state", String(id), async () => {
+    const done = await db()<{ manager_id: number }[]>`
+      update servers set state = ${STATE_KEY[state]} where id = ${id}
+      returning manager_id::int as manager_id`;
+    managerId = done[0]?.manager_id;
     return done.length === 0 ? "هذا السيرفر غير موجود." : undefined;
   });
+  return thenSync(result, managerId);
+};
 
-export const deleteServer = (id: number) =>
-  asAdmin("server_deleted", String(id), async () => {
-    await db()`delete from servers where id = ${id}`;
+export const deleteServer = async (id: number) => {
+  let managerId: number | undefined;
+  const result = await asAdmin("server_deleted", String(id), async () => {
+    const done = await db()<{ manager_id: number }[]>`
+      delete from servers where id = ${id} returning manager_id::int as manager_id`;
+    managerId = done[0]?.manager_id;
   });
+  return thenSync(result, managerId);
+};
 
 export const savePlan = (plan: Plan) =>
   asAdmin("plan_saved", plan.id, async () => {

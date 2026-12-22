@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUpLeft, Cpu, Server, UserCheck, UserCog, Users, Wifi } from "lucide-react";
 import { useHost } from "./host";
-import { isoToday, managerSummary } from "./rules";
+import { isoToday, managerSummary, subscriberStats } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { Badge, Kpi, LossValue, PingValue, RadiusBadge } from "./ui";
@@ -9,15 +9,14 @@ import { Badge, Kpi, LossValue, PingValue, RadiusBadge } from "./ui";
 const n = (value: number) => value.toLocaleString("en-US");
 
 export function Overview() {
-  const { managers, plans, servers } = useDemo();
+  const { managers, plans, servers, subscribers } = useDemo();
   const host = useHost();
   const today = isoToday();
   const summaries = managers.map((m) => ({
     manager: m,
-    ...managerSummary(m, plans, servers, today),
+    ...managerSummary(m, plans, servers, subscribers, today),
   }));
-  const total = (pick: (s: (typeof servers)[number]) => number) =>
-    servers.reduce((sum, s) => sum + pick(s), 0);
+  const stats = subscriberStats(subscribers, today);
   const connected = servers.filter((s) => s.apiConnected).length;
   const attention = summaries.filter((s) => s.status.state !== "running").length;
   return (
@@ -41,14 +40,14 @@ export function Overview() {
           icon={Server}
           tone="blue"
         />
-        <Kpi label="المشتركون" value={n(total((s) => s.subscribers))} icon={Users} tone="violet" />
+        <Kpi label="المشتركون" value={n(stats.total)} icon={Users} tone="violet" />
         <Kpi
           label="المشتركون النشطون"
-          value={n(total((s) => s.activeSubscribers))}
+          value={n(stats.active)}
           icon={UserCheck}
           tone="orange"
         />
-        <Kpi label="المتصلون الآن" value={n(total((s) => s.online))} icon={Wifi} tone="pink" />
+        <Kpi label="المتصلون الآن" value={n(stats.online)} icon={Wifi} tone="pink" />
         <Kpi label="معالج الخادم" value={host.cpu} icon={Cpu} />
       </div>
       <section className="panel">

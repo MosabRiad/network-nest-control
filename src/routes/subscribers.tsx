@@ -1,8 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { pageHead } from "@/components/dashboard/head";
-import { SubscribersPage } from "@/components/dashboard/pages";
+import { SubscribersPage } from "@/components/dashboard/subscribers";
 
 export const Route = createFileRoute("/subscribers")({
-  head: () => pageHead("المشتركون", "مشتركو كل شبكة وسيرفرها مع حالة الاتصال والاستهلاك."),
+  // The open tab (online, active, suspended, expired) lives in the address.
+  validateSearch: (search: Record<string, unknown>): { tab?: string } => {
+    const tab = search["tab"];
+    return typeof tab === "string" ? { tab } : {};
+  },
+  head: () =>
+    pageHead("المشتركون", "مشتركو Hotspot و PPPoE لكل شبكة: إضافة وتجديد وإيقاف وحالة الاتصال."),
   component: SubscribersPage,
 });

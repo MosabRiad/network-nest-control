@@ -31,7 +31,7 @@ const n = (value: number) => value.toLocaleString("en-US");
 const limitText = (limit: number | undefined) => (limit && limit > 0 ? n(limit) : "بلا حد");
 
 export function ManagersPage() {
-  const { managers, plans, servers, settings, session, addManager } = useDemo();
+  const { managers, plans, servers, subscribers, settings, session, addManager } = useDemo();
   const today = isoToday();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -46,13 +46,13 @@ export function ManagersPage() {
   });
   const [error, setError] = useState("");
   const rows = managers
-    .map((m) => ({ manager: m, ...managerSummary(m, plans, servers, today) }))
+    .map((m) => ({ manager: m, ...managerSummary(m, plans, servers, subscribers, today) }))
     .filter(({ manager }) =>
       `${manager.name} ${manager.username} ${manager.network} ${manager.subdomain}`
         .toLowerCase()
         .includes(q.toLowerCase()),
     );
-  const all = managers.map((m) => managerSummary(m, plans, servers, today).status.state);
+  const all = managers.map((m) => managerSummary(m, plans, servers, subscribers, today).status.state);
   const openForm = () => {
     setForm({
       name: "",
@@ -308,8 +308,16 @@ export function ManagersPage() {
 }
 
 export function ManagerDetailPage({ managerId }: { managerId: number }) {
-  const { managers, plans, servers, settings, session, updateManager, setManagerPassword } =
-    useDemo();
+  const {
+    managers,
+    plans,
+    servers,
+    subscribers: everyone,
+    settings,
+    session,
+    updateManager,
+    setManagerPassword,
+  } = useDemo();
   const today = isoToday();
   const manager = managers.find((m) => m.id === managerId);
   const [password, setPassword] = useState("");
@@ -335,7 +343,7 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
     active,
     online,
     status,
-  } = managerSummary(manager, plans, servers, today);
+  } = managerSummary(manager, plans, servers, everyone, today);
   const left = daysLeft(manager.expiresAt, today);
   const max = plan?.maxActiveSubscribers ?? 0;
   return (

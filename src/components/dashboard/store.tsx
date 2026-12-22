@@ -15,32 +15,44 @@ import { bootQuery } from "@/lib/boot";
 import {
   createManager,
   createServer,
+  deletePackage,
   deleteServer,
+  deleteSubscribers,
+  patchSubscribers as patchSubscribersFn,
+  savePackage as savePackageFn,
   savePlan as savePlanFn,
   saveSettings,
+  saveSubscriber as saveSubscriberFn,
   updateManager as updateManagerFn,
   updateServerState,
 } from "@/lib/platform.functions";
 import type { Boot, SaveResult } from "@/lib/platform.types";
 import {
   demoManagers,
+  demoPackages,
   demoPlans,
   demoServers,
   demoSettings,
   demoSubscribers,
   type PlatformSettings,
   type ServiceKey,
-  type Subscriber,
 } from "./data";
 import {
   canAddServer,
+  isoToday,
+  managerSummary,
   nextServerId,
   nextServerIp,
+  packageError,
+  subscriberError,
+  subscriberState,
   type Manager,
+  type Package,
   type Plan,
   type RouterOs,
   type Server,
   type SessionUser,
+  type Subscriber,
   type Tunnel,
 } from "./rules";
 
@@ -57,6 +69,13 @@ export type ManagerChange = Partial<
   Pick<Manager, "planId" | "expiresAt" | "suspended" | "subdomain">
 >;
 
+export type PackageDraft = Omit<Package, "id"> & { id: number | null };
+export type SubscriberInput = Omit<Subscriber, "id" | "onlineServerId" | "ip" | "usedBytes"> & {
+  id: number | null;
+};
+/** Arabic reason a change was refused before it was sent, or null when it was accepted. */
+export type Refusal = string | null;
+
 export type Session = {
   /** True when records and sign-in come from platform_db on the VPS. */
   live: boolean;
@@ -72,6 +91,7 @@ type DemoStore = {
   plans: Plan[];
   managers: Manager[];
   servers: Server[];
+  packages: Package[];
   subscribers: Subscriber[];
   settings: PlatformSettings;
   services: Record<ServiceKey, boolean>;
@@ -85,17 +105,31 @@ type DemoStore = {
   updateServer: (id: number, patch: Pick<Server, "state">) => void;
   removeServer: (id: number) => void;
   savePlan: (plan: Plan) => void;
+  savePackage: (input: PackageDraft) => Refusal;
+  removePackage: (id: number) => Refusal;
+  saveSubscriber: (input: SubscriberInput) => Refusal;
+  patchSubscribers: (ids: number[], patch: Partial<Pick<Subscriber, "suspended" | "expiresAt">>) => void;
+  removeSubscribers: (ids: number[]) => void;
   updateSettings: (settings: PlatformSettings) => void;
   setService: (key: ServiceKey, running: boolean) => void;
 };
 
 const DemoContext = createContext<DemoStore | null>(null);
 
-const EMPTY = { plans: [], managers: [], servers: [], settings: demoSettings };
+const EMPTY = {
+  plans: [],
+  managers: [],
+  servers: [],
+  packages: [],
+  subscribers: [],
+  settings: demoSettings,
+};
 const LOCAL = {
   plans: demoPlans,
   managers: demoManagers,
   servers: demoServers,
+  packages: demoPackages,
+  subscribers: demoSubscribers,
   settings: demoSettings,
 };
 
@@ -108,7 +142,9 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   const seed = live ? (boot.data ?? EMPTY) : LOCAL;
   const [plans, setPlans] = useState(seed.plans);
   const [managers, setManagers] = useState(seed.managers);
-  const [servers, setServers] = useState(seed.servers);
+  const [rawServers, setServers] = useState(seed.servers);
+  const [packages, setPackages] = useState(seed.packages);
+  const [subscribers, setSubscribers] = useState(seed.subscribers);
   const [settings, setSettings] = useState(seed.settings);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [services, setServices] = useState<Record<ServiceKey, boolean>>({
@@ -125,6 +161,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     setPlans(seed.plans);
     setManagers(seed.managers);
     setServers(seed.servers);
+    setPackages(seed.packages);
+    setSubscribers(seed.subscribers);
     setSettings(seed.settings);
   }, [boot.stamp, seed]);
 
@@ -138,20 +176,33 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     deleteServer: useServerFn(deleteServer),
     savePlan: useServerFn(savePlanFn),
     saveSettings: useServerFn(saveSettings),
+    savePackage: useServerFn(savePackageFn),
+    deletePackage: useServerFn(deletePackage),
+    saveSubscriber: useServerFn(saveSubscriberFn),
+    patchSubscribers: useServerFn(patchSubscribersFn),
+    deleteSubscribers: useServerFn(deleteSubscribers),
   };
   const sendRef = useRef(send);
   sendRef.current = send;
 
   const persist = useCallback(
-    (run: (fns: typeof send) => Promise<SaveResult>) => {
+    // `reload` fetches the saved records after a success too: new rows get their real numbers.
+    (run: (fns: typeof send) => Promise<SaveResult>, reload = false) => {
       if (!live) return;
-      const failed = async (message: string) => {
-        setSaveError(message);
+      const refresh = async () => {
         await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
         await router.invalidate();
       };
+      const failed = async (message: string) => {
+        setSaveError(message);
+        await refresh();
+      };
       run(sendRef.current)
-        .then((result) => (result.ok ? setSaveError(null) : failed(result.error)))
+        .then((result) => {
+          if (!result.ok) return failed(result.error);
+          setSaveError(null);
+          return reload ? refresh() : undefined;
+        })
         .catch(() => failed("تعذّر الاتصال بالخادم، لم يُحفظ التغيير."));
     },
     [live, queryClient, router],
@@ -189,19 +240,19 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       const manager = managers.find((m) => m.id === input.managerId);
       if (!manager) return { ok: false, error: "اختر المدير الذي يتبع له السيرفر." };
       const plan = plans.find((p) => p.id === manager.planId);
-      if (!canAddServer(manager, plan, servers)) {
+      if (!canAddServer(manager, plan, rawServers)) {
         return {
           ok: false,
           error: `وصل ${manager.name} إلى الحد الأقصى للسيرفرات في خطته (${plan?.maxServers ?? 0}).`,
         };
       }
-      if (servers.some((s) => s.name === input.name)) {
+      if (rawServers.some((s) => s.name === input.name)) {
         return { ok: false, error: "اسم السيرفر مستخدم لسيرفر آخر." };
       }
       const server: Server = {
         ...input,
-        id: nextServerId(servers),
-        ip: nextServerIp(servers),
+        id: nextServerId(rawServers),
+        ip: nextServerIp(rawServers),
         subscribers: 0,
         activeSubscribers: 0,
         online: 0,
@@ -234,7 +285,83 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       );
       return { ok: true, server };
     },
-    [managers, plans, servers, persist],
+    [managers, plans, rawServers, persist],
+  );
+
+  // Each router's counts come from the subscriber list, never from stored numbers.
+  const servers = useMemo(() => {
+    const today = isoToday();
+    return rawServers.map((server) => {
+      const fixed = subscribers.filter((s) => s.serverId === server.id);
+      const state = (s: Subscriber) => subscriberState(s, today);
+      return {
+        ...server,
+        subscribers: fixed.length,
+        activeSubscribers: fixed.filter((s) => ["online", "offline"].includes(state(s))).length,
+        online: subscribers.filter((s) => s.onlineServerId === server.id && state(s) === "online")
+          .length,
+      };
+    });
+  }, [rawServers, subscribers]);
+
+  const savePackage = useCallback(
+    (input: PackageDraft): Refusal => {
+      const problem = packageError(input);
+      if (problem) return problem;
+      const name = input.name.trim();
+      if (
+        packages.some((p) => p.managerId === input.managerId && p.name === name && p.id !== input.id)
+      ) {
+        return "يوجد باقة بهذا الاسم في الشبكة.";
+      }
+      const id = input.id ?? packages.reduce((max, p) => Math.max(max, p.id), 0) + 1;
+      const saved: Package = { ...input, id, name };
+      setPackages((list) =>
+        input.id === null ? [...list, saved] : list.map((p) => (p.id === id ? saved : p)),
+      );
+      persist((fns) => fns.savePackage({ data: { ...input, name } }), true);
+      return null;
+    },
+    [packages, persist],
+  );
+
+  const removePackage = useCallback(
+    (id: number): Refusal => {
+      if (subscribers.some((s) => s.packageId === id)) {
+        return "لا يمكن حذف باقة عليها مشتركون. انقلهم إلى باقة أخرى أولاً.";
+      }
+      setPackages((list) => list.filter((p) => p.id !== id));
+      persist((fns) => fns.deletePackage({ data: { id } }));
+      return null;
+    },
+    [subscribers, persist],
+  );
+
+  const saveSubscriber = useCallback(
+    (input: SubscriberInput): Refusal => {
+      const manager = managers.find((m) => m.id === input.managerId);
+      if (!manager) return "اختر الشبكة التي يتبع لها المشترك.";
+      const problem = subscriberError(
+        input,
+        subscribers.filter((s) => s.id !== input.id).map((s) => s.username),
+        packages.filter((p) => p.managerId === input.managerId),
+        rawServers.filter((s) => s.managerId === input.managerId),
+      );
+      if (problem) return problem;
+      if (input.id === null) {
+        const { status } = managerSummary(manager, plans, rawServers, subscribers, isoToday());
+        if (status.state !== "running") return status.reason;
+      }
+      const id = input.id ?? subscribers.reduce((max, s) => Math.max(max, s.id), 0) + 1;
+      setSubscribers((list) =>
+        input.id === null
+          ? [{ ...input, id, onlineServerId: null, ip: null, usedBytes: 0 }, ...list]
+          : list.map((s) => (s.id === id ? { ...s, ...input, id } : s)),
+      );
+      persist((fns) => fns.saveSubscriber({ data: input }), true);
+      return null;
+    },
+    [managers, plans, rawServers, packages, subscribers, persist],
   );
 
   const value = useMemo<DemoStore>(
@@ -243,7 +370,21 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       plans,
       managers,
       servers,
-      subscribers: live ? [] : demoSubscribers,
+      packages,
+      subscribers,
+      savePackage,
+      removePackage,
+      saveSubscriber,
+      patchSubscribers: (ids, patch) => {
+        if (ids.length === 0) return;
+        setSubscribers((list) => list.map((s) => (ids.includes(s.id) ? { ...s, ...patch } : s)));
+        persist((fns) => fns.patchSubscribers({ data: { ids, ...patch } }));
+      },
+      removeSubscribers: (ids) => {
+        if (ids.length === 0) return;
+        setSubscribers((list) => list.filter((s) => !ids.includes(s.id)));
+        persist((fns) => fns.deleteSubscribers({ data: { ids } }));
+      },
       settings,
       services,
       saveError,
@@ -286,11 +427,16 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       plans,
       managers,
       servers,
+      packages,
+      subscribers,
       settings,
       services,
       saveError,
       addManager,
       addServer,
+      savePackage,
+      removePackage,
+      saveSubscriber,
       persist,
     ],
   );
