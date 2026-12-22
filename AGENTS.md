@@ -28,3 +28,7 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project architecture
+- Keep the Arabic network-management UI in `src/components/dashboard` with distinct TanStack leaf routes; shared presentation prevents divergence between administration and network-owner views.
+- Treat the current records, prices and operations as explicitly labelled demo data until the user confirms the service and authorizes live integration; never imply that a demo role switch authenticates or isolates users.
