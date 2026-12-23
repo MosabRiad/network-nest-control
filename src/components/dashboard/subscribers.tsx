@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
+  CalendarPlus,
   ChartLine,
   ChevronDown,
   Clock,
@@ -44,7 +45,7 @@ import {
   isoToday,
   macMatches,
   normalizeMac,
-  renewedExpiry,
+  renewalPreview,
   speedLabel,
   subscriberState,
   subscriberStats,
@@ -137,7 +138,7 @@ function asInput(s: Subscriber): SubscriberInput {
   return rest;
 }
 
-type QuickKind = "expiry" | "mac" | "package" | "usage";
+type QuickKind = "renew" | "expiry" | "mac" | "package" | "usage";
 
 export function SubscribersPage() {
   const store = useDemo();
@@ -447,15 +448,7 @@ export function SubscribersPage() {
                         <DropdownMenuContent align="start" className="action-menu">
                           <DropdownMenuItem
                             disabled={!pkg}
-                            onSelect={() =>
-                              store.patchSubscribers([s.id], {
-                                expiresAt: renewedExpiry(
-                                  s.expiresAt,
-                                  pkg?.validMinutes ?? 43_200,
-                                  today,
-                                ),
-                              })
-                            }
+                            onSelect={() => setQuick({ kind: "renew", id: s.id })}
                           >
                             <RefreshCw size={16} />
                             تجديد الباقة
@@ -610,6 +603,7 @@ export function SubscribersPage() {
 const services: ServiceType[] = ["any", "hotspot", "pppoe"];
 
 const QUICK_TITLE: Record<QuickKind, string> = {
+  renew: "تجديد الباقة",
   expiry: "تعديل تاريخ الانتهاء",
   mac: "تعديل الماك",
   package: "تغيير الباقة",
@@ -636,7 +630,12 @@ function QuickEdit({
   const pkg = packages.find((p) => p.id === sub.packageId);
   const state = subscriberState(sub, isoNow());
   const left = timeLeft(pkg, sub.usedSeconds);
+  const renewal = renewalPreview(sub.expiresAt, pkg?.validMinutes ?? 43_200, isoNow());
   const save = () => {
+    if (kind === "renew") {
+      store.patchSubscribers([sub.id], { expiresAt: renewal.to });
+      return onClose();
+    }
     if (kind === "expiry") {
       store.patchSubscribers([sub.id], { expiresAt });
       return onClose();
@@ -703,6 +702,35 @@ function QuickEdit({
               save();
             }}
           >
+            {kind === "renew" && (
+              <div className="renew-summary" data-testid="renew-summary">
+                <div className="renew-point">
+                  <span>تاريخ البدء</span>
+                  <b dir="ltr">{expiryLabel(renewal.from, settings.timezone)}</b>
+                  <small>
+                    {renewal.ended
+                      ? "الاشتراك منتهٍ، فتبدأ المدة من الآن"
+                      : "من نهاية الاشتراك الحالي"}
+                  </small>
+                </div>
+                <div className="renew-added">
+                  <CalendarPlus size={18} />
+                  <span>مدة الإضافة</span>
+                  <b>{durationLabel(renewal.minutes)}</b>
+                </div>
+                <div className="renew-point renew-end">
+                  <span>تاريخ الانتهاء</span>
+                  <b dir="ltr">{expiryLabel(renewal.to, settings.timezone)}</b>
+                  <small>ينتهي الاشتراك في هذا الوقت بالضبط</small>
+                </div>
+                <dl className="detail-grid">
+                  <dt>الباقة</dt>
+                  <dd>{pkg ? `${pkg.name} — ${speedLabel(pkg)}` : "—"}</dd>
+                  <dt>الانتهاء الحالي</dt>
+                  <dd dir="ltr">{expiryLabel(sub.expiresAt, settings.timezone)}</dd>
+                </dl>
+              </div>
+            )}
             {kind === "expiry" && (
               <ExpiryInput label="تاريخ الانتهاء" value={expiresAt} onChange={setExpiresAt} />
             )}
@@ -735,7 +763,7 @@ function QuickEdit({
             )}
             <div className="button-row form-actions">
               <button className="primary-button" type="submit">
-                حفظ
+                {kind === "renew" ? "تأكيد التجديد" : "حفظ"}
               </button>
               <button className="secondary-button" type="button" onClick={onClose}>
                 إلغاء

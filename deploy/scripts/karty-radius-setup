@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Connects FreeRADIUS to radius_db the way Karty needs it, then proves the result loads:
+#   - the sql module with every table name and the stock queries (accounts, groups, routers);
+#   - open-session counting (devices per account) and the connection-time counter
+#     (Max-All-Session, which FreeRADIUS does not know until the counter is enabled).
+# Safe to run again. A configuration FreeRADIUS refuses is rolled back to what was there.
+#   sudo karty-radius-setup
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+
+RADDB=${RADDB:-$(ls -d /etc/freeradius/*/ 2>/dev/null | head -n 1)}
+RADDB=${RADDB%/}
+BIN=${RADIUSD:-freeradius}
+ENV_FILE=${KARTY_ENV:-/etc/karty/karty.env}
+DIALECT=${KARTY_RADIUS_DIALECT:-postgresql}
+[[ -f $RADDB/radiusd.conf ]] || { echo "FreeRADIUS is not installed (no radiusd.conf in '$RADDB')." >&2; exit 1; }
+
+URL=$(grep -E '^RADIUS_DATABASE_URL=' "$ENV_FILE" | head -n 1 | cut -d= -f2-)
+[[ $URL =~ ^postgres(ql)?://([A-Za-z0-9_]+):([A-Za-z0-9._~-]+)@([A-Za-z0-9.-]+):([0-9]+)/([A-Za-z0-9_]+) ]] \
+  || { echo "RADIUS_DATABASE_URL in $ENV_FILE is missing or has characters this script cannot write." >&2; exit 1; }
+DB_USER=${BASH_REMATCH[2]} DB_PASS=${BASH_REMATCH[3]} DB_HOST=${BASH_REMATCH[4]} DB_PORT=${BASH_REMATCH[5]} DB_NAME=${BASH_REMATCH[6]}
+
+SQL_FILE=$RADDB/mods-available/sql
+SITE=$(readlink -f "$RADDB/sites-enabled/default")
+OWNER=$(stat -c '%U:%G' "$RADDB/radiusd.conf")
+umask 077
+KEEP=$(mktemp -d)
+restore() {
+  [[ -f $KEEP/sql ]] && cp -p "$KEEP/sql" "$SQL_FILE"
+  cp -p "$KEEP/default" "$SITE"
+  [[ -e $KEEP/had-sql ]] || rm -f "$RADDB/mods-enabled/sql"
+  [[ -e $KEEP/had-counter ]] || rm -f "$RADDB/mods-enabled/sqlcounter"
+}
+trap 'rm -rf "$KEEP"' EXIT
+[[ -f $SQL_FILE ]] && cp -p "$SQL_FILE" "$KEEP/sql"
+cp -p "$SITE" "$KEEP/default"
+[[ -e $RADDB/mods-enabled/sql ]] && touch "$KEEP/had-sql"
+[[ -e $RADDB/mods-enabled/sqlcounter ]] && touch "$KEEP/had-counter"
+
+# The whole module, not an edit of it: a file missing its table names or the queries line
+# loads without complaint and then finds no account at all.
+cat > "$SQL_FILE" <<CONF
+# Written by karty-radius-setup. Run it again instead of editing this file.
+sql {
+	dialect = "$DIALECT"
+	driver = "rlm_sql_\${dialect}"
+	server = "$DB_HOST"
+	port = $DB_PORT
+	login = "$DB_USER"
+	password = "$DB_PASS"
+	radius_db = "$DB_NAME"
+${KARTY_SQL_EXTRA:-}
+	acct_table1 = "radacct"
+	acct_table2 = "radacct"
+	postauth_table = "radpostauth"
+	authcheck_table = "radcheck"
+	groupcheck_table = "radgroupcheck"
+	authreply_table = "radreply"
+	groupreply_table = "radgroupreply"
+	usergroup_table = "radusergroup"
+	# Router groups (karty-nas-...) limit an account to the routers of its own network.
+	read_groups = yes
+	delete_stale_sessions = yes
+	group_attribute = "SQL-Group"
+	# Routers are read from the nas table when FreeRADIUS starts.
+	read_clients = yes
+	client_table = "nas"
+	pool {
+		start = 2
+		min = 2
+		max = \${thread[pool].max_servers}
+		spare = 2
+		uses = 0
+		retry_delay = 30
+		lifetime = 0
+		idle_timeout = 60
+	}
+	\$INCLUDE \${modconfdir}/\${.:name}/main/\${dialect}/queries.conf
+}
+CONF
+chown "$OWNER" "$SQL_FILE"; chmod 640 "$SQL_FILE"
+ln -sfn ../mods-available/sql "$RADDB/mods-enabled/sql"
+ln -sfn ../mods-available/sqlcounter "$RADDB/mods-enabled/sqlcounter"
+chown -h "$OWNER" "$RADDB/mods-enabled/sql" "$RADDB/mods-enabled/sqlcounter"
+
+in_section() { sed -n "/^$1 {/,/^}/p" "$SITE"; }
+in_section authorize | grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' \
+  || { restore; echo "The authorize section of $SITE has no 'sql' line; add one and run this again." >&2; exit 1; }
+# Connection time: the counter must come after sql, which loads the account's limit.
+in_section authorize | grep -Eq '^[[:space:]]*noresetcounter[[:space:]]*$' \
+  || sed -i '/^authorize {/,/^}/ s/^\([[:space:]]*\)-\{0,1\}sql[[:space:]]*$/&\n\1noresetcounter/' "$SITE"
+# Devices per account: FreeRADIUS counts open sessions only when sql is in "session".
+sed -i '/^session {/,/^}/ s/^#[[:space:]]*sql[[:space:]]*$/\tsql/' "$SITE"
+in_section session | grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' \
+  || sed -i '/^session {/ a\	sql' "$SITE"
+for PART in accounting post-auth; do
+  in_section "$PART" | grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' \
+    || echo "Note: the $PART section of $SITE has no 'sql' line; usage will not be recorded." >&2
+done
+
+if ! OUT=$("$BIN" -XC -d "$RADDB" 2>&1); then
+  restore
+  echo "FreeRADIUS refused the new configuration, so the previous one is back. Its last lines:" >&2
+  # Never print the line that carries the database password.
+  printf '%s\n' "$OUT" | grep -v -e 'password' -e '^[[:space:]]' | tail -n 15 >&2
+  exit 1
+fi
+[[ -n ${KARTY_NO_RESTART:-} ]] || systemctl restart freeradius
+echo "FreeRADIUS reads accounts, router groups and connection time from $DB_NAME."

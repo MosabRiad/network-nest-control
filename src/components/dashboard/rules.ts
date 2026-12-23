@@ -703,6 +703,8 @@ export type Package = {
   timeMinutes: number;
   /** The only router (NAS) the package works on, or null for every router of the network. */
   serverId: number | null;
+  /** Minutes without traffic after which the router closes the session, 0 means never. */
+  idleMinutes: number;
   price: number;
 };
 
@@ -812,11 +814,25 @@ export function macMatches(mac: string, query: string, mode: MacSearch): boolean
   return have === wanted;
 }
 
-/** A renewal adds one package period after the current end, or after now when it already ended. */
-export function renewedExpiry(expiresAt: string, minutes: number, now: string): string {
-  const from = Math.max(expiryMs(expiresAt), stampMs(now));
-  return new Date(from + minutes * 60_000).toISOString().slice(0, 16);
+/**
+ * What a renewal does, shown before it is confirmed: the added period starts at the current
+ * end, or now when the subscription already ended, and lasts one package validity.
+ */
+export function renewalPreview(
+  expiresAt: string,
+  minutes: number,
+  now: string,
+): { from: string; to: string; minutes: number; ended: boolean } {
+  const end = expiryMs(expiresAt);
+  const current = stampMs(now);
+  const start = Math.max(end, current);
+  const minute = (ms: number) => new Date(ms).toISOString().slice(0, 16);
+  return { from: minute(start), to: minute(start + minutes * 60_000), minutes, ended: end <= current };
 }
+
+/** A renewal adds one package period after the current end, or after now when it already ended. */
+export const renewedExpiry = (expiresAt: string, minutes: number, now: string): string =>
+  renewalPreview(expiresAt, minutes, now).to;
 
 export type SubscriberDraft = Pick<
   Subscriber,
@@ -868,6 +884,9 @@ export function subscriberError(
 /** Ten years. */
 export const MAX_PACKAGE_MINUTES = 5_256_000;
 
+/** The longest idle time a package may wait before the router closes the session: one day. */
+export const MAX_IDLE_MINUTES = 1440;
+
 export function packageError(pkg: Omit<Package, "id" | "managerId">): string | null {
   if (!pkg.name.trim()) return "اكتب اسم الباقة.";
   const whole = (n: number) => Number.isInteger(n) && n >= 0;
@@ -887,6 +906,9 @@ export function packageError(pkg: Omit<Package, "id" | "managerId">): string | n
     pkg.timeMinutes > MAX_PACKAGE_MINUTES
   ) {
     return "الوقت رقم صحيح، و0 يعني بلا حد للوقت.";
+  }
+  if (!Number.isInteger(pkg.idleMinutes) || pkg.idleMinutes < 0 || pkg.idleMinutes > MAX_IDLE_MINUTES) {
+    return "مدة الفصل عند عدم الاستخدام من 0 (بلا فصل) إلى 1440 دقيقة.";
   }
   if (!(pkg.price >= 0)) return "السعر لا يكون سالباً.";
   return null;
@@ -922,22 +944,49 @@ export function radiusExpiration(expiresAt: string, offsetMinutes = 0): string {
 }
 
 /**
+ * A FreeRADIUS group that refuses every router except `routerIps`. A subscriber's own check
+ * rows must all match, so they can name one router only; and FreeRADIUS reads a
+ * NAS-IP-Address value from the database as an address, never as a pattern. The group says
+ * the opposite instead: "not this router and not that one" means refuse.
+ */
+export function routerGroup(routerIps: string[]): { name: string; check: RadiusRow[] } {
+  const ips = [...new Set(routerIps)].sort();
+  // Two 32-bit FNV-1a passes: a short stable name whatever the number of routers.
+  const hash = (seed: number) => {
+    let h = seed;
+    for (const ch of ips.join(",")) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+    return h.toString(16).padStart(8, "0");
+  };
+  return {
+    name: `${ROUTER_GROUP_PREFIX}${hash(2166136261)}${hash(40389)}`,
+    check: [
+      ...ips.map((ip) => ({ attribute: "NAS-IP-Address", op: "!=", value: ip })),
+      { attribute: "Auth-Type", op: ":=", value: "Reject" },
+    ],
+  };
+}
+
+/** Every router group this platform writes starts with it, so stale ones can be found. */
+export const ROUTER_GROUP_PREFIX = "karty-nas-";
+
+/**
  * What FreeRADIUS checks (radcheck) and sends back (radreply) for one subscriber.
  * `routerIps` are the tunnel addresses of the routers the subscriber may use; a
- * subscriber never gets in through another network's router.
+ * subscriber never gets in through another network's router. With several routers the
+ * limit is the group named in `group` (see `routerGroup`), not a check row.
  */
 export function radiusRows(
   sub: Pick<Subscriber, "password" | "sessions" | "mac" | "expiresAt" | "suspended" | "service"> &
     Partial<Pick<Subscriber, "staticIp" | "firstUse" | "startedAt">>,
   pkg:
     | (Pick<Package, "downMbps" | "upMbps"> &
-        Partial<Pick<Package, "timeMinutes" | "validMinutes">>)
+        Partial<Pick<Package, "timeMinutes" | "validMinutes" | "idleMinutes">>)
     | undefined,
   network: Pick<Manager, "expiresAt" | "suspended">,
   routerIps: string[],
   /** Minutes the FreeRADIUS server's clock is ahead of UTC at a given instant. */
   offsetAt: (ms: number) => number = () => 0,
-): { check: RadiusRow[]; reply: RadiusRow[] } {
+): { check: RadiusRow[]; reply: RadiusRow[]; group: string | null } {
   const end =
     expiryMs(sub.expiresAt) < expiryMs(network.expiresAt) ? sub.expiresAt : network.expiresAt;
   const check: RadiusRow[] = [
@@ -951,10 +1000,8 @@ export function radiusRows(
   const [only] = routerIps;
   if (routerIps.length === 1 && only) {
     check.push({ attribute: "NAS-IP-Address", op: "==", value: only });
-  } else if (routerIps.length > 1) {
-    const any = routerIps.map((ip) => ip.replace(/\./g, "[.]")).join("|");
-    check.push({ attribute: "NAS-IP-Address", op: "=~", value: `^(${any})$` });
   }
+  const group = routerIps.length > 1 ? routerGroup(routerIps).name : null;
   if (sub.service === "pppoe") {
     check.push({ attribute: "Service-Type", op: "==", value: "Framed-User" });
   }
@@ -973,6 +1020,11 @@ export function radiusRows(
   const pending = pendingValidity(sub, pkg);
   if (pending !== null)
     reply.push({ attribute: "Session-Timeout", op: ":=", value: String(pending) });
+  // The router closes a session that carried no traffic for this long, so a time card stops
+  // counting when its holder walks away.
+  if (pkg?.idleMinutes) {
+    reply.push({ attribute: "Idle-Timeout", op: ":=", value: String(pkg.idleMinutes * 60) });
+  }
   if (sub.staticIp) reply.push({ attribute: "Framed-IP-Address", op: ":=", value: sub.staticIp });
   if (pkg && (pkg.downMbps > 0 || pkg.upMbps > 0)) {
     // MikroTik reads rx/tx from the router's side: upload first, then download.
@@ -982,7 +1034,7 @@ export function radiusRows(
       value: `${pkg.upMbps}M/${pkg.downMbps}M`,
     });
   }
-  return { check, reply };
+  return { check, reply, group };
 }
 
 /**

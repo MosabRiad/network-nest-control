@@ -19,6 +19,13 @@
 - [x] Quick setup removed; framed tabs/tables/sidebar; plan boxes; larger small text; Alexandria + Readex Pro; download "done" card; cancel buttons.
 - [ ] User runs install.sh + update.sh on the VPS so admin.karty.tech gets its Caddy entry and certificate: no VPS access from this workspace.
 
+## Hotspot login, renewal window and pop-ups (23 December 2026)
+- [x] Several routers per network: router group instead of a NAS pattern; old accounts rewritten on first panel load after the update; verified against FreeRADIUS 3.2 with radclient.
+- [x] `karty-radius-setup` writes and checks the FreeRADIUS sql/session/counter configuration; install.sh runs it.
+- [x] Package idle disconnect (Idle-Timeout); renewal window with start, end and added period; restyled pop-up windows.
+- [ ] User runs git pull + install.sh + update.sh on the VPS and tries card 5946 from the hotspot page: no VPS/router access from this workspace.
+- [ ] Waiting on the user's answer about what "disconnect the hotspot after 3 minutes" meant; built as idle disconnect per package.
+
 ## Deferred / outside this delivery
 - Invoices, payments, balance and automatic renewal: deferred by the user.
 - Assistant accounts, IP restrictions, working two-factor sign-in, package data caps, QR codes: not implemented; need a separate implementation.

@@ -236,12 +236,12 @@ export const demoServers: Server[] = [
 ];
 
 export const demoPackages: Package[] = [
-  { id: 1, managerId: 1, name: "منزلي 10 ميجا", downMbps: 10, upMbps: 2, validMinutes: 43200, timeMinutes: 0, serverId: null, price: 50 },
-  { id: 2, managerId: 1, name: "منزلي 25 ميجا", downMbps: 25, upMbps: 5, validMinutes: 43200, timeMinutes: 0, serverId: null, price: 90 },
-  { id: 3, managerId: 2, name: "شهري 8 ميجا", downMbps: 8, upMbps: 2, validMinutes: 43200, timeMinutes: 0, serverId: null, price: 40 },
-  { id: 4, managerId: 3, name: "أعمال 50 ميجا", downMbps: 50, upMbps: 10, validMinutes: 43200, timeMinutes: 0, serverId: null, price: 180 },
-  { id: 5, managerId: 4, name: "اقتصادي 5 ميجا", downMbps: 5, upMbps: 1, validMinutes: 43200, timeMinutes: 0, serverId: null, price: 30 },
-  { id: 6, managerId: 1, name: "كرت 5 ساعات", downMbps: 4, upMbps: 1, validMinutes: 10080, timeMinutes: 300, serverId: null, price: 3 },
+  { id: 1, managerId: 1, name: "منزلي 10 ميجا", downMbps: 10, upMbps: 2, validMinutes: 43200, timeMinutes: 0, serverId: null, idleMinutes: 0, price: 50 },
+  { id: 2, managerId: 1, name: "منزلي 25 ميجا", downMbps: 25, upMbps: 5, validMinutes: 43200, timeMinutes: 0, serverId: null, idleMinutes: 0, price: 90 },
+  { id: 3, managerId: 2, name: "شهري 8 ميجا", downMbps: 8, upMbps: 2, validMinutes: 43200, timeMinutes: 0, serverId: null, idleMinutes: 0, price: 40 },
+  { id: 4, managerId: 3, name: "أعمال 50 ميجا", downMbps: 50, upMbps: 10, validMinutes: 43200, timeMinutes: 0, serverId: null, idleMinutes: 0, price: 180 },
+  { id: 5, managerId: 4, name: "اقتصادي 5 ميجا", downMbps: 5, upMbps: 1, validMinutes: 43200, timeMinutes: 0, serverId: null, idleMinutes: 0, price: 30 },
+  { id: 6, managerId: 1, name: "كرت 5 ساعات", downMbps: 4, upMbps: 1, validMinutes: 10080, timeMinutes: 300, serverId: null, idleMinutes: 0, price: 3 },
 ];
 
 type Seed = [

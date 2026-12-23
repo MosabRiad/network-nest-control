@@ -243,6 +243,7 @@ export const savePackage = createServerFn({ method: "POST" })
         upMbps: z.number().int().min(0).max(10_000),
         validMinutes: z.number().int().min(1).max(5_256_000),
         timeMinutes: z.number().int().min(0).max(5_256_000),
+        idleMinutes: z.number().int().min(0).max(1440).default(0),
         serverId: id.nullable(),
         price: z.number().min(0).max(1_000_000_000),
       })

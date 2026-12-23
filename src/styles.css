@@ -4867,3 +4867,168 @@ tbody tr:hover {
 td {
   padding: 11px 12px;
 }
+
+/* Pop-up windows: framed, with a coloured top edge, a marked title and a divided footer. */
+.dashboard-dialog {
+  border: 1px solid color-mix(in oklch, var(--primary) 22%, var(--border));
+  border-radius: 20px;
+  padding: 30px 28px 26px;
+  gap: 14px;
+  background:
+    linear-gradient(180deg, color-mix(in oklch, var(--primary) 7%, var(--card)) 0, var(--card) 120px);
+  box-shadow:
+    0 30px 90px var(--dialog-scrim),
+    0 2px 0 color-mix(in oklch, var(--primary) 30%, transparent) inset;
+}
+.dashboard-dialog::before {
+  content: "";
+  position: sticky;
+  top: -30px;
+  display: block;
+  height: 5px;
+  margin: -30px -28px 6px;
+  border-radius: 20px 20px 0 0;
+  background: linear-gradient(90deg, var(--primary), color-mix(in oklch, var(--primary) 55%, white));
+  z-index: 1;
+}
+.dashboard-dialog > h2 {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  padding-inline-start: 14px;
+  padding-inline-end: 44px;
+  border-inline-start: 4px solid var(--primary);
+  border-radius: 2px;
+}
+.dashboard-dialog > h2 + p {
+  margin: 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+.dialog-close {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  top: 20px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--muted-foreground);
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
+  z-index: 2;
+}
+.dialog-close:hover {
+  background: color-mix(in oklch, var(--primary) 10%, var(--card));
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.dashboard-dialog > .button-row,
+.dashboard-dialog > .edit-form > .button-row:last-child,
+.dashboard-dialog > .edit-form > .form-actions:last-child {
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.dashboard-dialog .detail-grid {
+  gap: 0;
+  margin: 4px 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card);
+}
+.dashboard-dialog .detail-grid dt,
+.dashboard-dialog .detail-grid dd {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.dashboard-dialog .detail-grid dt {
+  background: color-mix(in oklch, var(--muted) 70%, var(--card));
+}
+.dashboard-dialog .detail-grid dt:last-of-type,
+.dashboard-dialog .detail-grid dd:last-of-type {
+  border-bottom: 0;
+}
+.field-hint {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--muted-foreground);
+}
+
+/* Renewal window: start, added period, end. */
+.renew-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+.renew-summary .detail-grid {
+  grid-column: 1 / -1;
+}
+.renew-point {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+}
+.renew-point span,
+.renew-added span {
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+.renew-point b {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  font-weight: 600;
+  text-align: start;
+  unicode-bidi: plaintext;
+}
+.renew-point small {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+.renew-end {
+  border-color: color-mix(in oklch, var(--primary) 45%, var(--border));
+  background: color-mix(in oklch, var(--primary) 6%, var(--card));
+}
+.renew-end b {
+  color: var(--primary);
+}
+.renew-added {
+  display: grid;
+  gap: 4px;
+  place-items: center;
+  align-content: center;
+  padding: 10px 14px;
+  border: 1px dashed color-mix(in oklch, var(--primary) 50%, var(--border));
+  border-radius: 14px;
+  color: var(--primary);
+  text-align: center;
+}
+.renew-added b {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  white-space: nowrap;
+}
+@media (max-width: 700px) {
+  .dashboard-dialog {
+    padding: 26px 18px 20px;
+  }
+  .dashboard-dialog::before {
+    top: -26px;
+    margin: -26px -18px 6px;
+  }
+  .renew-summary {
+    grid-template-columns: 1fr;
+  }
+}

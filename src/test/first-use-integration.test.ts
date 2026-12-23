@@ -35,7 +35,7 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
     clients.push(db(), radiusDb());
     expect(await firstUseReady()).toBe(true);
     expect(await syncRadius(1)).toBe(true);
-    await r`insert into radacct(username,acctstarttime,nasipaddress,acctsessiontime,acctinputoctets,acctoutputoctets) values ('card1','2026-12-23T12:34:45Z','10.143.11.2',0,0,0)`;
+    await r`insert into radacct(acctsessionid,acctuniqueid,username,acctstarttime,nasipaddress,acctsessiontime,acctinputoctets,acctoutputoctets) values ('s1','u1','card1','2026-12-23T12:34:45Z','10.143.11.2',0,0,0)`;
     await p`update packages set valid_minutes = 120 where id = 1`;
     await loadNetworkData(1);
     const rows = await p<
@@ -56,7 +56,7 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
       { count: number }[]
     >`select count(*)::int as count from karty_first_use where username = 'card1' and started_at is not null`;
     expect(count[0]?.count).toBe(1);
-    await r`insert into radacct(username,acctstarttime) values('card1','2026-12-23T14:00:00Z')`;
+    await r`insert into radacct(acctsessionid,acctuniqueid,nasipaddress,username,acctstarttime) values('s2','u2','10.143.11.2','card1','2026-12-23T14:00:00Z')`;
     expect(
       (
         await r<
@@ -65,7 +65,7 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
       )[0]?.start,
     ).toBe("12:34:45");
     await r`insert into karty_first_use(username,valid_seconds,tz,not_after) values('card2',3600,'UTC','2026-12-23T13:00:00Z')`;
-    await r`insert into radacct(username) values('card2')`;
+    await r`insert into radacct(acctsessionid,acctuniqueid,nasipaddress,username) values('s3','u3','10.143.11.2','card2')`;
     await r`update radacct set acctstarttime = '2026-12-23T12:34:45Z' where username = 'card2'`;
     expect(
       (
@@ -97,5 +97,59 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
     expect((await db()<{ name: string }[]>`select name from packages where id = 1`)[0]?.name).toBe(
       "hour",
     );
+  });
+  it("limits a two-router network by a group and repairs accounts written with the old pattern", async () => {
+    const p = postgres(process.env["PLATFORM_DATABASE_URL"] ?? "", { onnotice: () => {} });
+    const r = postgres(process.env["RADIUS_DATABASE_URL"] ?? "", { onnotice: () => {} });
+    clients.push(p, r);
+    await p`truncate subscribers, packages, managers, servers, plans cascade`;
+    await r`truncate radcheck, radreply, radacct, radusergroup, radgroupcheck, karty_first_use`;
+    await p`insert into plans(id,name) values ('test','test')`;
+    await p`insert into managers(id,name,username,network,subdomain,plan_id,expires_at) values (1,'test','tester','test','testnet','test','2027-01-10')`;
+    await p`insert into servers(id,manager_id,name,tunnel_ip,routeros,tunnel,api_port,state) values
+      (1,1,'a','10.143.11.2','v7','l2tp',29434,'accepted'),(2,1,'b','10.143.11.3','v7','l2tp',29435,'accepted')`;
+    await p`insert into packages(id,manager_id,name,valid_minutes,time_minutes,idle_minutes,price) values(1,1,'card',60,300,3,1)`;
+    await p`insert into subscribers(id,manager_id,package_id,username,password,first_name,expires_at,service) values
+      (1,1,1,'5946','5946','card','2027-01-01','hotspot'),(2,1,1,'5947','5947','card','2027-01-01','hotspot')`;
+    // What the previous version wrote: FreeRADIUS cannot read it and refuses the account.
+    await r`insert into radcheck(username,attribute,op,value) values
+      ('5946','Cleartext-Password',':=','5946'),('5946','NAS-IP-Address','=~','^(10[.]143[.]11[.]2|10[.]143[.]11[.]3)$')`;
+    // The repair runs once per server process; a fresh module stands for the restart after an update.
+    vi.resetModules();
+    const { loadNetworkData, syncRadius } = await import("@/lib/subscribers.server");
+    const fresh = await import("@/lib/db.server");
+    clients.push(fresh.db(), fresh.radiusDb());
+    await loadNetworkData(1);
+    const nas = () =>
+      r<{ username: string; op: string; value: string }[]>`
+        select username, op, value from radcheck where attribute = 'NAS-IP-Address' order by username`;
+    expect(await nas()).toEqual([]);
+    const members = await r<{ username: string; groupname: string }[]>`
+      select username, groupname from radusergroup order by username`;
+    expect(members.map((m) => m.username)).toEqual(["5946", "5947"]);
+    const name = members[0]?.groupname ?? "";
+    expect(members[1]?.groupname).toBe(name);
+    const group = () =>
+      r<{ attribute: string; op: string; value: string }[]>`
+        select attribute, op, value from radgroupcheck where groupname = ${name} order by id`;
+    expect(await group()).toEqual([
+      { attribute: "NAS-IP-Address", op: "!=", value: "10.143.11.2" },
+      { attribute: "NAS-IP-Address", op: "!=", value: "10.143.11.3" },
+      { attribute: "Auth-Type", op: ":=", value: "Reject" },
+    ]);
+    expect(
+      await r`select value from radreply where username = '5946' and attribute = 'Idle-Timeout'`,
+    ).toEqual([{ value: "180" }]);
+    // One router left: a plain row again, and the unused group is removed.
+    await p`update servers set state = 'stopped' where id = 2`;
+    expect(await syncRadius(1)).toBe(true);
+    expect(await nas()).toEqual([
+      { username: "5946", op: "==", value: "10.143.11.2" },
+      { username: "5947", op: "==", value: "10.143.11.2" },
+    ]);
+    expect(await r`select 1 from radusergroup`).toEqual([]);
+    expect(await group()).toEqual([]);
+    await p`update servers set state = 'accepted' where id = 2`;
+    expect(await syncRadius(1)).toBe(true);
   });
 });

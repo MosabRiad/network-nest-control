@@ -87,53 +87,34 @@ sudo karty-create-admin admin
 
 ## 5. ربط FreeRADIUS بقاعدة `radius_db`
 
-اعرض كلمة مرور القاعدة (على الخادم فقط):
+`install.sh` ينفّذ هذه الخطوة تلقائياً في آخره. لتنفيذها وحدها في أي وقت:
 
 ```bash
-sudo grep RADIUS_DATABASE_URL /etc/karty/karty.env
+sudo karty-radius-setup
 ```
 
-افتح `sudo nano /etc/freeradius/3.0/mods-available/sql` واجعل هذه الأسطر كما يلي (أزل `#` من أولها إن وُجد):
+الأمر يكتب ملف `mods-available/sql` كاملاً (بيانات الاتصال من `/etc/karty/karty.env`، أسماء الجداول، سطر `queries.conf`، قراءة الراوترات من جدول `nas`، وتفعيل المجموعات)، ويفعّل `sql` في قسم `session` (عدد الأجهزة لكل حساب) والعدّاد `noresetcounter` في قسم `authorize` (وقت الاتصال `Max-All-Session`)، ثم يفحص النتيجة بـ `freeradius -XC`. إذا رفض FreeRADIUS الإعداد يُعاد الإعداد السابق كما كان وتظهر آخر أسطر الخطأ. لا تعدّل ملف `sql` يدوياً؛ شغّل الأمر من جديد.
 
-```text
-dialect = "postgresql"
-driver = "rlm_sql_${dialect}"
-server = "127.0.0.1"
-port = 5432
-login = "karty_radius"
-password = "كلمة المرور من الملف أعلاه"
-radius_db = "radius_db"
-read_clients = yes
-```
+ثلاثة أسباب تجعل FreeRADIUS يرفض كل الكروت مع أنه يعمل، والأمر يعالجها كلها:
 
-ثم:
+- ملف `sql` بلا أسماء الجداول أو بلا سطر `queries.conf`: يُحمَّل بلا خطأ ثم لا يجد أي حساب.
+- العدّاد `noresetcounter` غير مفعّل: FreeRADIUS لا يعرف `Max-All-Session` فيرفض كل حساب له وقت اتصال (`Unknown name 'Max-All-Session'`).
+- `sql` غير مفعّل في `session`: يعمل كل شيء لكن الحساب يدخل من أي عدد من الأجهزة.
+
+**شبكة لها أكثر من سيرفر:** الحساب المسموح له بسيرفر واحد يحمل سطر `NAS-IP-Address == 10.143.x.x` في `radcheck`. الحساب المسموح له بعدة سيرفرات لا يحمل هذا السطر، بل يُضاف إلى مجموعة باسم `karty-nas-...` في `radusergroup`، وأسطر المجموعة في `radgroupcheck` ترفض أي سيرفر آخر (`NAS-IP-Address != ...` لكل سيرفر مسموح ثم `Auth-Type := Reject`). السبب: FreeRADIUS يقرأ قيمة `NAS-IP-Address` من القاعدة كعنوان فقط ولا يقبل نمطاً (`=~`)، والنسخ السابقة كانت تكتب نمطاً فيُرفض الحساب. بعد التحديث تُعاد كتابة الحسابات القديمة تلقائياً عند أول فتح للوحة. للتحقق:
 
 ```bash
-sudo ln -sf ../mods-available/sql /etc/freeradius/3.0/mods-enabled/sql
-sudo chown -h freerad:freerad /etc/freeradius/3.0/mods-enabled/sql
-sudo freeradius -XC          # يجب أن ينتهي بـ "Configuration appears to be OK"
-sudo systemctl restart freeradius
+sudo -u postgres psql -d radius_db -c "select count(*) from radcheck where attribute='NAS-IP-Address' and op='=~'"   # يجب أن يكون 0
+sudo -u postgres psql -d radius_db -c "select groupname, attribute, op, value from radgroupcheck order by id"
 ```
 
-**عدد الأجهزة لكل مشترك (عدد الاتصالات):** FreeRADIUS لا يعدّ الجلسات المفتوحة إلا إذا فُعّل `sql` في قسم `session`. نفّذ مرة واحدة:
+**فصل عند عدم الاستخدام:** خانة في الباقة (بالدقائق، 0 = بلا فصل) تُرسل للراوتر كـ `Idle-Timeout`؛ الراوتر يغلق جلسة الجهاز الذي لم يمرّر بيانات هذه المدة فيتوقف عدّاد وقته. تغيير الخانة يصل للجلسات الجديدة، لا للجلسة المفتوحة.
+
+**لمعرفة سبب رفض حساب بعينه** (يوقف الخدمة 25 ثانية؛ جرّب الدخول خلالها):
 
 ```bash
-sudo sed -i '/^session {/,/^}/ s/^#[[:space:]]*sql$/\tsql/' /etc/freeradius/3.0/sites-available/default
-sudo grep -n -A12 '^session {' /etc/freeradius/3.0/sites-available/default   # يجب أن يظهر سطر sql بلا #
-sudo freeradius -XC && sudo systemctl restart freeradius
-```
-
-بدون هذه الخطوة يعمل كل شيء آخر، لكن المشترك يستطيع الدخول من أكثر من جهاز مهما كان العدد المحدد له.
-
-**وقت الباقة (ساعات الاتصال):** الباقة التي لها وقت (مثل كرت ساعتين) تُكتب للمشترك في `radcheck` بالخاصية `Max-All-Session`. FreeRADIUS لا يحسب الوقت المستهلك إلا إذا فُعّل العدّاد `noresetcounter`. نفّذ مرة واحدة:
-
-```bash
-sudo ln -sf ../mods-available/sqlcounter /etc/freeradius/3.0/mods-enabled/sqlcounter
-sudo chown -h freerad:freerad /etc/freeradius/3.0/mods-enabled/sqlcounter
-# أضف سطر noresetcounter بعد سطر sql داخل قسم authorize
-sudo sed -i '/^authorize {/,/^}/ s/^\([[:space:]]*\)-\{0,1\}sql$/&\n\1noresetcounter/' /etc/freeradius/3.0/sites-available/default
-sudo grep -n 'noresetcounter' /etc/freeradius/3.0/sites-available/default   # يجب أن يظهر سطر واحد
-sudo freeradius -XC && sudo systemctl restart freeradius
+sudo systemctl stop freeradius; sudo timeout 25 freeradius -X > /tmp/fr-debug.log 2>&1; sudo systemctl start freeradius
+grep -n -E "ERROR|Reject|sql:" /tmp/fr-debug.log | tail -n 30; sudo rm -f /tmp/fr-debug.log
 ```
 
 **الوقت والصلاحية بالدقيقة والساعة واليوم والشهر:** الوقت يُكتب بالثواني الدقيقة (`Max-All-Session`)، والصلاحية تُكتب كلحظة انتهاء بالدقيقة (`Expiration` مثل `Dec 23 2026 14:30:00`) بتوقيت الخادم نفسه؛ FreeRADIUS يرفض الدخول بعدها وينهي الجلسة المفتوحة عندها. الشهر 30 يوماً.

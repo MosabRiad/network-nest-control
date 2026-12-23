@@ -717,6 +717,7 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
         const part = names.slice(i, i + 5000);
         await radius`delete from radcheck where username = any(${part})`;
         await radius`delete from radreply where username = any(${part})`;
+        await radius`delete from radusergroup where username = any(${part})`;
         await radius`delete from karty_first_use where username = any(${part})`;
       }
       const restoredNames = await sql<{ username: string }[]>`select username from subscribers`;

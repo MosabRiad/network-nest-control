@@ -16,6 +16,8 @@ import {
   pendingValidity,
   planAllows,
   radiusRows,
+  routerGroup,
+  ROUTER_GROUP_PREFIX,
   speedLabel,
   subscriberError,
   subscriberState,
@@ -46,6 +48,7 @@ type PackageRow = {
   valid_minutes: number;
   time_minutes: number;
   server_id: number | null;
+  idle_minutes: number;
   price: string;
 };
 type BatchRow = {
@@ -91,6 +94,7 @@ const toPackage = (row: PackageRow): Package => ({
   validMinutes: row.valid_minutes,
   timeMinutes: row.time_minutes,
   serverId: row.server_id,
+  idleMinutes: row.idle_minutes,
   price: Number(row.price),
 });
 
@@ -104,7 +108,7 @@ const toBatch = (row: BatchRow): CardBatch => ({
 });
 
 const PACKAGE_COLUMNS = `id::int as id, manager_id::int as manager_id, name, down_mbps, up_mbps,
-  valid_minutes, time_minutes, server_id::int as server_id, price::text as price`;
+  valid_minutes, time_minutes, server_id::int as server_id, idle_minutes, price::text as price`;
 
 const SUBSCRIBER_COLUMNS = `s.id::int as id, s.manager_id::int as manager_id,
   s.package_id::int as package_id, s.server_id::int as server_id, s.service, s.username,
@@ -208,6 +212,7 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
 export async function loadNetworkData(
   scope: number | null,
 ): Promise<{ packages: Package[]; subscribers: Subscriber[]; batches: CardBatch[] }> {
+  await healRouterChecks();
   const sql = db();
   const packages = await sql<PackageRow[]>`
     select ${sql.unsafe(PACKAGE_COLUMNS)}
@@ -364,6 +369,8 @@ export async function syncRadius(
       }
       const check: Row[] = [];
       const reply: Row[] = [];
+      const members: { username: string; groupname: string; priority: number }[] = [];
+      const groups = new Map<string, { groupname: string; attribute: string; op: string; value: string }[]>();
       const waiting: { username: string; valid_seconds: number; tz: string; not_after: Date }[] =
         [];
       for (const original of subscribers) {
@@ -373,13 +380,22 @@ export async function syncRadius(
           : original;
         const pkg = byId.get(sub.packageId);
         const held = sub.firstUse && sub.startedAt === null && !ready;
+        const routerIps = allowedRouterIps(sub, servers, pkg);
         const rows = radiusRows(
           held ? { ...sub, suspended: true } : sub,
           pkg,
           network,
-          allowedRouterIps(sub, servers, pkg),
+          routerIps,
           serverOffset,
         );
+        if (rows.group) {
+          members.push({ username: sub.username, groupname: rows.group, priority: 0 });
+          if (!groups.has(rows.group))
+            groups.set(
+              rows.group,
+              routerGroup(routerIps).check.map((row) => ({ groupname: rows.group ?? "", ...row })),
+            );
+        }
         check.push(...rows.check.map((row) => ({ username: sub.username, ...row })));
         reply.push(...rows.reply.map((row) => ({ username: sub.username, ...row })));
         const seconds = pendingValidity(sub, pkg);
@@ -394,9 +410,20 @@ export async function syncRadius(
       for (const part of chunks(names, 5000)) {
         await tx`delete from radcheck where username = any(${part})`;
         await tx`delete from radreply where username = any(${part})`;
+        await tx`delete from radusergroup
+          where username = any(${part}) and groupname like ${ROUTER_GROUP_PREFIX + "%"}`;
       }
       for (const part of chunks(check, 2000)) await tx`insert into radcheck ${tx(part)}`;
       for (const part of chunks(reply, 2000)) await tx`insert into radreply ${tx(part)}`;
+      // Several routers: the limit is a group that refuses every other router (routerGroup).
+      for (const [name, rows] of groups) {
+        await tx`delete from radgroupcheck where groupname = ${name}`;
+        await tx`insert into radgroupcheck ${tx(rows)}`;
+      }
+      for (const part of chunks(members, 2000)) await tx`insert into radusergroup ${tx(part)}`;
+      await tx`delete from radgroupcheck g
+        where g.groupname like ${ROUTER_GROUP_PREFIX + "%"}
+          and not exists (select 1 from radusergroup u where u.groupname = g.groupname)`;
       if (ready) {
         const still = [
           ...waiting.map((row) => row.username),
@@ -417,6 +444,29 @@ export async function syncRadius(
   } catch (error) {
     console.error("radius_db sync failed", error);
     return false;
+  }
+}
+
+let healed = false;
+
+/**
+ * Accounts written before router groups existed carry a NAS-IP-Address pattern that
+ * FreeRADIUS cannot read, so it refuses them. Once per process, rewrite their networks.
+ */
+export async function healRouterChecks(): Promise<void> {
+  if (healed || !hasRadius()) return;
+  try {
+    const broken = await radiusDb()<{ username: string }[]>`
+      select distinct username from radcheck where attribute = 'NAS-IP-Address' and op = '=~'`;
+    if (broken.length > 0) {
+      const owners = await db()<{ id: number }[]>`
+        select distinct manager_id::int as id from subscribers
+        where username = any(${broken.map((b) => b.username)})`;
+      for (const owner of owners) if (!(await syncRadius(owner.id))) return;
+    }
+    healed = true;
+  } catch (error) {
+    console.error("old router checks could not be rewritten", error);
   }
 }
 
@@ -500,6 +550,7 @@ export const savePackage = (input: PackageInput) =>
         valid_minutes: input.validMinutes,
         time_minutes: input.timeMinutes,
         server_id: input.serverId,
+        idle_minutes: input.idleMinutes,
         price: input.price,
       };
       if (input.id === null) {

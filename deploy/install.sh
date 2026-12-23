@@ -112,8 +112,12 @@ systemctl reload caddy || systemctl restart caddy
 cat <<MSG
 
 Done. Next:
-  1) Finish the FreeRADIUS database link (README.md, section 5).
-  2) Build and start the website:   sudo bash $HERE/update.sh
-  3) Create the administration account: sudo karty-create-admin admin
-  4) IPsec key for the panel settings: sudo cat /etc/karty/ipsec-psk
+  1) Build and start the website:   sudo bash $HERE/update.sh
+  2) Create the administration account: sudo karty-create-admin admin
+  3) IPsec key for the panel settings: sudo cat /etc/karty/ipsec-psk
 MSG
+
+# Last, so a refusal is the final thing on screen: FreeRADIUS reads accounts, router groups
+# and connection time from radius_db. A refused configuration is rolled back by the command.
+echo "== FreeRADIUS and radius_db =="
+/usr/local/sbin/karty-radius-setup

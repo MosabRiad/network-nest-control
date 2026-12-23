@@ -154,6 +154,11 @@ ALTER TABLE packages ALTER COLUMN days SET DEFAULT 30;
 ALTER TABLE packages DROP CONSTRAINT IF EXISTS packages_minutes_check;
 ALTER TABLE packages ADD CONSTRAINT packages_minutes_check CHECK (valid_minutes >= 1 AND time_minutes >= 0);
 
+-- Minutes without traffic after which the router closes the session (Idle-Timeout); 0 = never.
+ALTER TABLE packages ADD COLUMN IF NOT EXISTS idle_minutes integer NOT NULL DEFAULT 0;
+ALTER TABLE packages DROP CONSTRAINT IF EXISTS packages_idle_check;
+ALTER TABLE packages ADD CONSTRAINT packages_idle_check CHECK (idle_minutes BETWEEN 0 AND 1440);
+
 -- A subscription ends on a day it works through ('2027-01-10') or at an exact UTC minute
 -- ('2027-01-10T14:30'), so the column holds text.
 DO $$

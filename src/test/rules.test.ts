@@ -25,7 +25,9 @@ import {
   normalizeMac,
   packageError,
   radiusRows,
+  renewalPreview,
   renewedExpiry,
+  routerGroup,
   sheetLayout,
   sheetPages,
   subdomainError,
@@ -456,11 +458,9 @@ describe("network subscribers", () => {
     const network = { expiresAt: "2026-12-31", suspended: false };
     const early = radiusRows(sub({}), undefined, network, ["10.143.11.2", "10.143.11.3"]);
     expect(early.check).toContainEqual({ attribute: "Expiration", op: ":=", value: "Jan 01 2027 00:00:00" });
-    expect(early.check).toContainEqual({
-      attribute: "NAS-IP-Address",
-      op: "=~",
-      value: "^(10[.]143[.]11[.]2|10[.]143[.]11[.]3)$",
-    });
+    // Several routers: no NAS row of his own (FreeRADIUS cannot read a pattern there).
+    expect(early.check.some((row) => row.attribute === "NAS-IP-Address")).toBe(false);
+    expect(early.group).toBe(routerGroup(["10.143.11.3", "10.143.11.2"]).name);
     expect(early.reply).toEqual([]);
     const reject = { attribute: "Auth-Type", op: ":=", value: "Reject" };
     expect(early.check).not.toContainEqual(reject);
@@ -470,6 +470,47 @@ describe("network subscribers", () => {
     ).toContainEqual(reject);
     // No router of his own network: he never gets in through another network's router.
     expect(radiusRows(sub({}), undefined, network, []).check).toContainEqual(reject);
+  });
+
+  it("limits a network with several routers by a group that refuses every other router", () => {
+    const group = routerGroup(["10.143.11.3", "10.143.11.2", "10.143.11.2"]);
+    expect(group.check).toEqual([
+      { attribute: "NAS-IP-Address", op: "!=", value: "10.143.11.2" },
+      { attribute: "NAS-IP-Address", op: "!=", value: "10.143.11.3" },
+      { attribute: "Auth-Type", op: ":=", value: "Reject" },
+    ]);
+    // The same routers give the same group in any order; other routers give another one.
+    expect(group.name).toMatch(/^karty-nas-[0-9a-f]{16}$/);
+    expect(routerGroup(["10.143.11.2", "10.143.11.3"]).name).toBe(group.name);
+    expect(routerGroup(["10.143.11.2", "10.143.11.4"]).name).not.toBe(group.name);
+    const network = { expiresAt: "2027-06-01", suspended: false };
+    // One router stays a plain row and needs no group.
+    const single = radiusRows(sub({}), undefined, network, ["10.143.11.2"]);
+    expect(single.group).toBeNull();
+    expect(single.check).toContainEqual({ attribute: "NAS-IP-Address", op: "==", value: "10.143.11.2" });
+  });
+
+  it("closes an unused session after the package's idle minutes", () => {
+    const network = { expiresAt: "2027-06-01", suspended: false };
+    const idle = radiusRows(sub({}), { downMbps: 0, upMbps: 0, idleMinutes: 3 }, network, ["10.143.11.2"]);
+    expect(idle.reply).toContainEqual({ attribute: "Idle-Timeout", op: ":=", value: "180" });
+    const never = radiusRows(sub({}), { downMbps: 0, upMbps: 0, idleMinutes: 0 }, network, ["10.143.11.2"]);
+    expect(never.reply.some((row) => row.attribute === "Idle-Timeout")).toBe(false);
+  });
+
+  it("shows a renewal's start, end and added period before it is confirmed", () => {
+    expect(renewalPreview("2027-01-10", 30 * 1440, "2026-12-22T09:15")).toEqual({
+      from: "2027-01-11T00:00",
+      to: "2027-02-10T00:00",
+      minutes: 43_200,
+      ended: false,
+    });
+    expect(renewalPreview("2026-11-01", 60, "2026-12-22T09:15")).toEqual({
+      from: "2026-12-22T09:15",
+      to: "2026-12-22T10:15",
+      minutes: 60,
+      ended: true,
+    });
   });
 
   it("lets a subscriber in through his fixed router, or every working router of the network", () => {
@@ -491,9 +532,11 @@ describe("network subscribers", () => {
       validMinutes: 7 * 1440,
       timeMinutes: 300,
       serverId: null,
+      idleMinutes: 0,
       price: 3,
     };
     expect(packageError(base)).toBeNull();
+    expect(packageError({ ...base, idleMinutes: 1441 })).toContain("عدم الاستخدام");
     expect(packageError({ ...base, timeMinutes: -1 })).toContain("الوقت");
     expect(packageError({ ...base, timeMinutes: 1.5 })).toContain("الوقت");
     expect(packageError({ ...base, validMinutes: 0 })).toContain("الصلاحية");
