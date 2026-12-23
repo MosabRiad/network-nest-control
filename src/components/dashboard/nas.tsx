@@ -1,5 +1,5 @@
 import { Server } from "lucide-react";
-import { tunnelLabel } from "./rules";
+import { NOT_IN_PLAN, tunnelLabel } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { Badge, EmptyState, PingValue, RouterRefresh, TunnelBadge, type Tone } from "./ui";
@@ -14,11 +14,12 @@ const stateTone: Record<string, Tone> = {
 
 /** A network's routers as RADIUS knows them: each one is a NAS with its own address. */
 export function NasPage() {
-  const { managers, servers, packages, subscribers, session } = useDemo();
+  const { managers, servers, packages, subscribers, session, can } = useDemo();
   const ownerView = session.user?.role === "manager" || session.label !== null;
   const own = ownerView ? managers[0] : undefined;
   const rows = servers.filter((s) => own === undefined || s.managerId === own.id);
   const networkOf = (id: number) => managers.find((m) => m.id === id)?.network ?? "—";
+  if (!can("nas")) return <DashboardShell title="سيرفرات NAS"><p className="info-box">{NOT_IN_PLAN}</p></DashboardShell>;
   return (
     <DashboardShell title="سيرفرات NAS">
       <PageHeading

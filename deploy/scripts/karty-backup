@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # Daily backup of both databases to /var/backups/karty, kept for 14 days.
 set -euo pipefail
+umask 077
 
 DIR=/var/backups/karty
 STAMP=$(date +%F-%H%M)
 mkdir -p "$DIR"; chmod 700 "$DIR"
+NEXT=""
+trap '[[ -z "$NEXT" ]] || rm -f "$NEXT"' EXIT
 for DB in platform_db radius_db; do
-  sudo -u postgres pg_dump -Fc "$DB" > "$DIR/$DB-$STAMP.dump"
+  NEXT=$(mktemp "$DIR/.$DB-$STAMP.XXXXXX")
+  sudo -u postgres pg_dump -Fc "$DB" > "$NEXT"
+  mv "$NEXT" "$DIR/$DB-$STAMP.dump"
+  NEXT=""
 done
 find "$DIR" -name '*.dump' -mtime +14 -delete

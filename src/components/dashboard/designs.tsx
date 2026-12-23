@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Switch } from "@/components/ui/switch";
 import { DesignCard, shrinkImage } from "./card-design";
 import {
+  NOT_IN_PLAN,
   DESIGN_FIELDS,
   DESIGN_FIELD_LABEL,
   DESIGN_SIZES,
@@ -123,6 +124,8 @@ export function DesignsPage() {
     edit === "new"
       ? defaultDesign(scope ?? managers[0]?.id ?? 0)
       : designs.find((d) => String(d.id) === edit);
+
+  if (!store.can("designs")) return <DashboardShell title="التصميمات"><p className="info-box">{NOT_IN_PLAN}</p></DashboardShell>;
 
   if (editing && managers.length > 0) {
     return (

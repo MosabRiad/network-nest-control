@@ -13,6 +13,9 @@ ACTION=$1 IP=$2
 CHAP=/etc/ppp/chap-secrets
 umask 077
 
+exec 9>/etc/karty/router-state.lock
+flock -x 9
+
 if [[ $ACTION == add ]]; then
   ROW=$(sudo -u postgres psql -X -q -At -F $'\t' -v ON_ERROR_STOP=1 -d platform_db -v ip="$IP" <<'SQL'
 SELECT s.name, c.vpn_user, c.vpn_password, c.radius_secret
@@ -26,8 +29,6 @@ SQL
 fi
 
 [[ $ACTION == remove ]] || { echo "Unknown action." >&2; exit 1; }
-exec 9>/etc/karty/router-state.lock
-flock -x 9
 touch "$CHAP"
 NEXT=$(mktemp "$CHAP.XXXXXX")
 trap 'rm -f "$NEXT"' EXIT

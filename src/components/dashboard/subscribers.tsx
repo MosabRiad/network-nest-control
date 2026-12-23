@@ -325,11 +325,11 @@ export function SubscribersPage() {
             >
               تفعيل المحددين
             </button>
-            <button className="secondary-button small-button" onClick={() => void kick(chosen)}>
+            <button disabled={!store.can("disconnect")} className="secondary-button small-button" onClick={() => void kick(chosen)}>
               <PlugZap size={14} />
               فصل المحددين
             </button>
-            <button className="danger-button small-button" onClick={() => setRemoving(chosen)}>
+            <button disabled={!store.can("deleteAccounts")} className="danger-button small-button" onClick={() => setRemoving(chosen)}>
               حذف المحددين
             </button>
           </div>
@@ -469,6 +469,7 @@ export function SubscribersPage() {
                         {s.onlineServerId !== null && (
                           <button
                             className="text-link"
+                            disabled={!store.can("disconnect")}
                             aria-label={`فصل ${s.username}`}
                             onClick={() => void kick([s.id])}
                           >
@@ -478,6 +479,7 @@ export function SubscribersPage() {
                         )}
                         <button
                           className="text-link text-danger"
+                          disabled={!store.can("deleteAccounts")}
                           aria-label={`حذف ${s.username}`}
                           onClick={() => setRemoving([s.id])}
                         >

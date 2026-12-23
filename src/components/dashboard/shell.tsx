@@ -4,6 +4,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   Activity,
+  DatabaseBackup,
+  History,
   ArrowUpLeft,
   Bell,
   ChevronLeft,
@@ -42,6 +44,8 @@ const nav = [
   { to: "/plans", label: "الخطط وحدود المشتركين", icon: Layers },
   { to: "/monitor", label: "المراقبة والخدمات", icon: Activity },
   { to: "/reports", label: "التقارير", icon: FileChartColumn },
+  { to: "/backup", label: "النسخ الاحتياطي والاستيراد", icon: DatabaseBackup },
+  { to: "/log", label: "سجل العمليات", icon: History },
 ] as const;
 
 /** What a network's own manager sees: his panel, his subscribers and his packages. */
@@ -64,6 +68,7 @@ export function DashboardShell({
   const path = useRouterState({ select: (s) => s.location.pathname });
   const {
     managers,
+    can,
     plans,
     servers,
     subscribers,
@@ -131,7 +136,14 @@ export function DashboardShell({
         </div>
         <p className="nav-caption">{ownerView ? "شبكتي" : "إدارة الريديس"}</p>
         <nav aria-label="القائمة الرئيسية">
-          {(ownerView ? ownerNav : nav).map((item) => (
+          {(ownerView
+            ? ownerNav.filter((item) => {
+                const permission =
+                  item.to === "/nas" ? "nas" : item.to === "/designs" ? "designs" : null;
+                return !permission || can(permission);
+              })
+            : nav
+          ).map((item) => (
             <Link
               key={item.to}
               to={item.to}
@@ -146,29 +158,29 @@ export function DashboardShell({
         </nav>
         {!ownerView && (
           <>
-        <div className="sidebar-divider" />
-        <p className="nav-caption">المنصة</p>
-        <Link
-          to="/customers"
-          onClick={() => setMobile(false)}
-          className={`nav-item ${isActive("/customers") ? "active" : ""}`}
-        >
-          <ShieldCheck size={19} />
-          <span>لوحة صاحب الشبكة</span>
-          <ArrowUpLeft size={15} />
-        </Link>
-        <Link
-          to="/settings"
-          onClick={() => setMobile(false)}
-          className={`nav-item ${isActive("/settings") ? "active" : ""}`}
-        >
-          <Settings2 size={19} />
-          <span>إعدادات النظام</span>
-        </Link>
-        <button className="nav-item" onClick={() => setHelp(true)}>
-          <CircleHelp size={19} />
-          <span>المساعدة</span>
-        </button>
+            <div className="sidebar-divider" />
+            <p className="nav-caption">المنصة</p>
+            <Link
+              to="/customers"
+              onClick={() => setMobile(false)}
+              className={`nav-item ${isActive("/customers") ? "active" : ""}`}
+            >
+              <ShieldCheck size={19} />
+              <span>لوحة صاحب الشبكة</span>
+              <ArrowUpLeft size={15} />
+            </Link>
+            <Link
+              to="/settings"
+              onClick={() => setMobile(false)}
+              className={`nav-item ${isActive("/settings") ? "active" : ""}`}
+            >
+              <Settings2 size={19} />
+              <span>إعدادات النظام</span>
+            </Link>
+            <button className="nav-item" onClick={() => setHelp(true)}>
+              <CircleHelp size={19} />
+              <span>المساعدة</span>
+            </button>
           </>
         )}
         <div className="sidebar-bottom">
@@ -178,7 +190,11 @@ export function DashboardShell({
               <strong>{account.name}</strong>
               <small>{account.role}</small>
             </div>
-            <button className="logout-button" aria-label="تسجيل الخروج" onClick={() => void leave()}>
+            <button
+              className="logout-button"
+              aria-label="تسجيل الخروج"
+              onClick={() => void leave()}
+            >
               <LogOut size={17} />
             </button>
           </div>

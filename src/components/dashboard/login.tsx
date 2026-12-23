@@ -100,6 +100,7 @@ export function LoginPage() {
               ? `لوحة ${network.network} على كرتي اونلاين: مشتركوك وسيرفراتك.`
               : "ادخل إلى لوحة إدارة الريديس وسيرفرات MikroTik."}
           </p>
+          <div className="login-audience">{network ? "هذه الصفحة لمدير الشبكة فقط." : "هذه الصفحة لحساب إدارة المنصة فقط. مدير الشبكة يدخل من رابط شبكته."} لديك كرت أو حساب مشترك؟ استخدم متابعة الاستهلاك أدناه.</div>
           <form
             className="edit-form"
             onSubmit={(e) => {
@@ -159,12 +160,13 @@ export function LoginPage() {
           <div className="login-divider">أو</div>
           <Link to="/usage" className="usage-button">
             <Gauge size={18} />
-            متابعة استهلاك المشتركين اضغط هنا
+            متابعة استهلاك المشتركين والكروت
           </Link>
+          <Link to="/" className="login-back">العودة إلى الرئيسية</Link>
         </div>
       </div>
       <div className="login-visual" aria-hidden="true">
-        <h2>كل شبكاتك وسيرفراتك تحت تحكم واحد.</h2>
+        <h2>شبكتك أوضح. إدارتك أسهل.</h2>
         <p>منصة عربية لإدارة RADIUS وراوترات MikroTik لأصحاب الشبكات.</p>
         <ul className="login-points">
           <li>

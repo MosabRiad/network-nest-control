@@ -1,6 +1,5 @@
 import type { PlatformSettings } from "@/components/dashboard/data";
 import type {
-  BackupFile,
   CardBatch,
   CardDesign,
   Credentials,
@@ -50,7 +49,7 @@ export type CredentialsResult =
 export type ImportResult =
   | { ok: true; added: number; updated: number; skipped: number }
   | { ok: false; error: string };
-export type BackupResult = { ok: true; file: BackupFile } | { ok: false; error: string };
+export type BackupResult = { ok: true; json: string } | { ok: false; error: string };
 export type LogResult = { ok: true; entries: LogEntry[] } | { ok: false; error: string };
 export type SaveResult = { ok: true } | { ok: false; error: string };
 export type SignInResult = { ok: true; role: SessionUser["role"] } | { ok: false; error: string };

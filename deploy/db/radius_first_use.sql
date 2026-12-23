@@ -21,9 +21,10 @@ DECLARE
   first_login timestamptz := date_trunc('second', COALESCE(NEW.acctstarttime, now()));
   account karty_first_use%ROWTYPE;
 BEGIN
+  IF NEW.acctstarttime IS NULL THEN RETURN NEW; END IF;
   UPDATE karty_first_use
      SET started_at = first_login,
-         ends_at = first_login + valid_seconds * interval '1 second'
+         ends_at = least(first_login + valid_seconds * interval '1 second', coalesce(not_after, first_login + valid_seconds * interval '1 second'))
    WHERE username = NEW.username AND started_at IS NULL
   RETURNING * INTO account;
   IF FOUND THEN
@@ -43,5 +44,5 @@ EXCEPTION WHEN OTHERS THEN
 END $$;
 
 DROP TRIGGER IF EXISTS karty_first_use_start ON radacct;
-CREATE TRIGGER karty_first_use_start AFTER INSERT ON radacct
+CREATE TRIGGER karty_first_use_start AFTER INSERT OR UPDATE OF acctstarttime ON radacct
   FOR EACH ROW EXECUTE FUNCTION karty_first_use_start();

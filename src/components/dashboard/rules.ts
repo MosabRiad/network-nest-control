@@ -306,7 +306,9 @@ export function expiryMs(expiresAt: string): number {
 
 /** The instant a day, minute or second stamp names; a day is its first moment. */
 const stampMs = (stamp: string) =>
-  stamp.length === 10 ? toMs(stamp) : Date.parse(stamp.length === 16 ? `${stamp}:00Z` : `${stamp}Z`);
+  stamp.length === 10
+    ? toMs(stamp)
+    : Date.parse(stamp.length === 16 ? `${stamp}:00Z` : `${stamp}Z`);
 
 /** The current second, UTC: "2026-12-23T11:51:07". */
 export function isoSecond(now: Date = new Date()): string {
@@ -474,15 +476,23 @@ export function routerSyncReason(output: string): string {
       "أمر المزامنة غير مثبّت على الخادم. نفّذ sudo bash deploy/install.sh ثم أعد المزامنة.",
     ],
     [/router is disabled/i, "السيرفر موقوف. شغّله أولاً ثم أعد المزامنة."],
-    [/already belongs to another router/i, "حساب النفق مستخدم لراوتر آخر. ولّد مفاتيح جديدة ثم أعد المزامنة."],
-    [/no saved keys|not registered in the panel/i, "لا توجد مفاتيح محفوظة لهذا السيرفر. افتح السكريبت ثم أعد المزامنة."],
+    [
+      /already belongs to another router/i,
+      "حساب النفق مستخدم لراوتر آخر. ولّد مفاتيح جديدة ثم أعد المزامنة.",
+    ],
+    [
+      /no saved keys|not registered in the panel/i,
+      "لا توجد مفاتيح محفوظة لهذا السيرفر. افتح السكريبت ثم أعد المزامنة.",
+    ],
     [/freeradius/i, "سُجّل الراوتر لكن خدمة FreeRADIUS لم تُعد التشغيل. افحصها من صفحة المراقبة."],
     [/psql|database|connection/i, "تعذّر الوصول إلى قاعدة البيانات على الخادم أثناء المزامنة."],
     [/ETIMEDOUT|timed out|SIGTERM/i, "انتهت مهلة أمر المزامنة على الخادم. أعد المحاولة."],
   ];
   for (const [pattern, reason] of known) if (pattern.test(text)) return reason;
   const last = text.split("\n").filter(Boolean).pop();
-  return last ? `رفض الخادم المزامنة: ${last.slice(0, 200)}` : "تعذّرت المزامنة مع الخادم بلا رسالة.";
+  return last
+    ? `رفض الخادم المزامنة: ${last.slice(0, 200)}`
+    : "تعذّرت المزامنة مع الخادم بلا رسالة.";
 }
 
 export function nextServerId(servers: Server[]): number {
@@ -902,7 +912,8 @@ export function radiusRows(
   sub: Pick<Subscriber, "password" | "sessions" | "mac" | "expiresAt" | "suspended" | "service"> &
     Partial<Pick<Subscriber, "staticIp" | "firstUse" | "startedAt">>,
   pkg:
-    | (Pick<Package, "downMbps" | "upMbps"> & Partial<Pick<Package, "timeMinutes" | "validMinutes">>)
+    | (Pick<Package, "downMbps" | "upMbps"> &
+        Partial<Pick<Package, "timeMinutes" | "validMinutes">>)
     | undefined,
   network: Pick<Manager, "expiresAt" | "suspended">,
   routerIps: string[],
@@ -942,7 +953,8 @@ export function radiusRows(
   // A validity that starts at the first login: that first session may last no longer than the
   // validity itself. From the second login on, FreeRADIUS counts down to the exact end.
   const pending = pendingValidity(sub, pkg);
-  if (pending !== null) reply.push({ attribute: "Session-Timeout", op: ":=", value: String(pending) });
+  if (pending !== null)
+    reply.push({ attribute: "Session-Timeout", op: ":=", value: String(pending) });
   if (sub.staticIp) reply.push({ attribute: "Framed-IP-Address", op: ":=", value: sub.staticIp });
   if (pkg && (pkg.downMbps > 0 || pkg.upMbps > 0)) {
     // MikroTik reads rx/tx from the router's side: upload first, then download.
@@ -1098,10 +1110,15 @@ export function generateCards(
   return cards;
 }
 
-type Reading = Pick<Subscriber, "usedBytes" | "onlineServerId">;
+type Reading = Pick<Subscriber, "usedBytes" | "onlineServerId"> &
+  Partial<Pick<Subscriber, "usedSeconds" | "firstUsedAt" | "startedAt">>;
 
 /** A card counts as used once someone connected with it. */
-export const cardUsed = (s: Reading) => s.usedBytes > 0 || s.onlineServerId !== null;
+export const cardUsed = (s: Reading) =>
+  s.usedBytes > 0 ||
+  s.onlineServerId !== null ||
+  (s.usedSeconds ?? 0) > 0 ||
+  Boolean(s.firstUsedAt || s.startedAt);
 
 /** Unused cards are stock, not subscribers: they count toward nothing until first used. */
 export const countsAsSubscriber = (s: Reading & Pick<Subscriber, "batchId">) =>
@@ -1274,7 +1291,8 @@ export function designError(
   if (!name) return "اكتب اسم التصميم.";
   if (name.length > 60) return "اسم التصميم حتى 60 حرفاً.";
   const { sheet } = design;
-  const whole = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+  const whole = (n: number, min: number, max: number) =>
+    Number.isInteger(n) && n >= min && n <= max;
   if (!whole(sheet.margin, 0, 30)) return "هامش الورقة من 0 إلى 30 مم.";
   if (!whole(sheet.gap, 0, 20)) return "المسافة بين الكروت من 0 إلى 20 مم.";
   if (!whole(sheet.columns, 0, 12)) return "عدد الأعمدة من 1 إلى 12.";
@@ -1625,10 +1643,18 @@ export function backupError(file: unknown, kind: BackupKind): string | null {
       : "هذه النسخة أُخذت من خادم المنصة، وتُستعاد من لوحة الخادم نفسه.";
   }
   const tables = backup.tables as Record<string, unknown>;
-  for (const name of ["plans", "managers"]) {
+  for (const name of kind === "database" ? BACKUP_TABLES : ["plans", "managers"]) {
     if (!Array.isArray(tables[name])) return `النسخة ناقصة: لا يوجد جدول ${name}.`;
   }
-  if (Object.values(tables).some((rows) => !Array.isArray(rows))) return "النسخة تالفة.";
+  if (
+    Object.values(tables).some(
+      (rows) =>
+        !Array.isArray(rows) ||
+        rows.some((row) => typeof row !== "object" || row === null || Array.isArray(row)),
+    )
+  ) {
+    return "النسخة تالفة.";
+  }
   return null;
 }
 
@@ -1678,7 +1704,20 @@ export function parseCsv(text: string): string[][] {
   return rows.map((r) => r.map((c) => c.trim())).filter((r) => r.some((c) => c !== ""));
 }
 
-const RADIUS_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const RADIUS_MONTHS = [
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "may",
+  "jun",
+  "jul",
+  "aug",
+  "sep",
+  "oct",
+  "nov",
+  "dec",
+];
 
 /**
  * An end as other systems write it ("Jan 10 2027 14:30:00", "10 Jan 2027", "2027-01-10 14:30"),
@@ -1843,7 +1882,8 @@ export function radiusSqlAccounts(sql: string, timeZone: string): ImportResult {
   };
   const names = (list: string | undefined) =>
     list ? list.split(",").map((c) => c.replace(/[`"\s]/g, "").toLowerCase()) : DEFAULT_RADCHECK;
-  const insert = /INSERT\s+INTO\s+(?:[`"]?\w+[`"]?\.)?[`"]?radcheck[`"]?\s*(?:\(([^)]*)\))?\s*VALUES\s*([\s\S]*?);\s*(?:\r?\n|$)/gi;
+  const insert =
+    /INSERT\s+INTO\s+(?:[`"]?\w+[`"]?\.)?[`"]?radcheck[`"]?\s*(?:\(([^)]*)\))?\s*VALUES\s*([\s\S]*?);\s*(?:\r?\n|$)/gi;
   for (const match of sql.matchAll(insert)) {
     const columns = names(match[1]);
     for (const row of sqlRows(match[2] ?? "")) note(columns, sqlTuple(row));
@@ -1857,7 +1897,10 @@ export function radiusSqlAccounts(sql: string, timeZone: string): ImportResult {
   }
   const all = [...found.values()];
   const result = keepValid(all.filter((a) => a.password !== ""));
-  return { accounts: result.accounts, skipped: result.skipped + all.filter((a) => a.password === "").length };
+  return {
+    accounts: result.accounts,
+    skipped: result.skipped + all.filter((a) => a.password === "").length,
+  };
 }
 
 /** What an import does with each account. `mine` are this network's names, `others` the rest. */

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarPlus,
+  CalendarDays,
   Plus,
   Power,
   Server,
@@ -85,7 +86,9 @@ export function ManagersPage() {
         .toLowerCase()
         .includes(q.toLowerCase()),
   );
-  const all = managers.map((m) => managerSummary(m, plans, servers, subscribers, today).status.state);
+  const all = managers.map(
+    (m) => managerSummary(m, plans, servers, subscribers, today).status.state,
+  );
   const openForm = () => {
     setForm({
       name: "",
@@ -347,13 +350,16 @@ export function ManagersPage() {
               />
               <label>
                 تاريخ الانتهاء
-                <input
-                  required
-                  type="date"
-                  min={today}
-                  value={form.expiresAt}
-                  onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
-                />
+                <span className="expiry-part manager-expiry">
+                  <CalendarDays size={17} />
+                  <input
+                    required
+                    type="date"
+                    min={today}
+                    value={form.expiresAt}
+                    onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
+                  />
+                </span>
               </label>
             </div>
             {session.live && (
@@ -489,13 +495,16 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
           />
           <label>
             تاريخ الانتهاء ({left < 0 ? `منتهٍ منذ ${-left} يوم` : `باقي ${left} يوم`})
-            <input
-              type="date"
-              value={manager.expiresAt}
-              onChange={(e) =>
-                e.target.value && updateManager(manager.id, { expiresAt: e.target.value })
-              }
-            />
+            <span className="expiry-part manager-expiry">
+              <CalendarDays size={17} />
+              <input
+                type="date"
+                value={manager.expiresAt}
+                onChange={(e) =>
+                  e.target.value && updateManager(manager.id, { expiresAt: e.target.value })
+                }
+              />
+            </span>
           </label>
         </div>
       </section>

@@ -96,7 +96,10 @@ export const updateManager = createServerFn({ method: "POST" })
     z
       .object({
         id,
-        username: z.string().regex(/^[a-z0-9._-]{3,32}$/).optional(),
+        username: z
+          .string()
+          .regex(/^[a-z0-9._-]{3,32}$/)
+          .optional(),
         planId: text(60).optional(),
         expiresAt: day.optional(),
         suspended: z.boolean().optional(),
@@ -418,19 +421,20 @@ export const restoreBackup = createServerFn({ method: "POST" })
     z
       .object({
         word: z.string().max(20),
-        file: z.object({
-          app: z.string().max(40),
-          version: z.number().int(),
-          kind: z.enum(["database", "panel"]),
-          exportedAt: z.string().max(40),
-          tables: z.record(z.string().max(40), z.array(z.record(z.string(), z.unknown())).max(200_000)),
-        }),
+        json: z.string().max(50_000_000),
       })
       .parse(d),
   )
-  .handler(({ data }) =>
-    hasDatabase() ? platform.restoreBackup(data.file, data.word) : offline(),
-  );
+  .handler(async ({ data }): Promise<SaveResult> => {
+    if (!hasDatabase()) return offline();
+    let file: unknown;
+    try {
+      file = JSON.parse(data.json);
+    } catch {
+      return { ok: false, error: "ملف JSON غير صالح." };
+    }
+    return platform.restoreBackup(file, data.word);
+  });
 
 /** Accounts of another RADIUS system, added to one network by the administration. */
 export const importAccounts = createServerFn({ method: "POST" })

@@ -7,7 +7,7 @@ import { useDemo, type PackageDraft } from "./store";
 import { DurationInput, EmptyState, FormSelect, NumberInput } from "./ui";
 
 export function PackagesPage() {
-  const { managers, servers, packages, subscribers, cards, session, savePackage, removePackage } =
+  const { managers, servers, packages, subscribers, cards, session, can, savePackage, removePackage } =
     useDemo();
   const ownerView = session.user?.role === "manager" || session.label !== null;
   const own = ownerView ? managers[0] : undefined;
@@ -47,7 +47,7 @@ export function PackagesPage() {
       >
         <button
           className="primary-button"
-          disabled={managers.length === 0}
+          disabled={managers.length === 0 || !can("packages")}
           onClick={startNew}
         >
           <Plus size={17} />
@@ -119,6 +119,7 @@ export function PackagesPage() {
             <div className="button-row">
               <button
                 className="secondary-button"
+                disabled={!can("packages")}
                 aria-label={`تعديل باقة ${p.name}`}
                 onClick={() => open(p)}
               >
@@ -127,6 +128,7 @@ export function PackagesPage() {
               </button>
               <button
                 className="danger-button secondary-button"
+                disabled={!can("packages")}
                 aria-label={`حذف باقة ${p.name}`}
                 onClick={() => setNotice(removePackage(p.id))}
               >
@@ -144,7 +146,7 @@ export function PackagesPage() {
             title="لا توجد باقات بعد"
             text="الباقة تحدد سرعة المشترك ووقته وصلاحيته وسعره. أضف باقة لتبدأ بإضافة المشتركين وتوليد الكروت."
           >
-            <button className="primary-button" onClick={startNew} disabled={managers.length === 0}>
+            <button className="primary-button" onClick={startNew} disabled={managers.length === 0 || !can("packages")}>
               <Plus size={17} />
               إضافة باقة
             </button>

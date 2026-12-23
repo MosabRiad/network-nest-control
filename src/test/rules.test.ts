@@ -77,6 +77,11 @@ const server: Server = {
   rx: 0,
   tx: 0,
   apiPort: 29434,
+  apiEnabled: true,
+  snmpEnabled: false,
+  snmpCommunity: "",
+  synced: false,
+  syncError: "",
 };
 const link = {
   vpnHost: "vpn.example.com",
@@ -326,6 +331,8 @@ describe("network subscribers", () => {
     createdAt: "2026-12-01",
     batchId: null,
     lockMac: false,
+    firstUse: false,
+    startedAt: null,
     onlineServerId: null,
     ip: null,
     usedBytes: 0,
@@ -498,6 +505,7 @@ describe("card batches", () => {
     samePassword: false,
     fixedPassword: "",
     lockMac: false,
+    firstUse: false,
     expiresAt: "2027-03-31",
   };
   // A fixed sequence instead of chance, so the test reads the same every run.

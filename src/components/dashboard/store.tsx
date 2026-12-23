@@ -199,6 +199,7 @@ type DemoStore = {
   /** Replaces every record with the file's; `word` must be RESTORE. */
   restoreBackup: (file: unknown, word: string) => Promise<SaveResult>;
   loadLog: () => Promise<LogResult>;
+  logEntries: LogEntry[];
   savePlan: (plan: Plan) => void;
   savePackage: (input: PackageDraft) => Refusal;
   removePackage: (id: number) => Refusal;
@@ -706,6 +707,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       managers,
       servers,
       deletedServers,
+      logEntries: log,
       can: (permission) =>
         planAllows(
           boot.user,
@@ -905,7 +907,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
             settings: [settings],
           },
         };
-        return { ok: true, file };
+        return { ok: true, json: JSON.stringify(file) };
       },
       restoreBackup: async (file, word) => {
         if (word !== RESTORE_WORD) return { ok: false, error: `اكتب ${RESTORE_WORD} لتأكيد الاستعادة.` };
@@ -914,7 +916,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         if (live) {
           try {
             const result = await sendRef.current.restoreBackup({
-              data: { file: file as BackupFile & { tables: Record<string, Record<string, unknown>[]> }, word },
+              data: { json: JSON.stringify(file), word },
             });
             await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
             await router.invalidate();

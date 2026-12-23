@@ -10,6 +10,7 @@ import {
   generateCredentials,
   isoToday,
   loginMinutes,
+  planAllows,
   routerSyncReason,
   serverLimitError,
   subdomainError,
@@ -77,7 +78,8 @@ type PlanRow = {
   block_new_at_limit: boolean;
   permissions: Plan["permissions"] | null;
 };
-const PLAN_COLUMNS = "id, name, max_active_subscribers, max_servers, block_new_at_limit, permissions";
+const PLAN_COLUMNS =
+  "id, name, max_active_subscribers, max_servers, block_new_at_limit, permissions";
 
 const STATE_LABEL: Record<ServerRow["state"], ServerState> = {
   accepted: "مقبول",
@@ -146,7 +148,7 @@ export async function loadData(user: SessionUser): Promise<PlatformData | null> 
            to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended
     from managers where ${scope}::bigint is null or id = ${scope} order by id`;
   if (scope !== null && managers.length === 0) return null;
-  const servers = await sql<ServerRow[]>`
+  let servers: ServerRow[] = await sql<ServerRow[]>`
     select ${sql.unsafe(SERVER_COLUMNS)}
     from servers where ${scope}::bigint is null or manager_id = ${scope} order by id`;
   const deleted =
@@ -160,6 +162,7 @@ export async function loadData(user: SessionUser): Promise<PlatformData | null> 
   const plans = await sql<PlanRow[]>`
     select ${sql.unsafe(PLAN_COLUMNS)}
     from plans where ${planId}::text is null or id = ${planId} order by max_active_subscribers, id`;
+  if (!planAllows(user, plans[0] ? toPlan(plans[0]) : undefined, "nas")) servers = [];
   const settings = await loadSettings();
   const readings: Server[] = [];
   // Probe no more than four routers at once, per request, with a short timeout.
@@ -354,8 +357,16 @@ const changeManager = (id: number, patch: ManagerPatch) =>
 
 export type ServerInput = Pick<
   Server,
-  "id" | "managerId" | "name" | "ip" | "routeros" | "tunnel" | "model" | "apiPort"
-  | "apiEnabled" | "snmpEnabled"
+  | "id"
+  | "managerId"
+  | "name"
+  | "ip"
+  | "routeros"
+  | "tunnel"
+  | "model"
+  | "apiPort"
+  | "apiEnabled"
+  | "snmpEnabled"
 > & {
   /** The administration chose to pass the plan's server limit for this router. */
   overLimit: boolean;
@@ -377,7 +388,10 @@ export const createServer = async (input: ServerInput) => {
   if (!keys.ok) return keys;
   const problem = await registerRouter(input.id);
   return problem
-    ? { ok: false as const, error: `أُضيف السيرفر في اللوحة، لكنه لم يُسجَّل على الخادم. ${problem}` }
+    ? {
+        ok: false as const,
+        error: `أُضيف السيرفر في اللوحة، لكنه لم يُسجَّل على الخادم. ${problem}`,
+      }
     : saved;
 };
 
@@ -387,15 +401,20 @@ export const createServer = async (input: ServerInput) => {
  */
 async function registerRouter(id: number): Promise<string | null> {
   const sql = db();
-  const rows = await sql<{ ip: string }[]>`select host(tunnel_ip) as ip from servers where id = ${id}`;
-  const ip = rows[0]?.ip;
-  if (!ip) return "هذا السيرفر غير موجود.";
-  const done = await syncRouter(ip, "add");
-  const reason = done.ok ? "" : routerSyncReason(done.output);
-  if (!done.ok) console.error("router sync failed", done.output);
-  await sql`update servers set synced_at = ${done.ok ? sql`now()` : null}, sync_error = ${reason}
-            where id = ${id}`;
-  return done.ok ? null : reason;
+  return sql.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(${id}::bigint)`;
+    const rows = await tx<
+      { ip: string; state: string }[]
+    >`select host(tunnel_ip) as ip, state from servers where id = ${id}`;
+    const row = rows[0];
+    if (!row) return "هذا السيرفر غير موجود.";
+    if (row.state === "stopped") return "السيرفر موقوف. فعّله قبل إعادة المزامنة.";
+    const done = await syncRouter(row.ip, "add");
+    const reason = done.ok ? "" : routerSyncReason(done.output);
+    if (!done.ok) console.error("router sync failed", done.output);
+    await tx`update servers set synced_at = ${done.ok ? tx`now()` : null}, sync_error = ${reason} where id = ${id}`;
+    return done.ok ? null : reason;
+  });
 }
 
 /** «إعادة المزامنة»: registers the router on the VPS again from its saved keys. */
@@ -463,24 +482,25 @@ export const deleteServer = async (id: number) => {
   const user = await readUser();
   const result = await asAdmin("server_deleted", String(id), async () => {
     const sql = db();
-    const rows = await sql<{ manager_id: number; name: string; ip: string; manager: string }[]>`
-      select s.manager_id::int as manager_id, s.name, host(s.tunnel_ip) as ip, m.name as manager
-      from servers s join managers m on m.id = s.manager_id where s.id = ${id}`;
-    const row = rows[0];
-    if (!row) return "هذا السيرفر غير موجود.";
-    const removed = await syncRouter(row.ip, "remove");
-    if (!removed.ok) {
-      console.error("router removal failed", removed.output);
-      return `لم يُحذف السيرفر لأن حسابه لم يُحذف من الخادم. ${routerSyncReason(removed.output)}`;
-    }
-    await sql.begin(async (tx) => {
+    return sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(${id}::bigint)`;
+      const rows = await tx<{ manager_id: number; name: string; ip: string; manager: string }[]>`
+        select s.manager_id::int as manager_id, s.name, host(s.tunnel_ip) as ip, m.name as manager
+        from servers s join managers m on m.id = s.manager_id where s.id = ${id}`;
+      const row = rows[0];
+      if (!row) return "هذا السيرفر غير موجود.";
+      const removed = await syncRouter(row.ip, "remove");
+      if (!removed.ok) {
+        console.error("router removal failed", removed.output);
+        return `لم يُحذف السيرفر لأن حسابه لم يُحذف من الخادم. ${routerSyncReason(removed.output)}`;
+      }
       await tx`delete from server_credentials where server_id = ${id}`;
       await tx`delete from servers where id = ${id}`;
       await tx`insert into deleted_servers (id, name, tunnel_ip, manager_name, deleted_by)
-               values (${id}, ${row.name}, ${row.ip}, ${row.manager}, ${user?.username ?? "admin"})`;
+        values (${id}, ${row.name}, ${row.ip}, ${row.manager}, ${user?.username ?? "admin"})`;
+      managerId = row.manager_id;
+      return undefined;
     });
-    managerId = row.manager_id;
-    return undefined;
   });
   return thenSync(result, managerId);
 };
@@ -605,20 +625,22 @@ export async function exportBackup(): Promise<BackupResult> {
   try {
     const sql = db();
     const tables: BackupFile["tables"] = {};
-    for (const name of BACKUP_TABLES) {
-      const rows = await sql<{ row: unknown }[]>`select to_jsonb(t) as row from ${sql(name)} t`;
-      tables[name] = rows.map((r) => r.row);
-    }
+    await sql.begin("isolation level repeatable read read only", async (tx) => {
+      for (const name of BACKUP_TABLES) {
+        const rows = await tx<{ row: unknown }[]>`select to_jsonb(t) as row from ${tx(name)} t`;
+        tables[name] = rows.map((r) => r.row);
+      }
+    });
     await audit(user.username, "backup_exported", "platform_db");
     return {
       ok: true,
-      file: {
+      json: JSON.stringify({
         app: BACKUP_APP,
         version: BACKUP_VERSION,
         kind: "database",
         exportedAt: new Date().toISOString(),
         tables,
-      },
+      }),
     };
   } catch (error) {
     console.error("backup failed", error);
@@ -638,8 +660,10 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
   if (problem) return { ok: false, error: problem };
   const tables = (file as BackupFile).tables;
   const sql = db();
+  let committed = false;
   try {
     const before = await sql<{ username: string }[]>`select username from subscribers`;
+    const oldRouters = await sql<{ ip: string }[]>`select host(tunnel_ip) as ip from servers`;
     await sql.begin(async (tx) => {
       await tx`truncate ${tx([...BACKUP_TABLES].reverse())} restart identity cascade`;
       for (const name of BACKUP_TABLES) {
@@ -657,8 +681,36 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
       // Whether this server holds each router's account is unknown until it is synced here.
       await tx`update servers set synced_at = null, sync_error = ''`;
     });
+    committed = true;
     await audit(user.username, "backup_restored", "platform_db");
     let written = true;
+    // Retire all previous tunnel credentials before registering the restored ones.
+    for (const router of oldRouters) {
+      const removed = await syncRouter(router.ip, "remove");
+      if (!removed.ok) written = false;
+    }
+    if (!written)
+      return {
+        ok: false,
+        error:
+          "استُعيدت السجلات، لكن تعذّر حذف بعض حسابات النفق القديمة. أوقف التشغيل وراجع الخادم قبل المزامنة.",
+      };
+    const restoredRouters = await sql<
+      { id: number; ip: string; state: string }[]
+    >`select id::int as id, host(tunnel_ip) as ip, state from servers`;
+    for (const router of restoredRouters) {
+      if (router.state === "stopped") {
+        await sql`update servers set state = 'pending' where id = ${router.id}`;
+        const problem = await registerRouter(router.id);
+        if (problem) {
+          written = false;
+          await sql`update servers set state = 'stopped' where id = ${router.id}`;
+          continue;
+        }
+        await controlTunnel(router.ip, false);
+        await sql`update servers set state = 'stopped' where id = ${router.id}`;
+      } else if (await registerRouter(router.id)) written = false;
+    }
     if (hasRadius()) {
       const names = before.map((b) => b.username);
       const radius = radiusDb();
@@ -666,6 +718,11 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
         const part = names.slice(i, i + 5000);
         await radius`delete from radcheck where username = any(${part})`;
         await radius`delete from radreply where username = any(${part})`;
+        await radius`delete from karty_first_use where username = any(${part})`;
+      }
+      const restoredNames = await sql<{ username: string }[]>`select username from subscribers`;
+      for (let i = 0; i < restoredNames.length; i += 5000) {
+        await radius`delete from karty_first_use where username = any(${restoredNames.slice(i, i + 5000).map((s) => s.username)})`;
       }
       const managers = await sql<{ id: number }[]>`select id::int as id from managers`;
       for (const manager of managers) written = (await syncRadius(manager.id)) && written;
@@ -677,7 +734,9 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
     console.error("restore failed", error);
     return {
       ok: false,
-      error: "تعذّرت الاستعادة: الملف لا يطابق جداول هذه النسخة من المنصة. لم يتغير شيء.",
+      error: committed
+        ? "استُعيدت سجلات المنصة، لكن تعذّرت مزامنة الريديس. راجع الخادم قبل التشغيل."
+        : "تعذّرت الاستعادة: الملف لا يطابق جداول هذه النسخة من المنصة. لم يتغير شيء.",
     };
   }
 }
