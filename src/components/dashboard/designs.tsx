@@ -8,19 +8,51 @@ import {
   DESIGN_FIELDS,
   DESIGN_FIELD_LABEL,
   DESIGN_SIZES,
+  MIN_CARD,
   cardFace,
   defaultDesign,
+  fitCardSize,
   sheetLayout,
+  sheetSize,
   type CardDesign,
   type DesignField,
   type FieldLayout,
+  type SheetSettings,
 } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { EmptyState, FormSelect, NumberInput } from "./ui";
 
 const SAMPLE_CARD = { username: "48213907", password: "5172" };
-const SAMPLE_PACKAGE = { name: "كرت ساعتين", hours: 2, days: 7, price: 2 };
+const SAMPLE_PACKAGE = { name: "كرت ساعتين", timeMinutes: 120, validMinutes: 10_080, price: 2 };
+
+/** A small drawing of the printed sheet: where each card lands. */
+function SheetPreview({ design }: { design: Pick<CardDesign, "width" | "height" | "sheet"> }) {
+  const page = sheetSize(design.sheet);
+  const { columns, rows } = sheetLayout(design);
+  const { gap, margin, cutLines } = design.sheet;
+  const left = (page.width - (columns * design.width + (columns - 1) * gap)) / 2;
+  return (
+    <svg
+      className="sheet-preview"
+      viewBox={`0 0 ${page.width} ${page.height}`}
+      role="img"
+      aria-label={`ورقة A4 عليها ${columns} عمود و${rows} صف`}
+    >
+      <rect width={page.width} height={page.height} className="sheet-preview-page" />
+      {Array.from({ length: columns * rows }, (_, i) => (
+        <rect
+          key={i}
+          x={left + (i % columns) * (design.width + gap)}
+          y={margin + Math.floor(i / columns) * (design.height + gap)}
+          width={design.width}
+          height={design.height}
+          className={`sheet-preview-card ${cutLines ? "is-cut" : ""}`}
+        />
+      ))}
+    </svg>
+  );
+}
 
 /** The words a design is shown with before real cards are printed on it. */
 function useSampleFace(design: Pick<CardDesign, "managerId" | "currency">) {
@@ -210,6 +242,22 @@ function DesignEditor({ start, onDone }: { start: CardDesign; onDone: () => void
   const [custom, setCustom] = useState(size === "custom");
   const { columns, rows, perPage } = sheetLayout(draft);
   const fresh = start.id === 0;
+  const byCount = draft.sheet.columns > 0 && draft.sheet.rows > 0;
+  // With a chosen count the card takes the largest size that fills the sheet.
+  const setSheet = (patch: Partial<SheetSettings>) => {
+    const sheet = { ...draft.sheet, ...patch };
+    const counted = sheet.columns > 0 && sheet.rows > 0;
+    const fit = fitCardSize(sheet);
+    set({
+      sheet,
+      ...(counted
+        ? {
+            width: Math.max(MIN_CARD.width, fit.width),
+            height: Math.max(MIN_CARD.height, fit.height),
+          }
+        : {}),
+    });
+  };
   return (
     <>
       <Link to="/designs" search={{}} className="back-link">
@@ -245,6 +293,7 @@ function DesignEditor({ start, onDone }: { start: CardDesign; onDone: () => void
             </span>{" "}
             مم · {perPage > 0 ? `${columns} × ${rows} = ${perPage} كرت في ورقة A4` : "أكبر من ورقة A4"}
           </p>
+          <SheetPreview design={draft} />
         </section>
         <section className="panel edit-form design-controls">
           <div className="form-grid">
@@ -266,6 +315,75 @@ function DesignEditor({ start, onDone }: { start: CardDesign; onDone: () => void
               />
             )}
             <FormSelect
+              label="ترتيب الكروت في الورقة"
+              value={byCount ? "count" : "size"}
+              onChange={(v) =>
+                setSheet(v === "count" ? { columns: Math.max(1, columns), rows: Math.max(1, rows) } : { columns: 0, rows: 0 })
+              }
+              options={[
+                { value: "size", label: "حسب مقاس الكرت (تلقائي)" },
+                { value: "count", label: "أحدد عدد الأعمدة والصفوف" },
+              ]}
+            />
+            {byCount && (
+              <>
+                <label>
+                  عدد الأعمدة (أفقي)
+                  <NumberInput
+                    required
+                    min={1}
+                    max={12}
+                    dir="ltr"
+                    value={draft.sheet.columns}
+                    onChange={(v) => setSheet({ columns: Math.min(12, Math.max(1, v)) })}
+                  />
+                </label>
+                <label>
+                  عدد الصفوف (عمودي)
+                  <NumberInput
+                    required
+                    min={1}
+                    max={30}
+                    dir="ltr"
+                    value={draft.sheet.rows}
+                    onChange={(v) => setSheet({ rows: Math.min(30, Math.max(1, v)) })}
+                  />
+                </label>
+              </>
+            )}
+            <FormSelect
+              label="اتجاه الورقة"
+              value={draft.sheet.landscape ? "landscape" : "portrait"}
+              onChange={(v) => setSheet({ landscape: v === "landscape" })}
+              options={[
+                { value: "portrait", label: "عمودي" },
+                { value: "landscape", label: "أفقي" },
+              ]}
+            />
+            <label>
+              هامش الورقة (مم)
+              <NumberInput
+                required
+                min={0}
+                max={30}
+                dir="ltr"
+                value={draft.sheet.margin}
+                onChange={(v) => setSheet({ margin: Math.min(30, Math.max(0, v)) })}
+              />
+            </label>
+            <label>
+              المسافة بين الكروت (مم)
+              <NumberInput
+                required
+                min={0}
+                max={20}
+                dir="ltr"
+                value={draft.sheet.gap}
+                onChange={(v) => setSheet({ gap: Math.min(20, Math.max(0, v)) })}
+              />
+            </label>
+            {!byCount && (
+            <FormSelect
               label="مقاس الكرت"
               value={custom ? "custom" : size}
               onChange={(v) => {
@@ -278,14 +396,15 @@ function DesignEditor({ start, onDone }: { start: CardDesign; onDone: () => void
                 { value: "custom", label: "مقاس آخر" },
               ]}
             />
-            {custom && (
+            )}
+            {custom && !byCount && (
               <>
                 <label>
                   العرض (مم)
                   <NumberInput
                     required
-                    min={30}
-                    max={194}
+                    min={MIN_CARD.width}
+                    max={281}
                     dir="ltr"
                     value={draft.width}
                     onChange={(width) => set({ width })}
@@ -295,7 +414,7 @@ function DesignEditor({ start, onDone }: { start: CardDesign; onDone: () => void
                   الارتفاع (مم)
                   <NumberInput
                     required
-                    min={20}
+                    min={MIN_CARD.height}
                     max={281}
                     dir="ltr"
                     value={draft.height}
@@ -312,6 +431,18 @@ function DesignEditor({ start, onDone }: { start: CardDesign; onDone: () => void
                 onChange={(e) => set({ currency: e.target.value })}
               />
             </label>
+          </div>
+          <div className="switch-row">
+            <span id="cut-lines-label">
+              خطوط القصّ
+              <small>خط متقطع رفيع حول كل كرت يسهّل قصّ الورقة.</small>
+            </span>
+            <Switch
+              dir="ltr"
+              aria-labelledby="cut-lines-label"
+              checked={draft.sheet.cutLines}
+              onCheckedChange={(cutLines) => setSheet({ cutLines })}
+            />
           </div>
           <div className="design-background">
             <label className="color-field">

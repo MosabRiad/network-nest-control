@@ -229,12 +229,12 @@ export const demoServers: Server[] = [
 ];
 
 export const demoPackages: Package[] = [
-  { id: 1, managerId: 1, name: "منزلي 10 ميجا", downMbps: 10, upMbps: 2, days: 30, hours: 0, serverId: null, price: 50 },
-  { id: 2, managerId: 1, name: "منزلي 25 ميجا", downMbps: 25, upMbps: 5, days: 30, hours: 0, serverId: null, price: 90 },
-  { id: 3, managerId: 2, name: "شهري 8 ميجا", downMbps: 8, upMbps: 2, days: 30, hours: 0, serverId: null, price: 40 },
-  { id: 4, managerId: 3, name: "أعمال 50 ميجا", downMbps: 50, upMbps: 10, days: 30, hours: 0, serverId: null, price: 180 },
-  { id: 5, managerId: 4, name: "اقتصادي 5 ميجا", downMbps: 5, upMbps: 1, days: 30, hours: 0, serverId: null, price: 30 },
-  { id: 6, managerId: 1, name: "كرت 5 ساعات", downMbps: 4, upMbps: 1, days: 7, hours: 5, serverId: null, price: 3 },
+  { id: 1, managerId: 1, name: "منزلي 10 ميجا", downMbps: 10, upMbps: 2, validMinutes: 43200, timeMinutes: 0, serverId: null, price: 50 },
+  { id: 2, managerId: 1, name: "منزلي 25 ميجا", downMbps: 25, upMbps: 5, validMinutes: 43200, timeMinutes: 0, serverId: null, price: 90 },
+  { id: 3, managerId: 2, name: "شهري 8 ميجا", downMbps: 8, upMbps: 2, validMinutes: 43200, timeMinutes: 0, serverId: null, price: 40 },
+  { id: 4, managerId: 3, name: "أعمال 50 ميجا", downMbps: 50, upMbps: 10, validMinutes: 43200, timeMinutes: 0, serverId: null, price: 180 },
+  { id: 5, managerId: 4, name: "اقتصادي 5 ميجا", downMbps: 5, upMbps: 1, validMinutes: 43200, timeMinutes: 0, serverId: null, price: 30 },
+  { id: 6, managerId: 1, name: "كرت 5 ساعات", downMbps: 4, upMbps: 1, validMinutes: 10080, timeMinutes: 300, serverId: null, price: 3 },
 ];
 
 type Seed = [
@@ -282,11 +282,15 @@ const people: Subscriber[] = seeds.map(
     mobile: "",
     address: "",
     notes: "",
+    staticIp: "",
+    createdAt: `2026-12-${String(10 + i).padStart(2, "0")}`,
     batchId: null,
     lockMac: false,
     onlineServerId: online,
     ip: online === null ? null : `10.${managerId}.1.${20 + i}`,
     usedBytes: Math.round(usedGb * 1024 ** 3),
+    usedSeconds: Math.round(usedGb * 5400),
+    firstUsedAt: usedGb > 0 ? `2026-12-${String(10 + i).padStart(2, "0")}` : null,
   }),
 );
 
@@ -323,11 +327,15 @@ const demoCards: Subscriber[] = cardSeeds.map(([username, password, online, used
   mobile: "",
   address: "",
   notes: "",
+  staticIp: "",
+  createdAt: "2026-12-15",
   batchId: 1,
   lockMac: false,
   onlineServerId: online,
   ip: online === null ? null : `10.1.2.${40 + i}`,
   usedBytes: Math.round(usedGb * 1024 ** 3),
+  usedSeconds: Math.round(usedGb * 7200),
+  firstUsedAt: usedGb > 0 || online !== null ? `2026-12-${20 + i}` : null,
 }));
 
 export const demoSubscribers: Subscriber[] = [...people, ...demoCards];
@@ -388,13 +396,35 @@ export const demoSettings: PlatformSettings = {
   sessionLogDays: 90,
 };
 
-export type ServiceKey = "freeradius" | "accounting" | "tunnel";
+export type ServiceKey = "freeradius" | "accounting" | "tunnel" | "ipsec" | "database" | "web";
+export const SERVICE_KEYS: ServiceKey[] = [
+  "freeradius",
+  "accounting",
+  "tunnel",
+  "ipsec",
+  "database",
+  "web",
+];
 
 export const serviceInfo: Record<ServiceKey, { name: string; detail: string }> = {
   freeradius: { name: "خادم FreeRADIUS", detail: "يتحقق من دخول المشتركين (UDP 1812)" },
   accounting: { name: "خادم Accounting", detail: "يسجّل الجلسات والاستهلاك (UDP 1813)" },
-  tunnel: { name: "خادم النفق L2TP/IPsec و SSTP", detail: "يربط راوترات MikroTik بالمنصة" },
+  tunnel: { name: "خادم النفق L2TP", detail: "يربط راوترات MikroTik بالمنصة (xl2tpd)" },
+  ipsec: { name: "تشفير IPsec", detail: "يشفّر نفق كل راوتر (strongSwan)" },
+  database: { name: "قاعدة البيانات", detail: "PostgreSQL: سجلات المنصة والريديس" },
+  web: { name: "واجهة المنصة", detail: "الموقع ولوحات التحكم (karty-web)" },
 };
 
 /** Demo readings of the VPS itself. */
-export const demoHost = { cpu: 8, ram: 34, disk: 21, rx: 18.2, tx: 6.7, uptime: "12 يوماً" };
+export const demoHost = {
+  cpu: 8,
+  cores: 2,
+  load: [0.16, 0.21, 0.18] as [number, number, number],
+  ram: 34,
+  ramUsedBytes: 1.36 * 1024 ** 3,
+  ramTotalBytes: 4 * 1024 ** 3,
+  disk: 21,
+  diskUsedBytes: 16.8 * 1024 ** 3,
+  diskTotalBytes: 80 * 1024 ** 3,
+  uptimeSeconds: 12 * 86_400 + 5 * 3600,
+};

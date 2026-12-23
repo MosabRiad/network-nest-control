@@ -1,4 +1,9 @@
-import { pingReading, type Server } from "@/components/dashboard/rules";
+import {
+  disconnectRequest,
+  pingReading,
+  type OpenSession,
+  type Server,
+} from "@/components/dashboard/rules";
 
 /** VPS-only process boundary. No shell interpolation and only private tunnel addresses. */
 async function command(file: string, args: string[], timeout = 4000): Promise<string> {
@@ -34,4 +39,45 @@ export async function controlTunnel(ip: string, enabled: boolean): Promise<void>
     ["-n", "/usr/local/sbin/karty-router-state", ip, enabled ? "enable" : "disable"],
     8000,
   );
+}
+
+/**
+ * Tells one router to end one open session (RADIUS Disconnect-Request through the tunnel).
+ * The router's secret goes through a private file, never the process list. True when the
+ * router acknowledged.
+ */
+export async function disconnectSession(
+  routerIp: string,
+  port: number,
+  secret: string,
+  session: OpenSession,
+): Promise<boolean> {
+  if (!/^10\.143\.\d{1,3}\.\d{1,3}$/.test(routerIp)) return false;
+  const { spawn } = await import("node:child_process");
+  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const folder = await mkdtemp(join(tmpdir(), "karty-coa-"));
+  try {
+    const file = join(folder, "secret");
+    await writeFile(file, secret, { mode: 0o600 });
+    return await new Promise<boolean>((resolve) => {
+      const child = spawn(
+        "radclient",
+        ["-t", "3", "-r", "1", "-S", file, `${routerIp}:${port}`, "disconnect"],
+        { stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, LC_ALL: "C" } },
+      );
+      const timer = setTimeout(() => child.kill(), 6000);
+      child.on("error", () => resolve(false));
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        resolve(code === 0);
+      });
+      child.stdin.end(`${disconnectRequest(session)}\n`);
+    });
+  } catch {
+    return false;
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 }

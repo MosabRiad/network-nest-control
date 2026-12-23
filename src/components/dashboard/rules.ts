@@ -174,6 +174,84 @@ export function daysLeft(expiresAt: string, today: string): number {
   return Math.round((toMs(expiresAt) - toMs(today)) / DAY);
 }
 
+// ---------------------------------------------------------------------------
+// Durations (a package's time and validity) and the exact moment an account ends.
+
+export type DurationUnit = "minute" | "hour" | "day" | "month";
+export const DURATION_UNITS: DurationUnit[] = ["minute", "hour", "day", "month"];
+/** A month is always 30 days. */
+export const UNIT_MINUTES: Record<DurationUnit, number> = {
+  minute: 1,
+  hour: 60,
+  day: 1440,
+  month: 43_200,
+};
+export const UNIT_LABEL: Record<DurationUnit, string> = {
+  minute: "دقيقة",
+  hour: "ساعة",
+  day: "يوم",
+  month: "شهر",
+};
+
+/** 90 -> 90 minutes, 120 -> 2 hours, 43200 -> 1 month: the largest unit that divides evenly. */
+export function splitDuration(minutes: number): { value: number; unit: DurationUnit } {
+  for (const unit of ["month", "day", "hour"] as const) {
+    if (minutes > 0 && minutes % UNIT_MINUTES[unit] === 0) {
+      return { value: minutes / UNIT_MINUTES[unit], unit };
+    }
+  }
+  return { value: minutes, unit: "minute" };
+}
+
+/** "30 دقيقة", "5 ساعة", "7 يوم", "1 شهر". */
+export function durationLabel(minutes: number): string {
+  const { value, unit } = splitDuration(minutes);
+  return `${value.toLocaleString("en-US")} ${UNIT_LABEL[unit]}`;
+}
+
+/** "3:05:00" for a count of seconds, hours first. */
+export function clockLabel(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${Math.floor(whole / 3600)}:${two(Math.floor((whole % 3600) / 60))}:${two(whole % 60)}`;
+}
+
+const EXPIRY = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
+/** An end is a day ("2027-01-10", works through that day) or a minute ("2027-01-10T14:30"), UTC. */
+export const isExpiry = (value: string) => EXPIRY.test(value) && Number.isFinite(expiryMs(value));
+
+/** The current minute, UTC: "2026-12-23T11:51". */
+export function isoNow(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 16);
+}
+
+/** The instant an account stops working. */
+export function expiryMs(expiresAt: string): number {
+  return expiresAt.length === 10 ? toMs(expiresAt) + DAY : Date.parse(`${expiresAt}:00Z`);
+}
+
+const stampMs = (now: string) => (now.length === 10 ? toMs(now) : Date.parse(`${now}:00Z`));
+
+/** `now` is a minute (exact) or a day (then an account lasts through its last day). */
+export function isExpired(expiresAt: string, now: string): boolean {
+  if (now.length === 10) return new Date(expiryMs(expiresAt) - 1).toISOString().slice(0, 10) < now;
+  return expiryMs(expiresAt) <= stampMs(now);
+}
+
+/** The minute `minutes` after `from`. */
+export function addMinutes(from: string, minutes: number): string {
+  return new Date(stampMs(from) + minutes * 60_000).toISOString().slice(0, 16);
+}
+
+/** Seconds of connection time left, null when the package has no time limit. */
+export function timeLeft(
+  pkg: Pick<Package, "timeMinutes"> | undefined,
+  usedSeconds: number,
+): number | null {
+  if (!pkg || pkg.timeMinutes === 0) return null;
+  return Math.max(0, pkg.timeMinutes * 60 - usedSeconds);
+}
+
 /**
  * Decides whether one network's RADIUS runs. Each manager is judged alone, so
  * a stopped network never affects another one.
@@ -427,10 +505,10 @@ export type Package = {
   /** Mbps, 0 means no speed limit. */
   downMbps: number;
   upMbps: number;
-  /** Validity: length of one subscription period, in days. */
-  days: number;
-  /** Time: hours of connection the subscriber may use in total, 0 means no time limit. */
-  hours: number;
+  /** Validity: length of one subscription period, in minutes (a month is 30 days). */
+  validMinutes: number;
+  /** Time: minutes of connection the subscriber may use in total, 0 means no time limit. */
+  timeMinutes: number;
   /** The only router (NAS) the package works on, or null for every router of the network. */
   serverId: number | null;
   price: number;
@@ -451,12 +529,16 @@ export type Subscriber = {
   sessions: number;
   /** Device the account is locked to (AA:BB:CC:DD:EE:FF), "" when not locked. */
   mac: string;
-  /** ISO date; the subscription works through this day. */
+  /** When the subscription ends: a day it works through, or an exact minute (see isExpiry). */
   expiresAt: string;
   suspended: boolean;
   mobile: string;
   address: string;
   notes: string;
+  /** Address the router always gives this subscriber, "" for one from the pool. */
+  staticIp: string;
+  /** ISO date the account was added on. */
+  createdAt: string;
   /** The card batch this account was generated in, null for a subscriber added by hand. */
   batchId: number | null;
   /** A card that locks itself to the first device that uses it. */
@@ -465,6 +547,10 @@ export type Subscriber = {
   onlineServerId: number | null;
   ip: string | null;
   usedBytes: number;
+  /** Connection time FreeRADIUS has recorded, in seconds. */
+  usedSeconds: number;
+  /** ISO date of the first connection, null when never connected. */
+  firstUsedAt: string | null;
 };
 
 export type SubscriberState = "online" | "offline" | "expired" | "suspended";
@@ -480,7 +566,7 @@ type Standing = Pick<Subscriber, "suspended" | "expiresAt" | "onlineServerId">;
 
 export function subscriberState(s: Standing, today: string): SubscriberState {
   if (s.suspended) return "suspended";
-  if (s.expiresAt < today) return "expired";
+  if (isExpired(s.expiresAt, today)) return "expired";
   return s.onlineServerId === null ? "offline" : "online";
 }
 
@@ -500,7 +586,10 @@ export function subscriberStats(list: Standing[], today: string) {
     if (state === "offline") stats.activeOffline += 1;
     if (state === "online" || state === "offline") stats.active += 1;
     if (state === "expired") stats.expired += 1;
-    if (!s.suspended && s.expiresAt === today) stats.expiringToday += 1;
+    const lastDay = new Date(expiryMs(s.expiresAt) - 1).toISOString().slice(0, 10);
+    if (state !== "suspended" && state !== "expired" && lastDay === today.slice(0, 10)) {
+      stats.expiringToday += 1;
+    }
   }
   return stats;
 }
@@ -524,9 +613,10 @@ export function macMatches(mac: string, query: string, mode: MacSearch): boolean
   return have === wanted;
 }
 
-/** A renewal adds one package period after the current end, or after today when it already ended. */
-export function renewedExpiry(expiresAt: string, days: number, today: string): string {
-  return addDays(expiresAt > today ? expiresAt : today, days);
+/** A renewal adds one package period after the current end, or after now when it already ended. */
+export function renewedExpiry(expiresAt: string, minutes: number, now: string): string {
+  const from = Math.max(expiryMs(expiresAt), stampMs(now));
+  return new Date(from + minutes * 60_000).toISOString().slice(0, 16);
 }
 
 export type SubscriberDraft = Pick<
@@ -539,7 +629,10 @@ export type SubscriberDraft = Pick<
   | "expiresAt"
   | "packageId"
   | "serverId"
+  | "staticIp"
 >;
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
 /** Arabic reason a subscriber cannot be saved, or null. `taken` are the other usernames. */
 export function subscriberError(
@@ -562,7 +655,10 @@ export function subscriberError(
   if (draft.mac !== "" && normalizeMac(draft.mac) !== draft.mac) {
     return "الماك أدرس غير صحيح. مثال: AA:BB:CC:DD:EE:FF";
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.expiresAt)) return "اختر تاريخ انتهاء الاشتراك.";
+  if (draft.staticIp !== "" && !IPV4.test(draft.staticIp)) {
+    return "عنوان IP الثابت غير صحيح. مثال: 10.10.0.25";
+  }
+  if (!isExpiry(draft.expiresAt)) return "اختر تاريخ انتهاء الاشتراك.";
   if (!packages.some((p) => p.id === draft.packageId)) return "اختر باقة المشترك.";
   if (draft.serverId !== null && !servers.some((s) => s.id === draft.serverId)) {
     return "السيرفر المختار ليس من سيرفرات هذه الشبكة.";
@@ -570,24 +666,35 @@ export function subscriberError(
   return null;
 }
 
+/** Ten years. */
+export const MAX_PACKAGE_MINUTES = 5_256_000;
+
 export function packageError(pkg: Omit<Package, "id" | "managerId">): string | null {
   if (!pkg.name.trim()) return "اكتب اسم الباقة.";
   const whole = (n: number) => Number.isInteger(n) && n >= 0;
   if (!whole(pkg.downMbps) || !whole(pkg.upMbps) || pkg.downMbps > 10000 || pkg.upMbps > 10000) {
     return "السرعة رقم صحيح بالميجابت، و0 يعني بلا حد.";
   }
-  if (!Number.isInteger(pkg.days) || pkg.days < 1 || pkg.days > 3650) {
-    return "مدة الباقة من يوم واحد إلى 3650 يوماً.";
+  if (
+    !Number.isInteger(pkg.validMinutes) ||
+    pkg.validMinutes < 1 ||
+    pkg.validMinutes > MAX_PACKAGE_MINUTES
+  ) {
+    return "الصلاحية من دقيقة واحدة إلى 10 سنوات.";
   }
-  if (!Number.isInteger(pkg.hours) || pkg.hours < 0 || pkg.hours > 100000) {
-    return "الوقت عدد ساعات صحيح، و0 يعني بلا حد للوقت.";
+  if (
+    !Number.isInteger(pkg.timeMinutes) ||
+    pkg.timeMinutes < 0 ||
+    pkg.timeMinutes > MAX_PACKAGE_MINUTES
+  ) {
+    return "الوقت رقم صحيح، و0 يعني بلا حد للوقت.";
   }
   if (!(pkg.price >= 0)) return "السعر لا يكون سالباً.";
   return null;
 }
 
 /** "بلا حد" or "40 ساعة": the connection time a package allows. */
-export const timeLabel = (hours: number) => (hours === 0 ? "بلا حد" : `${hours} ساعة`);
+export const timeLabel = (minutes: number) => (minutes === 0 ? "بلا حد" : durationLabel(minutes));
 
 /** "5M / 2M" as the subscriber sees it: download first. */
 export function speedLabel(pkg: Pick<Package, "downMbps" | "upMbps">): string {
@@ -605,10 +712,14 @@ export type RadiusRow = { attribute: string; op: string; value: string };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** FreeRADIUS refuses logins from this moment on: the start of the day after the last valid day. */
-export function radiusExpiration(lastDay: string): string {
-  const [year, month, day] = addDays(lastDay, 1).split("-");
-  return `${MONTHS[Number(month) - 1] ?? "Jan"} ${day ?? "01"} ${year ?? "1970"}`;
+/**
+ * FreeRADIUS refuses logins from this moment on and ends an open session at it. It reads the
+ * value in its server's own clock, so `offsetMinutes` is how far that clock is ahead of UTC.
+ */
+export function radiusExpiration(expiresAt: string, offsetMinutes = 0): string {
+  const local = new Date(expiryMs(expiresAt) + offsetMinutes * 60_000);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${MONTHS[local.getUTCMonth()] ?? "Jan"} ${two(local.getUTCDate())} ${local.getUTCFullYear()} ${two(local.getUTCHours())}:${two(local.getUTCMinutes())}:00`;
 }
 
 /**
@@ -617,16 +728,20 @@ export function radiusExpiration(lastDay: string): string {
  * subscriber never gets in through another network's router.
  */
 export function radiusRows(
-  sub: Pick<Subscriber, "password" | "sessions" | "mac" | "expiresAt" | "suspended" | "service">,
-  pkg: (Pick<Package, "downMbps" | "upMbps"> & Partial<Pick<Package, "hours">>) | undefined,
+  sub: Pick<Subscriber, "password" | "sessions" | "mac" | "expiresAt" | "suspended" | "service"> &
+    Partial<Pick<Subscriber, "staticIp">>,
+  pkg: (Pick<Package, "downMbps" | "upMbps"> & Partial<Pick<Package, "timeMinutes">>) | undefined,
   network: Pick<Manager, "expiresAt" | "suspended">,
   routerIps: string[],
+  /** Minutes the FreeRADIUS server's clock is ahead of UTC at a given instant. */
+  offsetAt: (ms: number) => number = () => 0,
 ): { check: RadiusRow[]; reply: RadiusRow[] } {
-  const lastDay = sub.expiresAt < network.expiresAt ? sub.expiresAt : network.expiresAt;
+  const end =
+    expiryMs(sub.expiresAt) < expiryMs(network.expiresAt) ? sub.expiresAt : network.expiresAt;
   const check: RadiusRow[] = [
     { attribute: "Cleartext-Password", op: ":=", value: sub.password },
     { attribute: "Simultaneous-Use", op: ":=", value: String(sub.sessions) },
-    { attribute: "Expiration", op: ":=", value: radiusExpiration(lastDay) },
+    { attribute: "Expiration", op: ":=", value: radiusExpiration(end, offsetAt(expiryMs(end))) },
   ];
   if (sub.suspended || network.suspended || routerIps.length === 0) {
     check.push({ attribute: "Auth-Type", op: ":=", value: "Reject" });
@@ -645,11 +760,13 @@ export function radiusRows(
     check.push({ attribute: "Service-Type", op: "==", value: "Login-User" });
   }
   if (sub.mac) check.push({ attribute: "Calling-Station-Id", op: "==", value: sub.mac });
-  // FreeRADIUS adds up the time of every session and refuses once the package's hours are used.
-  if (pkg?.hours) {
-    check.push({ attribute: "Max-All-Session", op: ":=", value: String(pkg.hours * 3600) });
+  // FreeRADIUS adds up the time of every session, ends the session when the package's time
+  // runs out and refuses the next login. Exact seconds: no rounding up.
+  if (pkg?.timeMinutes) {
+    check.push({ attribute: "Max-All-Session", op: ":=", value: String(pkg.timeMinutes * 60) });
   }
   const reply: RadiusRow[] = [];
+  if (sub.staticIp) reply.push({ attribute: "Framed-IP-Address", op: ":=", value: sub.staticIp });
   if (pkg && (pkg.downMbps > 0 || pkg.upMbps > 0)) {
     // MikroTik reads rx/tx from the router's side: upload first, then download.
     reply.push({
@@ -753,7 +870,7 @@ export function batchError(
   if (input.fixedPassword !== "" && !/^[\x21-\x7e]{4,64}$/.test(input.fixedPassword)) {
     return "الباسورد الثابت من 4 إلى 64 حرفاً إنجليزياً أو رقماً أو رمزاً، بلا مسافات.";
   }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.expiresAt)) return "اختر تاريخ انتهاء الكروت.";
+  if (!isExpiry(input.expiresAt)) return "اختر تاريخ انتهاء الكروت.";
   return null;
 }
 
@@ -807,7 +924,7 @@ export const CARD_STATE_LABEL: Record<CardState, string> = {
 
 export function cardState(s: Standing & Reading, today: string): CardState {
   if (s.suspended) return "suspended";
-  if (s.expiresAt < today) return "expired";
+  if (isExpired(s.expiresAt, today)) return "expired";
   return cardUsed(s) ? "used" : "new";
 }
 
@@ -872,9 +989,35 @@ export type CardDesign = {
   /** Written after the price. */
   currency: string;
   fields: Record<DesignField, FieldLayout>;
+  /** How the cards are laid out on the printed A4 sheet. */
+  sheet: SheetSettings;
   createdBy: string;
   createdAt: string;
 };
+
+export type SheetSettings = {
+  /** Cards across and down one sheet; 0 fits as many as the card's size allows. */
+  columns: number;
+  rows: number;
+  /** The sheet lies on its long side. */
+  landscape: boolean;
+  /** Millimetres: the empty edge of the sheet and the space between cards. */
+  margin: number;
+  gap: number;
+  /** Thin dashed lines around each card to cut along. */
+  cutLines: boolean;
+};
+
+export const DEFAULT_SHEET: SheetSettings = {
+  columns: 0,
+  rows: 0,
+  landscape: false,
+  margin: 8,
+  gap: 2,
+  cutLines: true,
+};
+
+export const MIN_CARD = { width: 20, height: 12 } as const;
 
 export const DESIGN_SIZES = [
   { id: "small", label: "صغير — 50 × 30 مم", width: 50, height: 30 },
@@ -882,8 +1025,14 @@ export const DESIGN_SIZES = [
   { id: "large", label: "بطاقة — 85 × 54 مم", width: 85, height: 54 },
 ] as const;
 
-/** An A4 sheet in millimetres, with the edge the printer cannot reach and the gap between cards. */
-export const SHEET = { width: 210, height: 297, margin: 8, gap: 2 } as const;
+/** An A4 sheet in millimetres. */
+export const SHEET = { width: 210, height: 297 } as const;
+
+/** The sheet's size as it is printed: turned when it lies on its long side. */
+export const sheetSize = (sheet: Pick<SheetSettings, "landscape">) =>
+  sheet.landscape
+    ? { width: SHEET.height, height: SHEET.width }
+    : { width: SHEET.width, height: SHEET.height };
 
 /** A background picture is shrunk in the browser until its text form fits this length. */
 export const MAX_DESIGN_IMAGE_CHARS = 600_000;
@@ -907,6 +1056,7 @@ export function defaultDesign(managerId: number): CardDesign {
     image: "",
     labels: true,
     currency: "₪",
+    sheet: DEFAULT_SHEET,
     fields: {
       network: at(50, 15, 11),
       package: at(50, 31, 8),
@@ -929,13 +1079,24 @@ export function designError(
   const name = design.name.trim();
   if (!name) return "اكتب اسم التصميم.";
   if (name.length > 60) return "اسم التصميم حتى 60 حرفاً.";
-  const maxWidth = SHEET.width - SHEET.margin * 2;
-  const maxHeight = SHEET.height - SHEET.margin * 2;
-  if (!Number.isInteger(design.width) || design.width < 30 || design.width > maxWidth) {
-    return `عرض الكرت من 30 إلى ${maxWidth} مم.`;
+  const { sheet } = design;
+  const whole = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+  if (!whole(sheet.margin, 0, 30)) return "هامش الورقة من 0 إلى 30 مم.";
+  if (!whole(sheet.gap, 0, 20)) return "المسافة بين الكروت من 0 إلى 20 مم.";
+  if (!whole(sheet.columns, 0, 12)) return "عدد الأعمدة من 1 إلى 12.";
+  if (!whole(sheet.rows, 0, 30)) return "عدد الصفوف من 1 إلى 30.";
+  const page = sheetSize(sheet);
+  const maxWidth = page.width - sheet.margin * 2;
+  const maxHeight = page.height - sheet.margin * 2;
+  if (!whole(design.width, MIN_CARD.width, maxWidth)) {
+    return `عرض الكرت من ${MIN_CARD.width} إلى ${maxWidth} مم.`;
   }
-  if (!Number.isInteger(design.height) || design.height < 20 || design.height > maxHeight) {
-    return `ارتفاع الكرت من 20 إلى ${maxHeight} مم.`;
+  if (!whole(design.height, MIN_CARD.height, maxHeight)) {
+    return `ارتفاع الكرت من ${MIN_CARD.height} إلى ${maxHeight} مم.`;
+  }
+  const fit = sheetLayout(design);
+  if (sheet.columns > fit.columns || sheet.rows > fit.rows) {
+    return `هذا المقاس يتسع لـ ${fit.columns} عمود و${fit.rows} صف فقط في الورقة. صغّر الكرت أو قلّل العدد.`;
   }
   if (!HEX_COLOR.test(design.background)) return "اختر لون خلفية الكرت.";
   if (design.currency.length > 8) return "رمز العملة حتى 8 أحرف.";
@@ -953,13 +1114,32 @@ export function designError(
   return null;
 }
 
-/** How many cards of this size fit across and down one A4 sheet. */
-export function sheetLayout(design: Pick<CardDesign, "width" | "height">) {
+/**
+ * Cards across and down one A4 sheet: as many as fit, or the count the design asks for
+ * when that is fewer.
+ */
+export function sheetLayout(
+  design: Pick<CardDesign, "width" | "height"> & { sheet?: SheetSettings },
+) {
+  const sheet = design.sheet ?? DEFAULT_SHEET;
+  const page = sheetSize(sheet);
   const fit = (room: number, size: number) =>
-    Math.max(0, Math.floor((room - SHEET.margin * 2 + SHEET.gap) / (size + SHEET.gap)));
-  const columns = fit(SHEET.width, design.width);
-  const rows = fit(SHEET.height, design.height);
+    Math.max(0, Math.floor((room - sheet.margin * 2 + sheet.gap) / (size + sheet.gap)));
+  const most = { columns: fit(page.width, design.width), rows: fit(page.height, design.height) };
+  const columns = sheet.columns > 0 ? Math.min(sheet.columns, most.columns) : most.columns;
+  const rows = sheet.rows > 0 ? Math.min(sheet.rows, most.rows) : most.rows;
   return { columns, rows, perPage: columns * rows };
+}
+
+/** The largest whole-millimetre card that puts `columns` × `rows` cards on the sheet. */
+export function fitCardSize(sheet: SheetSettings): { width: number; height: number } {
+  const page = sheetSize(sheet);
+  const side = (room: number, count: number) =>
+    Math.floor((room - sheet.margin * 2 - sheet.gap * (count - 1)) / Math.max(1, count));
+  return {
+    width: side(page.width, sheet.columns),
+    height: side(page.height, sheet.rows),
+  };
 }
 
 /** The cards of each printed sheet, in order. */
@@ -972,11 +1152,11 @@ export function sheetPages<T>(cards: T[], perPage: number): T[][] {
 
 export type CardFace = Record<DesignField, string>;
 
-/** The words printed on one card. A package without hours prints its validity in days. */
+/** The words printed on one card. A package without a time limit prints its validity. */
 export function cardFace(
   card: Pick<Subscriber, "username" | "password">,
   price: number,
-  pkg: Pick<Package, "name" | "hours" | "days"> | undefined,
+  pkg: Pick<Package, "name" | "timeMinutes" | "validMinutes"> | undefined,
   network: string,
   currency: string,
 ): CardFace {
@@ -986,7 +1166,7 @@ export function cardFace(
     username: card.username,
     password: card.password,
     price: `${price.toLocaleString("en-US")} ${currency}`.trim(),
-    time: !pkg ? "" : pkg.hours > 0 ? timeLabel(pkg.hours) : `${pkg.days} يوم`,
+    time: !pkg ? "" : durationLabel(pkg.timeMinutes > 0 ? pkg.timeMinutes : pkg.validMinutes),
   };
 }
 
@@ -1019,4 +1199,117 @@ export function connectedAccounts<T extends Pick<Subscriber, "id" | "onlineServe
   list: T[],
 ): T[] {
   return [...new Map(list.filter((s) => s.onlineServerId !== null).map((s) => [s.id, s])).values()];
+}
+
+/** One line per card for a plain text file: "username:password", or the name alone when both match. */
+export function cardsText(cards: Pick<Subscriber, "username" | "password">[]): string {
+  return cards
+    .map((c) => (c.password === c.username ? c.username : `${c.username}:${c.password}`))
+    .join("\r\n");
+}
+
+/** Used and total memory from Linux /proc/meminfo. Cache the kernel can free is not "used". */
+export function memoryReading(meminfo: string): { usedBytes: number; totalBytes: number } | null {
+  const kb = (name: string) => {
+    const found = new RegExp(`^${name}:\\s+(\\d+) kB`, "m").exec(meminfo);
+    return found ? Number(found[1]) * 1024 : null;
+  };
+  const total = kb("MemTotal");
+  const available = kb("MemAvailable");
+  if (total === null || available === null || total <= 0) return null;
+  return { usedBytes: Math.max(0, total - available), totalBytes: total };
+}
+
+/** An open RADIUS session, as the router that holds it knows it. */
+export type OpenSession = { username: string; sessionId: string; ip: string | null };
+
+/** The attributes of a RADIUS Disconnect-Request that ends one session on a MikroTik router. */
+export function disconnectRequest(session: OpenSession): string {
+  const quote = (value: string) => `"${value.replace(/[\\"]/g, "\\$&")}"`;
+  return [
+    `User-Name = ${quote(session.username)}`,
+    ...(session.sessionId ? [`Acct-Session-Id = ${quote(session.sessionId)}`] : []),
+    ...(session.ip ? [`Framed-IP-Address = ${session.ip}`] : []),
+  ].join("\n");
+}
+
+export type Period = { from: string; to: string };
+
+/** ISO days of the periods the dashboard offers, ending today. */
+export function periodDays(kind: "today" | "yesterday" | "week" | "month", today: string): Period {
+  if (kind === "yesterday") return { from: addDays(today, -1), to: addDays(today, -1) };
+  if (kind === "week") return { from: addDays(today, -6), to: today };
+  if (kind === "month") return { from: `${today.slice(0, 8)}01`, to: today };
+  return { from: today, to: today };
+}
+
+/** Card figures of a period: what was generated and first used in it, and how the stock stands now. */
+export function cardPeriodStats(
+  cards: (Standing & Reading & Pick<Subscriber, "createdAt" | "firstUsedAt">)[],
+  period: Period,
+  now: string,
+) {
+  const inside = (day: string | null) => day !== null && day >= period.from && day <= period.to;
+  const stats = { generated: 0, activated: 0, online: 0, working: 0, expired: 0, available: 0 };
+  for (const card of cards) {
+    const state = cardState(card, now);
+    if (inside(card.createdAt)) stats.generated += 1;
+    if (inside(card.firstUsedAt)) stats.activated += 1;
+    if (card.onlineServerId !== null) stats.online += 1;
+    if (state === "used") stats.working += 1;
+    if (state === "expired") stats.expired += 1;
+    if (state === "new") stats.available += 1;
+  }
+  return stats;
+}
+
+/** How many accounts were added on each of the last `days` days, oldest first. */
+export function dailyCounts(
+  list: Pick<Subscriber, "createdAt">[],
+  today: string,
+  days = 14,
+): { day: string; count: number }[] {
+  const tally = new Map<string, number>();
+  for (const s of list) tally.set(s.createdAt, (tally.get(s.createdAt) ?? 0) + 1);
+  return Array.from({ length: days }, (_, i) => {
+    const day = addDays(today, i - days + 1);
+    return { day, count: tally.get(day) ?? 0 };
+  });
+}
+
+/** "YYYY-MM-DDTHH:MM" as a clock in `timeZone` shows the instant `ms`; UTC when the zone is unknown. */
+function zoneClock(ms: number, timeZone: string): string {
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(ms));
+    const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+    return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+  } catch {
+    return new Date(ms).toISOString().slice(0, 16);
+  }
+}
+
+/** An account's end as the platform's own clock shows it, for a date-and-time box. */
+export function toZone(expiresAt: string, timeZone: string): string {
+  // A day-long end is shown as that day's last minute.
+  return zoneClock(expiryMs(expiresAt) - (expiresAt.length === 10 ? 60_000 : 0), timeZone);
+}
+
+/** The UTC minute of a date and time typed on the platform's own clock. */
+export function fromZone(local: string, timeZone: string): string {
+  const guess = Date.parse(`${local}:00Z`);
+  const ahead = Date.parse(`${zoneClock(guess, timeZone)}:00Z`) - guess;
+  return new Date(guess - ahead).toISOString().slice(0, 16);
+}
+
+/** "2027-01-10" for a day-long end, "2027-01-10 14:30" for an exact one, on the platform's clock. */
+export function expiryLabel(expiresAt: string, timeZone: string): string {
+  return expiresAt.length === 10 ? expiresAt : toZone(expiresAt, timeZone).replace("T", " ");
 }

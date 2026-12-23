@@ -22,6 +22,7 @@ import {
   deletePackage,
   deleteServer,
   deleteSubscribers,
+  disconnectSubscribers as disconnectSubscribersFn,
   patchSubscribers as patchSubscribersFn,
   saveDesign as saveDesignFn,
   savePackage as savePackageFn,
@@ -31,7 +32,12 @@ import {
   updateManager as updateManagerFn,
   updateServerState,
 } from "@/lib/platform.functions";
-import type { Boot, CredentialsResult, SaveResult } from "@/lib/platform.types";
+import type {
+  Boot,
+  CredentialsResult,
+  DisconnectResult,
+  SaveResult,
+} from "@/lib/platform.types";
 import {
   demoBatches,
   demoDesigns,
@@ -93,7 +99,15 @@ export type ManagerChange = Partial<
 export type PackageDraft = Omit<Package, "id"> & { id: number | null };
 export type SubscriberInput = Omit<
   Subscriber,
-  "id" | "onlineServerId" | "ip" | "usedBytes" | "batchId" | "lockMac"
+  | "id"
+  | "onlineServerId"
+  | "ip"
+  | "usedBytes"
+  | "usedSeconds"
+  | "firstUsedAt"
+  | "createdAt"
+  | "batchId"
+  | "lockMac"
 > & {
   id: number | null;
 };
@@ -145,6 +159,8 @@ type DemoStore = {
     patch: Partial<Pick<Subscriber, "suspended" | "expiresAt">>,
   ) => void;
   removeSubscribers: (ids: number[]) => void;
+  /** Ends the sessions these accounts have open now; they may log in again unless stopped. */
+  disconnectSubscribers: (ids: number[]) => Promise<DisconnectResult>;
   createBatch: (input: BatchInput) => Refusal;
   removeBatch: (id: number) => void;
   /** Saves a design; `id` 0 adds a new one. */
@@ -207,6 +223,9 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     freeradius: true,
     accounting: true,
     tunnel: true,
+    ipsec: true,
+    database: true,
+    web: true,
   });
 
   // Fresh records from the server (after sign-in or a refused save) replace the shown ones.
@@ -243,6 +262,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     saveSubscriber: useServerFn(saveSubscriberFn),
     patchSubscribers: useServerFn(patchSubscribersFn),
     deleteSubscribers: useServerFn(deleteSubscribers),
+    disconnectSubscribers: useServerFn(disconnectSubscribersFn),
     createBatch: useServerFn(createBatchFn),
     deleteBatch: useServerFn(deleteBatch),
     saveDesign: useServerFn(saveDesignFn),
@@ -448,7 +468,16 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         if (status.state !== "running") return status.reason;
       }
       const id = input.id ?? accounts.reduce((max, s) => Math.max(max, s.id), 0) + 1;
-      const fresh = { batchId: null, lockMac: false, onlineServerId: null, ip: null, usedBytes: 0 };
+      const fresh = {
+        batchId: null,
+        lockMac: false,
+        onlineServerId: null,
+        ip: null,
+        usedBytes: 0,
+        usedSeconds: 0,
+        firstUsedAt: null,
+        createdAt: isoToday(),
+      };
       setSubscribers((list) =>
         input.id === null
           ? [{ ...input, ...fresh, id }, ...list]
@@ -521,11 +550,15 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
           mobile: "",
           address: "",
           notes: "",
+          staticIp: "",
+          createdAt: isoToday(),
           batchId,
           lockMac: input.lockMac,
           onlineServerId: null,
           ip: null,
           usedBytes: 0,
+          usedSeconds: 0,
+          firstUsedAt: null,
         })),
         ...list,
       ]);
@@ -574,6 +607,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
               labels: input.labels,
               currency: input.currency,
               fields: input.fields,
+              sheet: input.sheet,
             },
           }),
         true,
@@ -610,8 +644,29 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       saveSubscriber,
       patchSubscribers: (ids, patch) => {
         if (ids.length === 0) return;
-        setSubscribers((list) => list.map((s) => (ids.includes(s.id) ? { ...s, ...patch } : s)));
-        persist((fns) => fns.patchSubscribers({ data: { ids, ...patch } }));
+        // A stopped account loses the session it has open; the server ends it on the router.
+        const cut = patch.suspended === true ? { onlineServerId: null, ip: null } : {};
+        setSubscribers((list) =>
+          list.map((s) => (ids.includes(s.id) ? { ...s, ...patch, ...cut } : s)),
+        );
+        persist((fns) => fns.patchSubscribers({ data: { ids, ...patch } }), patch.suspended === true);
+      },
+      disconnectSubscribers: async (ids) => {
+        if (ids.length === 0) return { ok: true, done: 0 };
+        if (!live) {
+          const done = accounts.filter((s) => ids.includes(s.id) && s.onlineServerId !== null);
+          setSubscribers((list) =>
+            list.map((s) => (ids.includes(s.id) ? { ...s, onlineServerId: null, ip: null } : s)),
+          );
+          return { ok: true, done: done.length };
+        }
+        try {
+          const result = await sendRef.current.disconnectSubscribers({ data: { ids } });
+          await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
+          return result;
+        } catch {
+          return { ok: false, error: "تعذّر الاتصال بالخادم، لم يُرسل طلب الفصل." };
+        }
       },
       removeSubscribers: (ids) => {
         if (ids.length === 0) return;
@@ -664,6 +719,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       packages,
       subscribers,
       cards,
+      accounts,
+      queryClient,
       batches,
       designs,
       saveDesign,

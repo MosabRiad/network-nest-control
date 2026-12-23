@@ -3,8 +3,12 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowRight,
   CircleCheck,
+  Download,
   FileSpreadsheet,
+  FileText,
+  FileType,
   Layers,
+  PlugZap,
   Plus,
   Printer,
   Ticket,
@@ -14,17 +18,27 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
+import { cardsPdf } from "./card-pdf";
 import {
   CARD_STATE_LABEL,
   MAX_BATCH_CARDS,
   SERVICE_LABEL,
-  addDays,
+  addMinutes,
+  cardFace,
   cardState,
   cardUsed,
+  cardsText,
+  clockLabel,
+  defaultDesign,
+  durationLabel,
+  expiryLabel,
   formatBytes,
+  isoNow,
   isoToday,
+  sheetLayout,
   speedLabel,
   timeLabel,
+  timeLeft,
   toCsv,
   type BatchInput,
   type CardBatch,
@@ -35,7 +49,17 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
-import { Badge, EmptyState, FormSelect, Kpi, Meter, NumberInput, Tabs, type Tone } from "./ui";
+import {
+  Badge,
+  EmptyState,
+  ExpiryInput,
+  FormSelect,
+  Kpi,
+  Meter,
+  NumberInput,
+  Tabs,
+  type Tone,
+} from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 
@@ -50,18 +74,186 @@ export const CARD_TABS = ["all", "new", "used", "expired", "suspended"] as const
 export type CardTab = (typeof CARD_TABS)[number];
 const tabLabel: Record<CardTab, string> = { all: "كل الكروت", ...CARD_STATE_LABEL };
 
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+function download(name: string, file: Blob) {
+  const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
   link.click();
-  URL.revokeObjectURL(url);
+  // The browser starts the download first; freeing the address at once can cancel it.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/**
+ * Downloads a batch's cards in one of three forms: a printable PDF drawn with a chosen
+ * design, an Excel sheet, or a plain text list. `batch` is undefined while a batch that was
+ * just generated is still being saved.
+ */
+function BatchDownload({
+  batch,
+  fresh,
+  onClose,
+}: {
+  batch: CardBatch | undefined;
+  fresh: boolean;
+  onClose: () => void;
+}) {
+  const { cards, designs, packages, managers, settings } = useDemo();
+  const [designId, setDesignId] = useState<number | null>(null);
+  const [show, setShow] = useState<"new" | "all">("new");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const now = isoNow();
+  const day = isoToday();
+  const all = batch ? cards.filter((c) => c.batchId === batch.id).sort((a, b) => a.id - b.id) : [];
+  const list = show === "new" ? all.filter((c) => cardState(c, now) === "new") : all;
+  const own = batch ? designs.filter((d) => d.managerId === batch.managerId) : [];
+  const basic = { ...defaultDesign(batch?.managerId ?? 0), name: "التصميم الأساسي" };
+  const design = own.find((d) => d.id === designId) ?? (designId === 0 ? basic : (own[0] ?? basic));
+  const pkg = packages.find((p) => p.id === batch?.packageId);
+  const network = managers.find((m) => m.id === batch?.managerId)?.network ?? "";
+  const { perPage } = sheetLayout(design);
+  const file = (ending: string) => `cards-${batch?.name ?? "batch"}-${day}.${ending}`;
+  const none = list.length === 0;
+
+  const pdf = async () => {
+    if (!batch) return;
+    setError(null);
+    setBusy("جارٍ تجهيز ملف PDF…");
+    try {
+      const faces = list.map((c) => cardFace(c, batch.price, pkg, network, design.currency));
+      const made = await cardsPdf(design, faces, (done, total) =>
+        setBusy(`جارٍ رسم الورقة ${n(done)} من ${n(total)}…`),
+      );
+      download(file("pdf"), made);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : "تعذّر تجهيز ملف PDF.");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const excel = () => {
+    if (!batch) return;
+    const csv = toCsv([
+      ["اسم المستخدم", "كلمة المرور", "الدفعة", "الباقة", "السعر", "الحالة", "ينتهي في"],
+      ...list.map((c) => [
+        c.username,
+        c.password,
+        batch.name,
+        pkg?.name ?? "",
+        String(batch.price),
+        CARD_STATE_LABEL[cardState(c, now)],
+        expiryLabel(c.expiresAt, settings.timezone),
+      ]),
+    ]);
+    download(file("csv"), new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  };
+  const plain = () =>
+    download(file("txt"), new Blob([cardsText(list)], { type: "text/plain;charset=utf-8" }));
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent dir="rtl">
+        <DialogTitle>
+          {fresh ? "تم توليد الدفعة" : "تنزيل الكروت"}
+          {batch ? ` «${batch.name}»` : ""}
+        </DialogTitle>
+        <DialogDescription>
+          اختر صيغة الملف: PDF جاهز للطباعة بالتصميم الذي تختاره، أو Excel، أو نص بسيط.
+        </DialogDescription>
+        {!batch || all.length === 0 ? (
+          <p className="help-copy" role="status">
+            جارٍ حفظ الكروت في الريديس…
+          </p>
+        ) : (
+          <div className="edit-form">
+            <div className="form-grid">
+              <FormSelect
+                label="تصميم ملف PDF"
+                value={String(design.id)}
+                onChange={(v) => setDesignId(Number(v))}
+                options={[
+                  ...own.map((d) => ({ value: String(d.id), label: d.name })),
+                  { value: "0", label: basic.name },
+                ]}
+              />
+              <FormSelect
+                label="الكروت"
+                value={show}
+                onChange={(v) => setShow(v === "all" ? "all" : "new")}
+                options={[
+                  { value: "new", label: "الكروت الجديدة فقط" },
+                  { value: "all", label: "كل كروت الدفعة" },
+                ]}
+              />
+            </div>
+            <p className="table-count" data-testid="download-summary" style={{ padding: 0 }}>
+              {n(list.length)} كرت · {n(perPage)} كرت في ورقة A4 ·{" "}
+              {n(perPage > 0 ? Math.ceil(list.length / perPage) : 0)} ورقة
+            </p>
+            <div className="download-options">
+              <button
+                type="button"
+                className="download-option"
+                disabled={none || busy !== null || perPage === 0}
+                onClick={() => void pdf()}
+              >
+                <FileType size={22} />
+                <strong>PDF حسب التصميم</strong>
+                <small>أوراق A4 جاهزة للطباعة</small>
+              </button>
+              <button
+                type="button"
+                className="download-option"
+                disabled={none || busy !== null}
+                onClick={excel}
+              >
+                <FileSpreadsheet size={22} />
+                <strong>Excel (CSV)</strong>
+                <small>جدول بكل بيانات الكروت</small>
+              </button>
+              <button
+                type="button"
+                className="download-option"
+                disabled={none || busy !== null}
+                onClick={plain}
+              >
+                <FileText size={22} />
+                <strong>نص TXT</strong>
+                <small dir="ltr">username:password</small>
+              </button>
+            </div>
+            {busy && (
+              <p className="form-success" role="status">
+                {busy}
+              </p>
+            )}
+            {none && <p className="help-copy">لا توجد كروت جديدة في الدفعة. اختر «كل كروت الدفعة».</p>}
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+        )}
+        <div className="button-row">
+          {batch && (
+            <Link to="/cards" search={{ batch: batch.id }} className="secondary-button" onClick={onClose}>
+              عرض الكروت
+            </Link>
+          )}
+          <button className="secondary-button" disabled={busy !== null} onClick={onClose}>
+            إغلاق
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 export function CardsPage() {
   const store = useDemo();
-  const { managers, packages, cards, batches, session } = store;
+  const { managers, packages, cards, batches, session, settings, saveError } = store;
   const { batch: asked, tab: askedTab } = useSearch({ from: "/cards" });
   const navigate = useNavigate({ from: "/cards" });
   const ownerView = session.user?.role === "manager" || session.label !== null;
@@ -69,7 +261,10 @@ export function CardsPage() {
   const [network, setNetwork] = useState("all");
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<CardBatch | null>(null);
-  const today = isoToday();
+  // The batch whose download window is open; `made` is one that was just generated.
+  const [downloading, setDownloading] = useState<number | null>(null);
+  const [made, setMade] = useState<{ managerId: number; name: string } | null>(null);
+  const today = isoNow();
   const scope = own?.id ?? (network === "all" ? undefined : Number(network));
   const shown = batches.filter((b) => scope === undefined || b.managerId === scope);
   const scoped = cards.filter((c) => scope === undefined || c.managerId === scope);
@@ -78,22 +273,19 @@ export function CardsPage() {
   const networkOf = (id: number) => managers.find((m) => m.id === id)?.network ?? "—";
   const opened = batches.find((b) => b.id === asked);
 
-  const exportBatch = (batch: CardBatch, list: Subscriber[]) =>
-    download(
-      `cards-${batch.id}-${today}.csv`,
-      toCsv([
-        ["اسم المستخدم", "كلمة المرور", "الدفعة", "الباقة", "السعر", "الحالة", "ينتهي في"],
-        ...list.map((c) => [
-          c.username,
-          c.password,
-          batch.name,
-          packageOf(batch.packageId)?.name ?? "",
-          String(batch.price),
-          CARD_STATE_LABEL[cardState(c, today)],
-          c.expiresAt,
-        ]),
-      ]),
-    );
+  const madeBatch = made
+    ? batches.find((b) => b.managerId === made.managerId && b.name === made.name)
+    : undefined;
+  const downloads =
+    made && !(saveError && !madeBatch) ? (
+      <BatchDownload batch={madeBatch} fresh onClose={() => setMade(null)} />
+    ) : downloading !== null ? (
+      <BatchDownload
+        batch={batches.find((b) => b.id === downloading)}
+        fresh={false}
+        onClose={() => setDownloading(null)}
+      />
+    ) : null;
 
   const confirmRemove = (
     <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
@@ -136,9 +328,10 @@ export function CardsPage() {
               replace: true,
             })
           }
-          onExport={(list) => exportBatch(opened, list)}
+          onDownload={() => setDownloading(opened.id)}
           onRemove={() => setRemoving(opened)}
         />
+        {downloads}
         {confirmRemove}
       </DashboardShell>
     );
@@ -217,7 +410,7 @@ export function CardsPage() {
                           <strong>{pkg?.name ?? "—"}</strong>
                           {pkg && (
                             <small>
-                              <span dir="ltr">{speedLabel(pkg)}</span> · {timeLabel(pkg.hours)}
+                              <span dir="ltr">{speedLabel(pkg)}</span> · {timeLabel(pkg.timeMinutes)}
                             </small>
                           )}
                         </div>
@@ -235,7 +428,7 @@ export function CardsPage() {
                         </div>
                       </td>
                       <td className="date-cell" dir="ltr">
-                        {list[0]?.expiresAt ?? "—"}
+                        {list[0] ? expiryLabel(list[0].expiresAt, settings.timezone) : "—"}
                       </td>
                       <td>
                         <div className="row-actions">
@@ -253,11 +446,11 @@ export function CardsPage() {
                           </Link>
                           <button
                             className="text-link"
-                            aria-label={`تصدير ${b.name}`}
-                            onClick={() => exportBatch(b, list)}
+                            aria-label={`تنزيل ${b.name}`}
+                            onClick={() => setDownloading(b.id)}
                           >
-                            <FileSpreadsheet size={14} />
-                            تصدير
+                            <Download size={14} />
+                            تنزيل
                           </button>
                           <button
                             className="text-link text-danger"
@@ -279,7 +472,7 @@ export function CardsPage() {
           <EmptyState
             icon={Ticket}
             title="لا توجد دفعات كروت بعد"
-            text="اختر الباقة والعدد وطول اسم المستخدم، فتتولّد الكروت جاهزة للبيع والتصدير إلى Excel."
+            text="اختر الباقة والعدد وطول اسم المستخدم، فتتولّد الكروت جاهزة للبيع والتنزيل PDF أو Excel أو نصاً."
           >
             <button
               className="primary-button"
@@ -293,8 +486,16 @@ export function CardsPage() {
         )}
       </section>
       {creating && (
-        <BatchForm managerId={scope ?? managers[0]?.id ?? 0} onClose={() => setCreating(false)} />
+        <BatchForm
+          managerId={scope ?? managers[0]?.id ?? 0}
+          onClose={() => setCreating(false)}
+          onMade={(batch) => {
+            setCreating(false);
+            setMade(batch);
+          }}
+        />
       )}
+      {downloads}
       {confirmRemove}
     </DashboardShell>
   );
@@ -305,20 +506,25 @@ function BatchCards({
   list,
   tab,
   onTab,
-  onExport,
+  onDownload,
   onRemove,
 }: {
   batch: CardBatch;
   list: Subscriber[];
   tab: CardTab;
   onTab: (tab: CardTab) => void;
-  onExport: (list: Subscriber[]) => void;
+  onDownload: () => void;
   onRemove: () => void;
 }) {
   const store = useDemo();
-  const { packages, servers } = store;
+  const { packages, servers, settings } = store;
   const [q, setQ] = useState("");
-  const today = isoToday();
+  const [kicked, setKicked] = useState<string | null>(null);
+  const today = isoNow();
+  const kick = async (id: number) => {
+    const result = await store.disconnectSubscribers([id]);
+    setKicked(result.ok ? (result.done > 0 ? "تم فصل الكرت عن الشبكة." : "لا توجد جلسة مفتوحة لفصلها.") : result.error);
+  };
   const pkg = packages.find((p) => p.id === batch.packageId);
   const first = list[0];
   const word = q.trim().toLowerCase();
@@ -345,9 +551,9 @@ function BatchCards({
           <Printer size={16} />
           طباعة الكروت
         </Link>
-        <button className="secondary-button" onClick={() => onExport(rows)} disabled={!rows.length}>
-          <FileSpreadsheet size={16} />
-          تصدير Excel
+        <button className="secondary-button" onClick={onDownload} disabled={!list.length}>
+          <Download size={16} />
+          تنزيل
         </button>
         <button
           className="secondary-button"
@@ -373,11 +579,15 @@ function BatchCards({
         </div>
         <div>
           <dt>الوقت</dt>
-          <dd>{pkg ? timeLabel(pkg.hours) : "—"}</dd>
+          <dd>{pkg ? timeLabel(pkg.timeMinutes) : "—"}</dd>
+        </div>
+        <div>
+          <dt>الصلاحية</dt>
+          <dd>{pkg ? durationLabel(pkg.validMinutes) : "—"}</dd>
         </div>
         <div>
           <dt>ينتهي في</dt>
-          <dd dir="ltr">{first?.expiresAt ?? "—"}</dd>
+          <dd dir="ltr">{first ? expiryLabel(first.expiresAt, settings.timezone) : "—"}</dd>
         </div>
         <div>
           <dt>النوع</dt>
@@ -407,6 +617,11 @@ function BatchCards({
         <div className="table-toolbar">
           <SearchField value={q} onChange={setQ} placeholder="ابحث باسم المستخدم" />
         </div>
+        {kicked && (
+          <p className="form-success" role="status" style={{ margin: "0 18px 12px" }}>
+            {kicked}
+          </p>
+        )}
         <p className="table-count">اجمالي النتائج ({n(rows.length)}) صف</p>
         <div className="table-scroll">
           <table>
@@ -417,12 +632,14 @@ function BatchCards({
                 <th>الحالة</th>
                 <th>الجهاز (ماك)</th>
                 <th>الاستهلاك</th>
+                <th>الوقت</th>
                 <th>إجراءات</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((c) => {
                 const state = cardState(c, today);
+                const left = timeLeft(pkg, c.usedSeconds);
                 return (
                   <tr key={c.id}>
                     <td dir="ltr" className="code-cell">
@@ -438,6 +655,14 @@ function BatchCards({
                     <td dir="ltr">{c.mac || (c.lockMac ? "أول جهاز" : "—")}</td>
                     <td dir="ltr">{formatBytes(c.usedBytes)}</td>
                     <td>
+                      <div className="owner-cell">
+                        <strong dir="ltr">{clockLabel(c.usedSeconds)}</strong>
+                        <small>
+                          {left === null ? "بلا حد للوقت" : `المتبقي ${clockLabel(left)}`}
+                        </small>
+                      </div>
+                    </td>
+                    <td>
                       <div className="row-actions">
                         <button
                           className="text-link"
@@ -446,6 +671,16 @@ function BatchCards({
                         >
                           {c.suspended ? "تفعيل" : "إيقاف"}
                         </button>
+                        {c.onlineServerId !== null && (
+                          <button
+                            className="text-link"
+                            aria-label={`فصل ${c.username}`}
+                            onClick={() => void kick(c.id)}
+                          >
+                            <PlugZap size={14} />
+                            فصل
+                          </button>
+                        )}
                         <button
                           className="text-link text-danger"
                           aria-label={`حذف ${c.username}`}
@@ -471,10 +706,19 @@ function BatchCards({
 
 const services: ServiceType[] = ["hotspot", "pppoe", "any"];
 
-function BatchForm({ managerId, onClose }: { managerId: number; onClose: () => void }) {
+function BatchForm({
+  managerId,
+  onClose,
+  onMade,
+}: {
+  managerId: number;
+  onClose: () => void;
+  /** The batch was accepted: the page offers its files for download. */
+  onMade: (batch: { managerId: number; name: string }) => void;
+}) {
   const { managers, servers, packages, session, createBatch } = useDemo();
   const ownerView = session.user?.role === "manager" || session.label !== null;
-  const today = isoToday();
+  const today = isoNow();
   const start = packages.find((p) => p.managerId === managerId);
   const [draft, setDraft] = useState<BatchInput>({
     managerId,
@@ -492,7 +736,7 @@ function BatchForm({ managerId, onClose }: { managerId: number; onClose: () => v
     samePassword: false,
     fixedPassword: "",
     lockMac: false,
-    expiresAt: addDays(today, start?.days ?? 30),
+    expiresAt: addMinutes(today, start?.validMinutes ?? 43_200),
   });
   const [error, setError] = useState<string | null>(null);
   const own = packages.filter((p) => p.managerId === draft.managerId);
@@ -506,7 +750,7 @@ function BatchForm({ managerId, onClose }: { managerId: number; onClose: () => v
       packageId,
       price: pkg?.price ?? 0,
       serverId: pkg?.serverId ?? null,
-      expiresAt: addDays(today, pkg?.days ?? 30),
+      expiresAt: addMinutes(today, pkg?.validMinutes ?? 43_200),
     });
   };
   return (
@@ -523,7 +767,7 @@ function BatchForm({ managerId, onClose }: { managerId: number; onClose: () => v
             e.preventDefault();
             const problem = createBatch({ ...draft, prefix: draft.prefix.trim() });
             if (problem) setError(problem);
-            else onClose();
+            else onMade({ managerId: draft.managerId, name: draft.name.trim() });
           }}
         >
           {own.length === 0 && (
@@ -562,7 +806,7 @@ function BatchForm({ managerId, onClose }: { managerId: number; onClose: () => v
               onChange={(v) => pickPackage(Number(v))}
               options={own.map((p) => ({
                 value: String(p.id),
-                label: `${p.name} — ${speedLabel(p)} — ${timeLabel(p.hours)} — ${p.days} يوم`,
+                label: `${p.name} — ${speedLabel(p)} — ${timeLabel(p.timeMinutes)} — ${durationLabel(p.validMinutes)}`,
               }))}
             />
             <label>
@@ -608,14 +852,8 @@ function BatchForm({ managerId, onClose }: { managerId: number; onClose: () => v
               ]}
             />
             <label>
-              تاريخ الانتهاء
-              <input
-                required
-                type="date"
-                dir="ltr"
-                value={draft.expiresAt}
-                onChange={(e) => set({ expiresAt: e.target.value })}
-              />
+              تاريخ ووقت انتهاء الكروت
+              <ExpiryInput value={draft.expiresAt} onChange={(expiresAt) => set({ expiresAt })} />
             </label>
             <label>
               بادئة (اختياري)

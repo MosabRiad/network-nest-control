@@ -1,7 +1,23 @@
-import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowUpLeft, Cpu, Server, UserCheck, UserCog, Users, Wifi } from "lucide-react";
-import { useHost } from "./host";
-import { isoToday, managerSummary, subscriberStats } from "./rules";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  ArrowUpLeft,
+  Server,
+  Ticket,
+  TriangleAlert,
+  UserCheck,
+  UserCog,
+  Users,
+  Wifi,
+} from "lucide-react";
+import {
+  CardInsights,
+  HostResources,
+  LatestSubscribers,
+  NewSubscribersChart,
+  QuickSetup,
+} from "./insights";
+import { daysLeft, isoNow, isoToday, managerSummary, subscriberStats } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import {
@@ -18,24 +34,52 @@ import {
 const n = (value: number) => value.toLocaleString("en-US");
 
 export function Overview() {
-  const { managers, plans, servers, subscribers } = useDemo();
-  const host = useHost();
+  const { managers, plans, servers, subscribers, cards, packages } = useDemo();
+  const search = useSearch({ from: "/dashboard" });
+  const navigate = useNavigate({ from: "/dashboard" });
   const today = isoToday();
   const summaries = managers.map((m) => ({
     manager: m,
     ...managerSummary(m, plans, servers, subscribers, today),
   }));
-  const stats = subscriberStats(subscribers, today);
+  const stats = subscriberStats(subscribers, isoNow());
+  // What needs the administration's eye now: accounts about to end or stopped, routers that are down.
+  const alerts = [
+    ...summaries.flatMap(({ manager, status }) => {
+      const left = daysLeft(manager.expiresAt, today);
+      if (status.state !== "running") return [{ key: `m${manager.id}`, title: manager.network, text: status.reason }];
+      if (left <= 7) {
+        return [{ key: `m${manager.id}`, title: manager.network, text: `ينتهي اشتراك ${manager.name} خلال ${left} يوم.` }];
+      }
+      return [];
+    }),
+    ...servers
+      .filter((s) => s.ping === null || s.state === "موقوف")
+      .map((s) => ({
+        key: `s${s.id}`,
+        title: s.name,
+        text: s.state === "موقوف" ? "السيرفر موقوف من الإدارة." : "الراوتر لا يردّ عبر النفق.",
+      })),
+  ];
   const connected = servers.filter((s) => s.ping !== null && s.state !== "موقوف").length;
   const attention = summaries.filter((s) => s.status.state !== "running").length;
   return (
     <DashboardShell>
       <PageHeading title="الرئيسية" description="حالة المدراء والسيرفرات والمشتركين في لمحة واحدة.">
-        <Link to="/servers" className="primary-button">
+        <Link to="/managers" className="secondary-button">
+          <UserCog size={17} />
+          إضافة مدير
+        </Link>
+        <Link to="/servers" className="secondary-button">
           <Server size={17} />
-          السيرفرات
+          إضافة سيرفر
+        </Link>
+        <Link to="/cards" className="primary-button">
+          <Ticket size={17} />
+          توليد كروت
         </Link>
       </PageHeading>
+      <QuickSetup scope={null} />
       <RouterRefresh />
       <div className="kpi-grid">
         <Kpi
@@ -53,9 +97,38 @@ export function Overview() {
         <Kpi label="المشتركون" value={n(stats.total)} icon={Users} tone="violet" />
         <Kpi label="المشتركون النشطون" value={n(stats.active)} icon={UserCheck} tone="orange" />
         <Kpi label="المتصلون الآن" value={n(stats.online)} icon={Wifi} tone="pink" />
-        <Kpi label="معالج الخادم" value={host.cpu} icon={Cpu} />
+        <Kpi label="الكروت" value={n(cards.length)} icon={Ticket} />
       </div>
-      <section className="panel">
+      <HostResources />
+      {alerts.length > 0 && (
+        <section className="panel insight-panel" aria-label="تنبيهات">
+          <div className="panel-header">
+            <div>
+              <h2>تحتاج متابعة</h2>
+              <p>{alerts.length} تنبيه على الشبكات والسيرفرات</p>
+            </div>
+          </div>
+          <ul className="alert-list">
+            {alerts.map((a) => (
+              <li key={a.key}>
+                <TriangleAlert size={16} />
+                <strong dir="auto">{a.title}</strong>
+                <span>{a.text}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <CardInsights
+        cards={cards}
+        search={search}
+        onSearch={(next) => void navigate({ to: ".", search: next, replace: true, resetScroll: false })}
+      />
+      <div className="insight-columns">
+        <NewSubscribersChart list={subscribers} />
+        <LatestSubscribers list={subscribers} packages={packages} />
+      </div>
+      <section className="panel" style={{ marginTop: 22 }}>
         <div className="panel-header">
           <div>
             <h2>ريديس كل شبكة</h2>

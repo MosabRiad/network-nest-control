@@ -5,6 +5,7 @@ import {
   canAddSubscriber,
   cardUsed,
   generateCards,
+  isoNow,
   isoToday,
   normalizeMac,
   packageError,
@@ -15,6 +16,7 @@ import {
   type BatchInput,
   type CardBatch,
   type Manager,
+  type OpenSession,
   type Package,
   type Plan,
   type ServerState,
@@ -24,7 +26,8 @@ import {
 } from "@/components/dashboard/rules";
 import { readUser } from "./auth.server";
 import { db, hasRadius, radiusDb } from "./db.server";
-import type { SaveResult, UsageResult } from "./platform.types";
+import type { DisconnectResult, SaveResult, UsageResult } from "./platform.types";
+import { disconnectSession } from "./routers.server";
 
 type PackageRow = {
   id: number;
@@ -32,8 +35,8 @@ type PackageRow = {
   name: string;
   down_mbps: number;
   up_mbps: number;
-  days: number;
-  hours: number;
+  valid_minutes: number;
+  time_minutes: number;
   server_id: number | null;
   price: string;
 };
@@ -62,6 +65,8 @@ type SubscriberRow = {
   mobile: string;
   address: string;
   notes: string;
+  static_ip: string;
+  created_at: string;
   batch_id: number | null;
   lock_mac: boolean;
 };
@@ -73,8 +78,8 @@ const toPackage = (row: PackageRow): Package => ({
   name: row.name,
   downMbps: row.down_mbps,
   upMbps: row.up_mbps,
-  days: row.days,
-  hours: row.hours,
+  validMinutes: row.valid_minutes,
+  timeMinutes: row.time_minutes,
   serverId: row.server_id,
   price: Number(row.price),
 });
@@ -88,8 +93,17 @@ const toBatch = (row: BatchRow): CardBatch => ({
   createdAt: row.created_at,
 });
 
-const PACKAGE_COLUMNS = `id::int as id, manager_id::int as manager_id, name, down_mbps, up_mbps, days,
-  hours, server_id::int as server_id, price::text as price`;
+const PACKAGE_COLUMNS = `id::int as id, manager_id::int as manager_id, name, down_mbps, up_mbps,
+  valid_minutes, time_minutes, server_id::int as server_id, price::text as price`;
+
+const SUBSCRIBER_COLUMNS = `s.id::int as id, s.manager_id::int as manager_id,
+  s.package_id::int as package_id, s.server_id::int as server_id, s.service, s.username,
+  s.password, s.first_name, s.last_name, s.sessions, s.mac, s.expires_at, s.suspended, s.mobile,
+  s.address, s.notes, s.static_ip, to_char(s.created_at, 'YYYY-MM-DD') as created_at,
+  s.batch_id::int as batch_id, s.lock_mac`;
+
+/** Minutes this server's clock is ahead of UTC; FreeRADIUS on the same machine reads dates in it. */
+const serverOffset = (ms: number) => -new Date(ms).getTimezoneOffset();
 
 const toSubscriber = (row: SubscriberRow): Subscriber => ({
   id: row.id,
@@ -108,26 +122,28 @@ const toSubscriber = (row: SubscriberRow): Subscriber => ({
   mobile: row.mobile,
   address: row.address,
   notes: row.notes,
+  staticIp: row.static_ip,
+  createdAt: row.created_at,
   batchId: row.batch_id,
   lockMac: row.lock_mac,
   onlineServerId: null,
   ip: null,
   usedBytes: 0,
+  usedSeconds: 0,
+  firstUsedAt: null,
 });
 
 const routerState = (state: RouterRow["state"]): ServerState =>
   state === "stopped" ? "موقوف" : state === "pending" ? "بانتظار الربط" : "مقبول";
 
 async function readSubscribers(scope: number | null, ids?: number[]): Promise<Subscriber[]> {
-  const rows = await db()<SubscriberRow[]>`
-    select id::int as id, manager_id::int as manager_id, package_id::int as package_id,
-           server_id::int as server_id, service, username, password, first_name, last_name,
-           sessions, mac, to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, mobile,
-           address, notes, batch_id::int as batch_id, lock_mac
-    from subscribers
-    where (${scope}::bigint is null or manager_id = ${scope})
-      and (${ids ?? null}::bigint[] is null or id = any(${ids ?? null}::bigint[]))
-    order by id desc`;
+  const sql = db();
+  const rows = await sql<SubscriberRow[]>`
+    select ${sql.unsafe(SUBSCRIBER_COLUMNS)}
+    from subscribers s
+    where (${scope}::bigint is null or s.manager_id = ${scope})
+      and (${ids ?? null}::bigint[] is null or s.id = any(${ids ?? null}::bigint[]))
+    order by s.id desc`;
   return rows.map(toSubscriber);
 }
 
@@ -140,23 +156,30 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
     const open = await radius<{ username: string; nas: string | null; ip: string | null }[]>`
       select username, host(nasipaddress) as nas, host(framedipaddress) as ip
       from radacct where acctstoptime is null and username = any(${names})`;
-    const used = await radius<{ username: string; bytes: string }[]>`
+    const used = await radius<
+      { username: string; bytes: string; seconds: string; first: string | null }[]
+    >`
       select username,
-             sum(coalesce(acctinputoctets, 0) + coalesce(acctoutputoctets, 0))::text as bytes
+             sum(coalesce(acctinputoctets, 0) + coalesce(acctoutputoctets, 0))::text as bytes,
+             sum(coalesce(acctsessiontime, 0))::text as seconds,
+             to_char(min(acctstarttime) at time zone 'UTC', 'YYYY-MM-DD') as first
       from radacct where username = any(${names}) group by username`;
     const routers = await db()<{ id: number; ip: string }[]>`
       select id::int as id, host(tunnel_ip) as ip from servers
       where ${scope}::bigint is null or manager_id = ${scope}`;
     const routerByIp = new Map(routers.map((r) => [r.ip, r.id]));
     const session = new Map(open.map((o) => [o.username, o]));
-    const bytes = new Map(used.map((u) => [u.username, Number(u.bytes)]));
+    const usage = new Map(used.map((u) => [u.username, u]));
     return list.map((s) => {
       const now = session.get(s.username);
+      const total = usage.get(s.username);
       return {
         ...s,
         onlineServerId: now ? (routerByIp.get(now.nas ?? "") ?? s.serverId ?? 0) : null,
         ip: now?.ip ?? null,
-        usedBytes: bytes.get(s.username) ?? 0,
+        usedBytes: Number(total?.bytes ?? 0),
+        usedSeconds: Number(total?.seconds ?? 0),
+        firstUsedAt: total?.first ?? null,
       };
     });
   } catch (error) {
@@ -249,6 +272,7 @@ export async function syncRadius(
         pkg,
         { expiresAt: manager?.expires_at ?? "1970-01-01", suspended: manager?.suspended ?? true },
         allowedRouterIps(sub, servers, pkg),
+        serverOffset,
       );
       for (const row of rows.check) check.push({ username: sub.username, ...row });
       for (const row of rows.reply) reply.push({ username: sub.username, ...row });
@@ -328,8 +352,8 @@ export const savePackage = (input: PackageInput) =>
       name: input.name,
       down_mbps: input.downMbps,
       up_mbps: input.upMbps,
-      days: input.days,
-      hours: input.hours,
+      valid_minutes: input.validMinutes,
+      time_minutes: input.timeMinutes,
       server_id: input.serverId,
       price: input.price,
     };
@@ -359,7 +383,15 @@ export const deletePackage = (id: number) =>
 
 export type SubscriberInput = Omit<
   Subscriber,
-  "id" | "onlineServerId" | "ip" | "usedBytes" | "batchId" | "lockMac"
+  | "id"
+  | "onlineServerId"
+  | "ip"
+  | "usedBytes"
+  | "usedSeconds"
+  | "firstUsedAt"
+  | "createdAt"
+  | "batchId"
+  | "lockMac"
 > & {
   id: number | null;
 };
@@ -392,6 +424,7 @@ export const saveSubscriber = (input: SubscriberInput) =>
       mobile: input.mobile.trim(),
       address: input.address.trim(),
       notes: input.notes.trim(),
+      static_ip: input.staticIp.trim(),
     };
     if (input.id !== null) {
       // The username is the RADIUS account itself and never changes after creation.
@@ -430,7 +463,7 @@ async function newSubscriberBlock(managerId: number): Promise<string | null> {
   const counted = await sql<{ n: number }[]>`
     select count(*)::int as n from subscribers
     where manager_id = ${managerId} and batch_id is null and not suspended
-      and expires_at >= ${today}`;
+      and left(expires_at, 10) >= ${today}`;
   const active = (counted[0]?.n ?? 0) + (await usedCards(managerId, today));
   const plan: Plan | undefined =
     manager.max_active === null
@@ -454,7 +487,7 @@ async function usedCards(managerId: number, today: string): Promise<number> {
   const cards = await db()<{ username: string }[]>`
     select username from subscribers
     where manager_id = ${managerId} and batch_id is not null and not suspended
-      and expires_at >= ${today}`;
+      and left(expires_at, 10) >= ${today}`;
   if (cards.length === 0) return 0;
   const used = await radiusDb()<{ n: number }[]>`
     select count(distinct username)::int as n from radacct
@@ -551,7 +584,17 @@ async function owned(
   };
 }
 
-export const patchSubscribers = (ids: number[], patch: { suspended?: boolean; expiresAt?: string }) =>
+export const patchSubscribers = async (
+  ids: number[],
+  patch: { suspended?: boolean; expiresAt?: string },
+) => {
+  const result = await changeSubscribers(ids, patch);
+  // A stopped account is refused at its next login; this also ends the session it has open now.
+  if (result.ok && patch.suspended === true) await disconnectSubscribers(ids, "subscribers_stopped");
+  return result;
+};
+
+const changeSubscribers = (ids: number[], patch: { suspended?: boolean; expiresAt?: string }) =>
   change("subscribers_updated", async (user) => {
     const mine = await owned(user, ids);
     if (typeof mine === "string") return mine;
@@ -564,7 +607,88 @@ export const patchSubscribers = (ids: number[], patch: { suspended?: boolean; ex
     return { managerId: mine.managerId, ids: mine.ids };
   });
 
-export const deleteSubscribers = (ids: number[]) =>
+export const deleteSubscribers = async (ids: number[]) => {
+  // The open sessions are read before the accounts go, then ended once RADIUS forgot them.
+  const user = await readUser();
+  const open = user ? await openSessions(user, ids) : [];
+  const result = await removeSubscribers(ids);
+  if (result.ok) await endSessions(open);
+  return result;
+};
+
+type RouterSession = { routerIp: string; secret: string; session: OpenSession };
+
+/** The sessions the accounts in `ids` have open now, each with its router's secret. */
+async function openSessions(user: SessionUser, ids: number[]): Promise<RouterSession[]> {
+  if (!hasRadius()) return [];
+  const mine = await owned(user, ids);
+  if (typeof mine === "string") return [];
+  const open = await radiusDb()<
+    { username: string; nas: string | null; session: string | null; ip: string | null }[]
+  >`
+    select username, host(nasipaddress) as nas, acctsessionid as session,
+           host(framedipaddress) as ip
+    from radacct where acctstoptime is null and username = any(${mine.usernames})`;
+  if (open.length === 0) return [];
+  const routers = await db()<{ ip: string; secret: string }[]>`
+    select host(s.tunnel_ip) as ip, c.radius_secret as secret
+    from servers s join server_credentials c on c.server_id = s.id
+    where s.manager_id = ${mine.managerId}`;
+  const secretOf = new Map(routers.map((r) => [r.ip, r.secret]));
+  return open.flatMap((o) => {
+    const secret = secretOf.get(o.nas ?? "");
+    return secret && o.nas
+      ? [{ routerIp: o.nas, secret, session: { username: o.username, sessionId: o.session ?? "", ip: o.ip } }]
+      : [];
+  });
+}
+
+async function endSessions(sessions: RouterSession[]): Promise<number> {
+  if (sessions.length === 0) return 0;
+  const settings = await db()<{ port: number | null }[]>`
+    select (value->>'coaPort')::int as port from settings where key = 'panel'`;
+  const port = settings[0]?.port ?? 3799;
+  let done = 0;
+  // A few at a time: each request waits on its router for up to a few seconds.
+  for (const part of chunks(sessions, 8)) {
+    const answers = await Promise.all(
+      part.map((s) => disconnectSession(s.routerIp, port, s.secret, s.session)),
+    );
+    done += answers.filter(Boolean).length;
+  }
+  return done;
+}
+
+/** Ends the sessions the accounts in `ids` have open now. They may log in again unless stopped. */
+export async function disconnectSubscribers(
+  ids: number[],
+  action = "subscribers_disconnected",
+): Promise<DisconnectResult> {
+  const user = await readUser();
+  if (!user) return { ok: false, error: SIGNED_OUT };
+  try {
+    const mine = await owned(user, ids);
+    if (typeof mine === "string") return { ok: false, error: mine };
+    const sessions = await openSessions(user, ids);
+    const done = await endSessions(sessions);
+    await db()`insert into audit_log (actor, action, target, details)
+               values (${user.username}, ${action}, ${String(mine.managerId)},
+                       ${db().json({ accounts: mine.usernames.slice(0, 50), sessions: done })})`;
+    if (sessions.length > 0 && done === 0) {
+      return {
+        ok: false,
+        error:
+          "لم يردّ الراوتر على طلب الفصل. تأكد أن النفق متصل وأن سكريبت التفعيل الحالي مُلصق في الراوتر.",
+      };
+    }
+    return { ok: true, done };
+  } catch (error) {
+    console.error("disconnect failed", error);
+    return { ok: false, error: "تعذّر إرسال طلب الفصل إلى الراوتر." };
+  }
+}
+
+const removeSubscribers = (ids: number[]) =>
   change("subscribers_deleted", async (user) => {
     const mine = await owned(user, ids);
     if (typeof mine === "string") return mine;
@@ -583,11 +707,7 @@ export async function lookupUsage(username: string, password: string): Promise<U
     return { ok: false, error: "محاولات كثيرة خاطئة. حاول مرة أخرى بعد 15 دقيقة." };
   }
   const rows = await sql<(SubscriberRow & { down_mbps: number; up_mbps: number })[]>`
-    select s.id::int as id, s.manager_id::int as manager_id, s.package_id::int as package_id,
-           s.server_id::int as server_id, s.service, s.username, s.password, s.first_name,
-           s.last_name, s.sessions, s.mac, to_char(s.expires_at, 'YYYY-MM-DD') as expires_at,
-           s.suspended, s.mobile, s.address, s.notes, s.batch_id::int as batch_id, s.lock_mac,
-           p.down_mbps, p.up_mbps
+    select ${sql.unsafe(SUBSCRIBER_COLUMNS)}, p.down_mbps, p.up_mbps
     from subscribers s join packages p on p.id = s.package_id where s.username = ${username}`;
   const row = rows[0];
   if (!row || row.password !== password) {
@@ -599,7 +719,7 @@ export async function lookupUsage(username: string, password: string): Promise<U
   return {
     ok: true,
     name: `${sub.firstName} ${sub.lastName}`.trim(),
-    state: subscriberState(sub, isoToday()),
+    state: subscriberState(sub, isoNow()),
     speed: speedLabel({ downMbps: row.down_mbps, upMbps: row.up_mbps }),
     usedBytes: sub.usedBytes,
     expiresAt: sub.expiresAt,

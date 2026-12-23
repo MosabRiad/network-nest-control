@@ -1,13 +1,13 @@
 import { Cpu, HardDrive, MemoryStick, Network, Play, Power, RotateCw, Square } from "lucide-react";
 import { useState } from "react";
-import { serviceInfo, type ServiceKey } from "./data";
+import { SERVICE_KEYS, serviceInfo, type ServiceKey } from "./data";
 import { useHost } from "./host";
 import { isoToday, managerSummary } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { Badge, Kpi, Meter, PingValue, RadiusBadge } from "./ui";
 
-const serviceKeys: ServiceKey[] = ["freeradius", "accounting", "tunnel"];
+const serviceKeys = SERVICE_KEYS;
 
 export function MonitorPage() {
   const { services, setService, managers, plans, servers, subscribers, updateManager } =
@@ -22,16 +22,10 @@ export function MonitorPage() {
         description="استهلاك الخادم، حالة الخدمات، وريديس كل شبكة لوحدها."
       />
       <div className="kpi-grid">
-        <Kpi label="معالج الخادم" value={host.cpu} icon={Cpu} />
-        <Kpi label="الذاكرة" value={host.ram} icon={MemoryStick} tone="blue" />
-        <Kpi label="القرص" value={host.disk} icon={HardDrive} tone="violet" />
-        <Kpi
-          label={host.extra.label}
-          value={host.extra.value}
-          {...(host.extra.hint ? { hint: host.extra.hint } : {})}
-          icon={Network}
-          tone="orange"
-        />
+        <Kpi label="معالج الخادم" value={host.cpu} hint={host.cpuDetail} icon={Cpu} />
+        <Kpi label="الذاكرة (RAM)" value={host.ram} hint={host.ramDetail} icon={MemoryStick} tone="blue" />
+        <Kpi label="القرص" value={host.disk} hint={host.diskDetail} icon={HardDrive} tone="violet" />
+        <Kpi label="مدة تشغيل الخادم" value={host.uptime} icon={Network} tone="orange" />
       </div>
       <div className="service-grid">
         {serviceKeys.map((key) => {

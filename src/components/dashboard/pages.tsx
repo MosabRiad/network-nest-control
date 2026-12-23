@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Gauge, Server, ShieldCheck, Ticket, UserCog, Users } from "lucide-react";
+import { CardInsights, LatestSubscribers, NewSubscribersChart, QuickSetup } from "./insights";
 import { isoToday, managerSummary } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
@@ -10,7 +11,9 @@ import { EmptyState, FormSelect, Meter, RadiusBadge, RouterRefresh, ServerCard }
 const n = (value: number) => value.toLocaleString("en-US");
 /** On a network's own address the page is fixed to that network. */
 export function CustomerPage() {
-  const { managers, plans, servers, subscribers, session } = useDemo();
+  const { managers, plans, servers, subscribers, cards, packages, session } = useDemo();
+  const search = useSearch({ from: "/customers" });
+  const navigate = useNavigate({ from: "/customers" });
   const networkLabel = session.user?.role === "manager" ? session.user.subdomain : session.label;
   const [picked, setPicked] = useState(String(managers[0]?.id ?? ""));
   const manager = networkLabel
@@ -70,6 +73,7 @@ export function CustomerPage() {
           />
         </div>
       )}
+      <QuickSetup scope={manager.id} />
       <div className="status-box">
         <RadiusBadge status={status} />
         <div>
@@ -113,6 +117,18 @@ export function CustomerPage() {
           </Link>
         </div>
       )}
+      <CardInsights
+        cards={cards.filter((c) => c.managerId === manager.id)}
+        search={search}
+        onSearch={(next) => void navigate({ to: ".", search: next, replace: true, resetScroll: false })}
+      />
+      <div className="insight-columns">
+        <NewSubscribersChart list={subscribers.filter((s) => s.managerId === manager.id)} />
+        <LatestSubscribers
+          list={subscribers.filter((s) => s.managerId === manager.id)}
+          packages={packages}
+        />
+      </div>
       <h2 className="section-title">السيرفرات — كل سيرفر ببياناته</h2>
       <div className="server-grid">
         {own.map((s) => (

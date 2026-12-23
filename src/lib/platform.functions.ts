@@ -10,6 +10,7 @@ import * as network from "./subscribers.server";
 import type {
   Boot,
   CredentialsResult,
+  DisconnectResult,
   HostStatus,
   SaveResult,
   SignInResult,
@@ -21,6 +22,8 @@ const offline = (): SaveResult => ({ ok: false, error: NO_DATABASE });
 
 const label = z.string().regex(/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** When an account ends: a day it works through, or an exact UTC minute. */
+const expiry = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/);
 const password = z.string().min(8).max(128);
 const text = (max: number) => z.string().trim().min(1).max(max);
 const id = z.number().int().positive();
@@ -196,8 +199,8 @@ export const savePackage = createServerFn({ method: "POST" })
         name: text(60),
         downMbps: z.number().int().min(0).max(10_000),
         upMbps: z.number().int().min(0).max(10_000),
-        days: z.number().int().min(1).max(3650),
-        hours: z.number().int().min(0).max(100_000),
+        validMinutes: z.number().int().min(1).max(5_256_000),
+        timeMinutes: z.number().int().min(0).max(5_256_000),
         serverId: id.nullable(),
         price: z.number().min(0).max(1_000_000_000),
       })
@@ -224,7 +227,7 @@ export const createBatch = createServerFn({ method: "POST" })
         samePassword: z.boolean(),
         fixedPassword: z.string().max(64),
         lockMac: z.boolean(),
-        expiresAt: day,
+        expiresAt: expiry,
       })
       .parse(d),
   )
@@ -250,8 +253,8 @@ export const saveDesign = createServerFn({ method: "POST" })
         id: id.nullable(),
         managerId: id,
         name: text(60),
-        width: z.number().int().min(30).max(194),
-        height: z.number().int().min(20).max(281),
+        width: z.number().int().min(20).max(297),
+        height: z.number().int().min(12).max(297),
         background: color,
         // A new picture arrives as a data address; anything else keeps the saved one, "" removes it.
         image: z.string().max(600_000),
@@ -264,6 +267,14 @@ export const saveDesign = createServerFn({ method: "POST" })
           password: fieldLayout,
           price: fieldLayout,
           time: fieldLayout,
+        }),
+        sheet: z.object({
+          columns: z.number().int().min(0).max(12),
+          rows: z.number().int().min(0).max(30),
+          landscape: z.boolean(),
+          margin: z.number().int().min(0).max(30),
+          gap: z.number().int().min(0).max(20),
+          cutLines: z.boolean(),
         }),
       })
       .parse(d),
@@ -293,11 +304,12 @@ export const saveSubscriber = createServerFn({ method: "POST" })
         lastName: z.string().trim().max(60),
         sessions: z.number().int().min(1).max(50),
         mac: z.string().max(17),
-        expiresAt: day,
+        expiresAt: expiry,
         suspended: z.boolean(),
         mobile: z.string().max(30),
         address: z.string().max(200),
         notes: z.string().max(1000),
+        staticIp: z.string().max(15),
       })
       .parse(d),
   )
@@ -307,7 +319,7 @@ const ids = z.array(id).min(1).max(10_000);
 
 export const patchSubscribers = createServerFn({ method: "POST" })
   .inputValidator((d) =>
-    z.object({ ids, suspended: z.boolean().optional(), expiresAt: day.optional() }).parse(d),
+    z.object({ ids, suspended: z.boolean().optional(), expiresAt: expiry.optional() }).parse(d),
   )
   .handler(({ data }) => {
     if (!hasDatabase()) return offline();
@@ -320,6 +332,14 @@ export const patchSubscribers = createServerFn({ method: "POST" })
 export const deleteSubscribers = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ ids }).parse(d))
   .handler(({ data }) => (hasDatabase() ? network.deleteSubscribers(data.ids) : offline()));
+
+/** Ends the open sessions of the chosen accounts on their routers, at once. */
+export const disconnectSubscribers = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ ids }).parse(d))
+  .handler(async ({ data }): Promise<DisconnectResult> => {
+    if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
+    return network.disconnectSubscribers(data.ids);
+  });
 
 /** Public: a subscriber reads his own usage with his username and password. */
 export const lookupUsage = createServerFn({ method: "POST" })

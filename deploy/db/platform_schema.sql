@@ -135,6 +135,40 @@ CREATE TABLE IF NOT EXISTS card_designs (
 );
 CREATE INDEX IF NOT EXISTS card_designs_manager_idx ON card_designs (manager_id);
 
+-- Sheets can lie on their long side and hold smaller cards.
+ALTER TABLE card_designs DROP CONSTRAINT IF EXISTS card_designs_width_mm_check;
+ALTER TABLE card_designs DROP CONSTRAINT IF EXISTS card_designs_height_mm_check;
+ALTER TABLE card_designs ADD CONSTRAINT card_designs_width_mm_check CHECK (width_mm BETWEEN 20 AND 297);
+ALTER TABLE card_designs ADD CONSTRAINT card_designs_height_mm_check CHECK (height_mm BETWEEN 12 AND 297);
+
+-- Packages: time and validity in minutes (a month is 30 days). The old day and hour columns
+-- stay so nothing is lost; their values are copied once.
+ALTER TABLE packages ADD COLUMN IF NOT EXISTS valid_minutes integer;
+ALTER TABLE packages ADD COLUMN IF NOT EXISTS time_minutes integer;
+UPDATE packages SET valid_minutes = days * 1440 WHERE valid_minutes IS NULL;
+UPDATE packages SET time_minutes = hours * 60 WHERE time_minutes IS NULL;
+ALTER TABLE packages ALTER COLUMN valid_minutes SET NOT NULL;
+ALTER TABLE packages ALTER COLUMN time_minutes SET NOT NULL;
+ALTER TABLE packages ALTER COLUMN time_minutes SET DEFAULT 0;
+ALTER TABLE packages ALTER COLUMN days SET DEFAULT 30;
+ALTER TABLE packages DROP CONSTRAINT IF EXISTS packages_minutes_check;
+ALTER TABLE packages ADD CONSTRAINT packages_minutes_check CHECK (valid_minutes >= 1 AND time_minutes >= 0);
+
+-- A subscription ends on a day it works through ('2027-01-10') or at an exact UTC minute
+-- ('2027-01-10T14:30'), so the column holds text.
+DO $$
+BEGIN
+  IF (SELECT data_type FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'subscribers' AND column_name = 'expires_at') = 'date' THEN
+    ALTER TABLE subscribers ALTER COLUMN expires_at TYPE text USING to_char(expires_at, 'YYYY-MM-DD');
+  END IF;
+END $$;
+ALTER TABLE subscribers DROP CONSTRAINT IF EXISTS subscribers_expires_at_check;
+ALTER TABLE subscribers ADD CONSTRAINT subscribers_expires_at_check
+  CHECK (expires_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?$');
+-- The address a router always gives the subscriber, '' for one from its pool.
+ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS static_ip text NOT NULL DEFAULT '';
+
 CREATE TABLE IF NOT EXISTS settings (
   key   text PRIMARY KEY,
   value jsonb NOT NULL

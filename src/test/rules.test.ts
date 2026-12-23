@@ -322,11 +322,15 @@ describe("network subscribers", () => {
     mobile: "",
     address: "",
     notes: "",
+    staticIp: "",
+    createdAt: "2026-12-01",
     batchId: null,
     lockMac: false,
     onlineServerId: null,
     ip: null,
     usedBytes: 0,
+    usedSeconds: 0,
+    firstUsedAt: null,
     ...patch,
   });
   const list = [
@@ -362,8 +366,11 @@ describe("network subscribers", () => {
   });
 
   it("renews from the current end date, or from today when already expired", () => {
-    expect(renewedExpiry("2027-01-10", 30, today)).toBe("2027-02-09");
-    expect(renewedExpiry("2026-11-01", 30, today)).toBe("2027-01-21");
+    // 30 days after the end of the last valid day, to the minute.
+    expect(renewedExpiry("2027-01-10", 30 * 1440, today)).toBe("2027-02-10T00:00");
+    // Already ended: the new period starts now, not at the old end.
+    expect(renewedExpiry("2026-11-01", 30 * 1440, "2026-12-22T09:15")).toBe("2027-01-21T09:15");
+    expect(renewedExpiry("2026-12-22T10:00", 90, "2026-12-22T09:15")).toBe("2026-12-22T11:30");
   });
 
   it("refuses a duplicate username, a bad password and a package of another network", () => {
@@ -399,7 +406,7 @@ describe("network subscribers", () => {
     expect(rows.check).toEqual([
       { attribute: "Cleartext-Password", op: ":=", value: "secret1" },
       { attribute: "Simultaneous-Use", op: ":=", value: "2" },
-      { attribute: "Expiration", op: ":=", value: "Jan 11 2027" },
+      { attribute: "Expiration", op: ":=", value: "Jan 11 2027 00:00:00" },
       { attribute: "NAS-IP-Address", op: "==", value: "10.143.11.2" },
       { attribute: "Service-Type", op: "==", value: "Framed-User" },
       { attribute: "Calling-Station-Id", op: "==", value: "AA:BB:CC:DD:EE:FF" },
@@ -411,7 +418,7 @@ describe("network subscribers", () => {
   it("ends every subscriber with the network's own account and rejects a stopped one", () => {
     const network = { expiresAt: "2026-12-31", suspended: false };
     const early = radiusRows(sub({}), undefined, network, ["10.143.11.2", "10.143.11.3"]);
-    expect(early.check).toContainEqual({ attribute: "Expiration", op: ":=", value: "Jan 01 2027" });
+    expect(early.check).toContainEqual({ attribute: "Expiration", op: ":=", value: "Jan 01 2027 00:00:00" });
     expect(early.check).toContainEqual({
       attribute: "NAS-IP-Address",
       op: "=~",
@@ -440,15 +447,24 @@ describe("network subscribers", () => {
   });
 
   it("limits a package's connection time and ties it to one router when asked", () => {
-    const base = { name: "كرت", downMbps: 4, upMbps: 1, days: 7, hours: 5, serverId: null, price: 3 };
+    const base = {
+      name: "كرت",
+      downMbps: 4,
+      upMbps: 1,
+      validMinutes: 7 * 1440,
+      timeMinutes: 300,
+      serverId: null,
+      price: 3,
+    };
     expect(packageError(base)).toBeNull();
-    expect(packageError({ ...base, hours: -1 })).toContain("الوقت");
-    expect(packageError({ ...base, hours: 1.5 })).toContain("الوقت");
+    expect(packageError({ ...base, timeMinutes: -1 })).toContain("الوقت");
+    expect(packageError({ ...base, timeMinutes: 1.5 })).toContain("الوقت");
+    expect(packageError({ ...base, validMinutes: 0 })).toContain("الصلاحية");
     const network = { expiresAt: "2027-06-01", suspended: false };
     const timed = radiusRows(sub({}), base, network, ["10.143.11.2"]);
     // 5 hours of connection, counted by FreeRADIUS in seconds.
     expect(timed.check).toContainEqual({ attribute: "Max-All-Session", op: ":=", value: "18000" });
-    const open = radiusRows(sub({}), { ...base, hours: 0 }, network, ["10.143.11.2"]);
+    const open = radiusRows(sub({}), { ...base, timeMinutes: 0 }, network, ["10.143.11.2"]);
     expect(open.check.some((row) => row.attribute === "Max-All-Session")).toBe(false);
     const routers = [
       { id: 1, ip: "10.143.11.2", state: "مقبول" as const },
@@ -588,7 +604,7 @@ describe("card designs and printing", () => {
 
   it("prints the card's own name, password, price and time", () => {
     const card = { username: "k48213907", password: "5521" };
-    const timed = cardFace(card, 3, { name: "كرت 5 ساعات", hours: 5, days: 7 }, "شبكة الرياض", "₪");
+    const timed = cardFace(card, 3, { name: "كرت 5 ساعات", timeMinutes: 300, validMinutes: 10_080 }, "شبكة الرياض", "₪");
     expect(timed).toEqual({
       network: "شبكة الرياض",
       package: "كرت 5 ساعات",
@@ -597,9 +613,11 @@ describe("card designs and printing", () => {
       price: "3 ₪",
       time: "5 ساعة",
     });
-    // A package without connection hours prints how many days it is valid.
-    expect(cardFace(card, 50, { name: "شهري", hours: 0, days: 30 }, "x", "").time).toBe("30 يوم");
-    expect(cardFace(card, 50, { name: "شهري", hours: 0, days: 30 }, "x", "").price).toBe("50");
+    // A package without a time limit prints how long it is valid; 30 days are a month.
+    const monthly = { name: "شهري", timeMinutes: 0, validMinutes: 43_200 };
+    expect(cardFace(card, 50, monthly, "x", "").time).toBe("1 شهر");
+    expect(cardFace(card, 50, { ...monthly, validMinutes: 7 * 1440 }, "x", "").time).toBe("7 يوم");
+    expect(cardFace(card, 50, monthly, "x", "").price).toBe("50");
   });
 
   it("lets a network's manager open his designs and the print page", () => {

@@ -10,7 +10,18 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { bootQuery } from "@/lib/boot";
 import { useDemo } from "./store";
-import { tunnelLabel, type RadiusStatus, type Server } from "./rules";
+import {
+  DURATION_UNITS,
+  UNIT_LABEL,
+  UNIT_MINUTES,
+  fromZone,
+  splitDuration,
+  toZone,
+  tunnelLabel,
+  type DurationUnit,
+  type RadiusStatus,
+  type Server,
+} from "./rules";
 
 export type Tone = "success" | "warning" | "danger" | "neutral";
 
@@ -354,4 +365,81 @@ export function RouterRefresh() {
 export function TunnelBadge({ server }: { server: Server }) {
   const up = server.ping !== null && server.state !== "موقوف";
   return <Badge tone={up ? "success" : "danger"}>{up ? "Up · متصل" : "Down · غير متصل"}</Badge>;
+}
+
+/** A length of time as a number and its unit (minute, hour, day or month); reports minutes. */
+export function DurationInput({
+  label,
+  value,
+  onChange,
+  min = 0,
+}: {
+  label: string;
+  /** Minutes. */
+  value: number;
+  onChange: (minutes: number) => void;
+  min?: number;
+}) {
+  const [unit, setUnit] = useState<DurationUnit>(() =>
+    value === 0 ? "hour" : splitDuration(value).unit,
+  );
+  // A value that the shown unit cannot express (set from outside) picks the unit that can.
+  const shown = value % UNIT_MINUTES[unit] === 0 ? unit : splitDuration(value).unit;
+  return (
+    <div className="form-field duration-field">
+      <span>{label}</span>
+      <div className="duration-row">
+        <NumberInput
+          required
+          min={min}
+          dir="ltr"
+          aria-label={label}
+          value={value / UNIT_MINUTES[shown]}
+          onChange={(n) => onChange(n * UNIT_MINUTES[shown])}
+        />
+        <Select
+          value={shown}
+          dir="rtl"
+          onValueChange={(next) => {
+            const picked = DURATION_UNITS.find((u) => u === next) ?? "hour";
+            setUnit(picked);
+            onChange((value / UNIT_MINUTES[shown]) * UNIT_MINUTES[picked]);
+          }}
+        >
+          <SelectTrigger className="form-select" aria-label={`وحدة ${label}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {DURATION_UNITS.map((u) => (
+              <SelectItem key={u} value={u}>
+                {UNIT_LABEL[u]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    </div>
+  );
+}
+
+/** The date and time an account ends, typed on the platform's own clock. */
+export function ExpiryInput({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (expiresAt: string) => void;
+}) {
+  const { settings } = useDemo();
+  return (
+    <input
+      required
+      type="datetime-local"
+      dir="ltr"
+      value={toZone(value, settings.timezone)}
+      onChange={(e) => {
+        if (e.target.value) onChange(fromZone(e.target.value, settings.timezone));
+      }}
+    />
+  );
 }

@@ -45,14 +45,32 @@ export type CredentialsResult =
 export type SaveResult = { ok: true } | { ok: false; error: string };
 export type SignInResult = { ok: true; role: SessionUser["role"] } | { ok: false; error: string };
 
-export type ServiceState = { freeradius: boolean; accounting: boolean; tunnel: boolean };
+export type ServiceState = {
+  freeradius: boolean;
+  accounting: boolean;
+  tunnel: boolean;
+  ipsec: boolean;
+  database: boolean;
+  web: boolean;
+};
+/** Readings of the VPS itself. Percentages are whole numbers from 0 to 100. */
 export type HostStatus = {
   cpu: number;
+  cores: number;
+  /** Load averages of the last 1, 5 and 15 minutes. */
+  load: [number, number, number];
   ram: number;
+  ramUsedBytes: number;
+  ramTotalBytes: number;
   disk: number;
-  uptimeDays: number;
+  diskUsedBytes: number;
+  diskTotalBytes: number;
+  uptimeSeconds: number;
   services: ServiceState;
 };
+
+/** `done` is how many open sessions the routers were told to end. */
+export type DisconnectResult = { ok: true; done: number } | { ok: false; error: string };
 
 /** A subscriber's own view of his account on the public usage page. */
 export type UsageResult =

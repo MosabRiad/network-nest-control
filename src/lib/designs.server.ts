@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SHEET,
   DESIGN_FIELDS,
   defaultDesign,
   designError,
@@ -10,7 +11,7 @@ import { readUser } from "./auth.server";
 import { db } from "./db.server";
 import type { SaveResult } from "./platform.types";
 
-type Layout = Pick<CardDesign, "background" | "labels" | "currency" | "fields">;
+type Layout = Pick<CardDesign, "background" | "labels" | "currency" | "fields" | "sheet">;
 type DesignRow = {
   id: number;
   manager_id: number;
@@ -49,6 +50,8 @@ function toDesign(row: DesignRow): CardDesign {
     labels: saved.labels ?? base.labels,
     currency: saved.currency ?? base.currency,
     fields,
+    // A design saved before sheets could be arranged keeps the layout it printed with.
+    sheet: { ...DEFAULT_SHEET, ...(saved.sheet ?? {}) },
     createdBy: row.created_by,
     createdAt: row.created_at,
   };
@@ -116,6 +119,7 @@ export const saveDesign = (input: DesignInput) =>
       labels: input.labels,
       currency: input.currency,
       fields: input.fields,
+      sheet: input.sheet,
     };
     const sql = db();
     const name = input.name.trim();

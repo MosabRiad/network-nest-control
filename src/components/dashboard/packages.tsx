@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { CalendarClock, Clock, Gauge, Pencil, Plus, Server, Trash2, Wallet } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { speedLabel, timeLabel } from "./rules";
+import { durationLabel, speedLabel, timeLabel } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo, type PackageDraft } from "./store";
-import { EmptyState, FormSelect, NumberInput } from "./ui";
+import { DurationInput, EmptyState, FormSelect, NumberInput } from "./ui";
 
 export function PackagesPage() {
   const { managers, servers, packages, subscribers, cards, session, savePackage, removePackage } =
@@ -29,8 +29,8 @@ export function PackagesPage() {
       name: "",
       downMbps: 10,
       upMbps: 2,
-      days: 30,
-      hours: 0,
+      validMinutes: 43_200,
+      timeMinutes: 0,
       serverId: null,
       price: 0,
     });
@@ -95,13 +95,13 @@ export function PackagesPage() {
                 <span>
                   <Clock size={14} /> الوقت
                 </span>
-                <b>{timeLabel(p.hours)}</b>
+                <b>{timeLabel(p.timeMinutes)}</b>
               </li>
               <li>
                 <span>
                   <CalendarClock size={14} /> الصلاحية
                 </span>
-                <b>{p.days} يوم</b>
+                <b>{durationLabel(p.validMinutes)}</b>
               </li>
               <li>
                 <span>
@@ -154,7 +154,10 @@ export function PackagesPage() {
       <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
         <DialogContent dir="rtl">
           <DialogTitle>{draft?.id === null ? "إضافة باقة" : "تعديل الباقة"}</DialogTitle>
-          <DialogDescription>اكتب 0 في السرعة أو الوقت لتكون الباقة بلا حد.</DialogDescription>
+          <DialogDescription>
+            اكتب 0 في السرعة أو الوقت لتكون الباقة بلا حد. الوقت هو مدة الاتصال الفعلية، والصلاحية
+            هي عمر الاشتراك؛ الشهر 30 يوماً.
+          </DialogDescription>
           {draft && (
             <form
               className="edit-form"
@@ -202,26 +205,17 @@ export function PackagesPage() {
                     onChange={(v) => setDraft({ ...draft, upMbps: v })}
                   />
                 </label>
-                <label>
-                  الوقت (ساعات الاتصال)
-                  <NumberInput
-                    required
-                    min={0}
-                    dir="ltr"
-                    value={draft.hours}
-                    onChange={(v) => setDraft({ ...draft, hours: v })}
-                  />
-                </label>
-                <label>
-                  الصلاحية (بالأيام)
-                  <NumberInput
-                    required
-                    min={1}
-                    dir="ltr"
-                    value={draft.days}
-                    onChange={(v) => setDraft({ ...draft, days: v })}
-                  />
-                </label>
+                <DurationInput
+                  label="الوقت (مدة الاتصال)"
+                  value={draft.timeMinutes}
+                  onChange={(timeMinutes) => setDraft({ ...draft, timeMinutes })}
+                />
+                <DurationInput
+                  label="الصلاحية"
+                  min={1}
+                  value={draft.validMinutes}
+                  onChange={(validMinutes) => setDraft({ ...draft, validMinutes })}
+                />
                 <FormSelect
                   label="السيرفر (NAS)"
                   value={draft.serverId === null ? "any" : String(draft.serverId)}
