@@ -16,6 +16,7 @@ import {
   createBatch as createBatchFn,
   createManager,
   createServer,
+  getServerCredentials,
   deleteBatch,
   deleteDesign,
   deletePackage,
@@ -30,7 +31,7 @@ import {
   updateManager as updateManagerFn,
   updateServerState,
 } from "@/lib/platform.functions";
-import type { Boot, SaveResult } from "@/lib/platform.types";
+import type { Boot, CredentialsResult, SaveResult } from "@/lib/platform.types";
 import {
   demoBatches,
   demoDesigns,
@@ -45,20 +46,22 @@ import {
 } from "./data";
 import {
   batchError,
-  canAddServer,
   countsAsSubscriber,
   designError,
   generateCards,
+  generateCredentials,
   isoToday,
   managerSummary,
   nextServerId,
   nextServerIp,
   packageError,
+  serverLimitError,
   subscriberError,
   subscriberState,
   type BatchInput,
   type CardBatch,
   type CardDesign,
+  type Credentials,
   type Manager,
   type Package,
   type Plan,
@@ -76,8 +79,13 @@ export type NewServer = {
   routeros: RouterOs;
   tunnel: Tunnel;
   model: string;
+  /** The administration confirmed adding it past the plan's server limit. */
+  overLimit: boolean;
 };
-export type AddServerResult = { ok: true; server: Server } | { ok: false; error: string };
+export type AddServerResult =
+  | { ok: true; server: Server }
+  /** `limit` marks a refusal the administration may confirm and pass. */
+  | { ok: false; error: string; limit: boolean };
 export type ManagerChange = Partial<
   Pick<Manager, "planId" | "expiresAt" | "suspended" | "subdomain">
 >;
@@ -124,6 +132,8 @@ type DemoStore = {
   updateManager: (id: number, patch: ManagerChange) => void;
   setManagerPassword: (id: number, password: string) => void;
   addServer: (input: NewServer) => AddServerResult;
+  /** A router's saved secrets; `renew` replaces them with new ones. */
+  serverCredentials: (serverId: number, renew: boolean) => Promise<CredentialsResult>;
   updateServer: (id: number, patch: Pick<Server, "state">) => void;
   removeServer: (id: number) => void;
   savePlan: (plan: Plan) => void;
@@ -223,6 +233,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     createManager: useServerFn(createManager),
     updateManager: useServerFn(updateManagerFn),
     createServer: useServerFn(createServer),
+    getServerCredentials: useServerFn(getServerCredentials),
     updateServerState: useServerFn(updateServerState),
     deleteServer: useServerFn(deleteServer),
     savePlan: useServerFn(savePlanFn),
@@ -293,19 +304,21 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   const addServer = useCallback(
     (input: NewServer): AddServerResult => {
       const manager = managers.find((m) => m.id === input.managerId);
-      if (!manager) return { ok: false, error: "اختر المدير الذي يتبع له السيرفر." };
-      const plan = plans.find((p) => p.id === manager.planId);
-      if (!canAddServer(manager, plan, rawServers)) {
-        return {
-          ok: false,
-          error: `وصل ${manager.name} إلى الحد الأقصى للسيرفرات في خطته (${plan?.maxServers ?? 0}).`,
-        };
+      if (!manager) {
+        return { ok: false, error: "اختر المدير الذي يتبع له السيرفر.", limit: false };
       }
       if (rawServers.some((s) => s.name === input.name)) {
-        return { ok: false, error: "اسم السيرفر مستخدم لسيرفر آخر." };
+        return { ok: false, error: "اسم السيرفر مستخدم لسيرفر آخر.", limit: false };
       }
+      const plan = plans.find((p) => p.id === manager.planId);
+      const refusal = serverLimitError(manager, plan, rawServers, input.overLimit);
+      if (refusal) return { ok: false, error: refusal, limit: true };
       const server: Server = {
-        ...input,
+        managerId: input.managerId,
+        name: input.name,
+        routeros: input.routeros,
+        tunnel: input.tunnel,
+        model: input.model,
         id: nextServerId(rawServers),
         ip: nextServerIp(rawServers),
         subscribers: 0,
@@ -335,12 +348,32 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
             tunnel: server.tunnel,
             model: server.model,
             apiPort: server.apiPort,
+            overLimit: input.overLimit,
           },
         }),
       );
       return { ok: true, server };
     },
     [managers, plans, rawServers, persist],
+  );
+
+  // Without platform_db the secrets live as long as the open tab, like the other records.
+  const localCredentials = useRef(new Map<number, Credentials>());
+  const serverCredentials = useCallback(
+    async (serverId: number, renew: boolean): Promise<CredentialsResult> => {
+      if (live) {
+        try {
+          return await sendRef.current.getServerCredentials({ data: { id: serverId, renew } });
+        } catch {
+          return { ok: false, error: "تعذّر الاتصال بالخادم، لم تُجهّز مفاتيح السيرفر." };
+        }
+      }
+      const kept = renew ? undefined : localCredentials.current.get(serverId);
+      const cred = kept ?? generateCredentials();
+      localCredentials.current.set(serverId, cred);
+      return { ok: true, cred };
+    },
+    [live],
   );
 
   // Each router's counts come from the subscriber list, never from stored numbers.
@@ -591,6 +624,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       clearSaveError: () => setSaveError(null),
       addManager,
       addServer,
+      serverCredentials,
       updateManager: (id, patch) => {
         setManagers((list) => list.map((m) => (m.id === id ? { ...m, ...patch } : m)));
         persist((fns) => fns.updateManager({ data: { id, ...patch } }));
@@ -638,6 +672,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       saveError,
       addManager,
       addServer,
+      serverCredentials,
       createBatch,
       savePackage,
       removePackage,

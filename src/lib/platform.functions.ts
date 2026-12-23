@@ -7,7 +7,14 @@ import { readHostStatus } from "./host.server";
 import * as platform from "./platform.server";
 import * as designs from "./designs.server";
 import * as network from "./subscribers.server";
-import type { Boot, HostStatus, SaveResult, SignInResult, UsageResult } from "./platform.types";
+import type {
+  Boot,
+  CredentialsResult,
+  HostStatus,
+  SaveResult,
+  SignInResult,
+  UsageResult,
+} from "./platform.types";
 
 const NO_DATABASE = "قاعدة بيانات المنصة غير متصلة على هذا الخادم.";
 const offline = (): SaveResult => ({ ok: false, error: NO_DATABASE });
@@ -114,10 +121,20 @@ export const createServer = createServerFn({ method: "POST" })
         tunnel: z.enum(["l2tp", "sstp"]),
         model: text(60),
         apiPort: z.number().int().min(1024).max(65535),
+        overLimit: z.boolean(),
       })
       .parse(d),
   )
   .handler(({ data }) => (hasDatabase() ? platform.createServer(data) : offline()));
+
+/** A router's saved secrets, for the administration only; `renew` draws new ones. */
+export const getServerCredentials = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id, renew: z.boolean() }).parse(d))
+  .handler(async ({ data }): Promise<CredentialsResult> => {
+    setResponseHeader("Cache-Control", "no-store");
+    if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
+    return platform.serverCredentials(data.id, data.renew);
+  });
 
 export const updateServerState = createServerFn({ method: "POST" })
   .inputValidator((d) =>

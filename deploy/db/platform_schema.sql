@@ -50,6 +50,18 @@ CREATE TABLE IF NOT EXISTS servers (
 );
 CREATE INDEX IF NOT EXISTS servers_manager_idx ON servers (manager_id);
 
+-- The secrets a router's MikroTik script and its VPS command share. Kept so both always
+-- show the same values; only the administration reads them, and only when it opens the script.
+CREATE TABLE IF NOT EXISTS server_credentials (
+  server_id     bigint PRIMARY KEY,
+  vpn_user      text NOT NULL,
+  vpn_password  text NOT NULL,
+  radius_secret text NOT NULL,
+  api_user      text NOT NULL,
+  api_password  text NOT NULL,
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
 -- Speed packages a network sells to its own subscribers.
 CREATE TABLE IF NOT EXISTS packages (
   id         bigserial PRIMARY KEY,

@@ -2,6 +2,7 @@ import type { PlatformSettings } from "@/components/dashboard/data";
 import type {
   CardBatch,
   CardDesign,
+  Credentials,
   Manager,
   Package,
   Plan,
@@ -38,6 +39,9 @@ export type Boot = {
   stamp: number;
 };
 
+export type CredentialsResult =
+  | { ok: true; cred: Credentials }
+  | { ok: false; error: string };
 export type SaveResult = { ok: true } | { ok: false; error: string };
 export type SignInResult = { ok: true; role: SessionUser["role"] } | { ok: false; error: string };
 

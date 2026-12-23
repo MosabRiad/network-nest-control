@@ -245,6 +245,20 @@ export function canAddServer(
   return servers.filter((s) => s.managerId === manager.id).length < plan.maxServers;
 }
 
+/**
+ * Arabic reason a new server is refused, or null when it may be added. The plan's
+ * limit guards against slips; the administration may pass it knowingly (`overLimit`).
+ */
+export function serverLimitError(
+  manager: Pick<Manager, "id" | "name">,
+  plan: Plan | undefined,
+  servers: Pick<Server, "managerId">[],
+  overLimit: boolean,
+): string | null {
+  if (overLimit || canAddServer(manager, plan, servers)) return null;
+  return `وصل ${manager.name} إلى الحد الأقصى للسيرفرات في خطته (${plan?.maxServers ?? 0}).`;
+}
+
 export function nextServerId(servers: Server[]): number {
   return servers.reduce((max, s) => Math.max(max, s.id), 226600000) + 1;
 }
@@ -292,7 +306,10 @@ function randomString(length: number): string {
   return out;
 }
 
-/** Fresh secrets for one router. Call from an event handler, never at module scope. */
+/**
+ * Fresh secrets for one router. Call from an event handler or a server handler, never at
+ * module scope. A router keeps its secrets until the administration asks for new ones.
+ */
 export function generateCredentials(): Credentials {
   return {
     vpnUser: `karty-${randomString(8).toLowerCase()}`,
@@ -308,6 +325,9 @@ const TUNNEL_NAME = "KartyCloud";
 const PROFILE = "KartyVpn";
 const API_GROUP = "karty-api";
 const BLOCK_LISTS = ["QUOTA_END", "QUOTA_DAILY_END", "UPTIME_DAILY_END", "EXPIRED", "DISABLED"];
+
+const IPSEC_PROPOSAL =
+  "/ip ipsec proposal set [find default=yes] auth-algorithms=sha256,sha1 enc-algorithms=aes-256-cbc,aes-128-cbc pfs-group=modp2048";
 
 function cleanupLines(): string[] {
   return [
@@ -332,7 +352,7 @@ export function generateActivationScript(
 ): string {
   const tunnelLine =
     server.tunnel === "l2tp"
-      ? `/interface l2tp-client add name=${TUNNEL_NAME} connect-to=${link.vpnHost} user="${cred.vpnUser}" password="${cred.vpnPassword}" profile=${PROFILE} allow=mschap2 use-ipsec=yes ipsec-secret="${link.ipsecSecret}" disabled=no comment="${TAG}"`
+      ? `/interface l2tp-client add name=${TUNNEL_NAME} connect-to=${link.vpnHost} user="${cred.vpnUser}" password="${cred.vpnPassword}" profile=${PROFILE} allow=mschap2 add-default-route=no use-ipsec=yes ipsec-secret="${link.ipsecSecret}" disabled=no comment="${TAG}"`
       : `/interface sstp-client add name=${TUNNEL_NAME} connect-to=${link.vpnHost}:${link.sstpPort} user="${cred.vpnUser}" password="${cred.vpnPassword}" profile=${PROFILE} disabled=no comment="${TAG}"`;
   return [
     `# --- Karty Online | ${managerName} | ${server.name} (#${server.id}) ---`,
@@ -341,6 +361,8 @@ export function generateActivationScript(
     ...cleanupLines(),
     `# --- tunnel to the platform ---`,
     `/ppp profile add name="${PROFILE}"`,
+    // The server accepts only the 2048-bit group; RouterOS offers the 1024-bit one by default.
+    ...(server.tunnel === "l2tp" ? [IPSEC_PROPOSAL] : []),
     tunnelLine,
     `/ip route add dst-address=${link.radiusIp}/32 gateway=${TUNNEL_NAME} comment="${TAG}"`,
     `# --- block subscribers who are out of quota, expired or disabled ---`,

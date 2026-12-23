@@ -1,9 +1,11 @@
 import { demoSettings, type PlatformSettings } from "@/components/dashboard/data";
 import {
-  canAddServer,
+  generateCredentials,
   isoToday,
   loginMinutes,
+  serverLimitError,
   subdomainError,
+  type Credentials,
   type Manager,
   type Plan,
   type Server,
@@ -14,7 +16,12 @@ import { endSession, readUser, requestLabel, startSession } from "./auth.server"
 import { db } from "./db.server";
 import { loadDesigns } from "./designs.server";
 import { hashPassword, verifyPassword } from "./password.server";
-import type { PlatformData, SaveResult, SignInResult } from "./platform.types";
+import type {
+  CredentialsResult,
+  PlatformData,
+  SaveResult,
+  SignInResult,
+} from "./platform.types";
 import { controlTunnel, routerReading } from "./routers.server";
 import { loadNetworkData, syncRadius } from "./subscribers.server";
 
@@ -308,7 +315,10 @@ const changeManager = (id: number, patch: ManagerPatch) =>
 export type ServerInput = Pick<
   Server,
   "id" | "managerId" | "name" | "ip" | "routeros" | "tunnel" | "model" | "apiPort"
->;
+> & {
+  /** The administration chose to pass the plan's server limit for this router. */
+  overLimit: boolean;
+};
 
 /** Routers take addresses from 10.143.11.2 up; 10.143.0.x belongs to the server and the administration. */
 function validTunnelIp(ip: string): boolean {
@@ -338,9 +348,8 @@ const addServer = (input: ServerInput) =>
     const owned = await sql<{ n: number }[]>`
       select count(*)::int as n from servers where manager_id = ${input.managerId}`;
     const current = Array.from({ length: owned[0]?.n ?? 0 }, () => ({ managerId: manager.id }));
-    if (!canAddServer(toManager(manager), plan, current)) {
-      return `وصل ${manager.name} إلى الحد الأقصى للسيرفرات في خطته (${plan?.maxServers ?? 0}).`;
-    }
+    const refusal = serverLimitError(toManager(manager), plan, current, input.overLimit);
+    if (refusal) return refusal;
     await sql`
       insert into servers (id, manager_id, name, tunnel_ip, routeros, tunnel, model, api_port)
       values (${input.id}, ${input.managerId}, ${input.name}, ${input.ip}, ${input.routeros},
@@ -372,12 +381,75 @@ export const updateServerState = async (id: number, state: ServerState) => {
 export const deleteServer = async (id: number) => {
   let managerId: number | undefined;
   const result = await asAdmin("server_deleted", String(id), async () => {
-    const done = await db()<{ manager_id: number }[]>`
+    const sql = db();
+    const done = await sql<{ manager_id: number }[]>`
       delete from servers where id = ${id} returning manager_id::int as manager_id`;
+    await sql`delete from server_credentials where server_id = ${id}`;
     managerId = done[0]?.manager_id;
   });
   return thenSync(result, managerId);
 };
+
+type CredentialRow = {
+  vpn_user: string;
+  vpn_password: string;
+  radius_secret: string;
+  api_user: string;
+  api_password: string;
+};
+
+const toCredentials = (row: CredentialRow): Credentials => ({
+  vpnUser: row.vpn_user,
+  vpnPassword: row.vpn_password,
+  radiusSecret: row.radius_secret,
+  apiUser: row.api_user,
+  apiPassword: row.api_password,
+});
+
+/**
+ * The secrets a router's script and its VPS command share. They are drawn once and stay
+ * the same every time the script is opened, until the administration renews them, so the
+ * two sides can never come from different openings.
+ */
+export async function serverCredentials(id: number, renew: boolean): Promise<CredentialsResult> {
+  const user = await readUser();
+  if (user?.role !== "admin") {
+    return { ok: false, error: "انتهت جلسة الدخول. سجّل الدخول من جديد." };
+  }
+  try {
+    const sql = db();
+    const fresh = generateCredentials();
+    const values = sql`(${id}, ${fresh.vpnUser}, ${fresh.vpnPassword}, ${fresh.radiusSecret},
+                        ${fresh.apiUser}, ${fresh.apiPassword})`;
+    if (renew) {
+      await sql`
+        insert into server_credentials
+          (server_id, vpn_user, vpn_password, radius_secret, api_user, api_password)
+        values ${values}
+        on conflict (server_id) do update set vpn_user = excluded.vpn_user,
+          vpn_password = excluded.vpn_password, radius_secret = excluded.radius_secret,
+          api_user = excluded.api_user, api_password = excluded.api_password,
+          updated_at = now()`;
+      await audit(user.username, "server_keys_renewed", String(id));
+    } else {
+      // Two openings at once keep the row that was written first.
+      await sql`
+        insert into server_credentials
+          (server_id, vpn_user, vpn_password, radius_secret, api_user, api_password)
+        values ${values}
+        on conflict (server_id) do nothing`;
+    }
+    const rows = await sql<CredentialRow[]>`
+      select vpn_user, vpn_password, radius_secret, api_user, api_password
+      from server_credentials where server_id = ${id}`;
+    const row = rows[0];
+    if (!row) return { ok: false, error: "تعذّر تجهيز مفاتيح السيرفر. حاول مرة أخرى." };
+    return { ok: true, cred: toCredentials(row) };
+  } catch (error) {
+    console.error(error);
+    return { ok: false, error: "تعذّر تجهيز مفاتيح السيرفر. حاول مرة أخرى." };
+  }
+}
 
 export const savePlan = (plan: Plan) =>
   asAdmin("plan_saved", plan.id, async () => {
