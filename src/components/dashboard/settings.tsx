@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { Check, DatabaseBackup, Link2, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import type { PlatformSettings } from "./data";
@@ -182,10 +183,11 @@ export function SettingsPage() {
             <>
               <div className="form-grid">
                 <label>
-                  إغلاق الجلسة بعد الخمول (دقيقة)
+                  إغلاق الجلسة بعد الخمول (دقيقة، من 1)
                   <NumberInput
                     required
-                    min={5}
+                    min={1}
+                    max={1440}
                     dir="ltr"
                     value={draft.sessionMinutes}
                     onChange={(v) => set({ sessionMinutes: v })}
@@ -220,7 +222,12 @@ export function SettingsPage() {
             <>
               <div className="info-box">
                 <strong>platform_db</strong> للمدراء والسيرفرات والإعدادات، و
-                <strong>radius_db</strong> لـ FreeRADIUS فقط. القاعدتان غير مربوطتين بعد.
+                <strong>radius_db</strong> لـ FreeRADIUS فقط. لتنزيل نسخة كاملة أو استعادتها أو
+                استيراد حسابات من ريديس آخر افتح{" "}
+                <Link to="/backup" className="text-link">
+                  صفحة النسخ الاحتياطي والاستيراد
+                </Link>
+                .
               </div>
               <div className="form-grid">
                 <FormSelect

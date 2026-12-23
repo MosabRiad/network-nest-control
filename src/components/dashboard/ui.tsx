@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { Check, Copy, RefreshCw, type LucideIcon } from "lucide-react";
+import { CalendarDays, Check, Clock, Copy, RefreshCw, type LucideIcon } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -14,7 +14,10 @@ import {
   DURATION_UNITS,
   UNIT_LABEL,
   UNIT_MINUTES,
+  expiryMs,
   fromZone,
+  isoNow,
+  remainingLabel,
   splitDuration,
   toZone,
   tunnelLabel,
@@ -422,24 +425,82 @@ export function DurationInput({
   );
 }
 
-/** The date and time an account ends, typed on the platform's own clock. */
+const QUICK_ENDS: [label: string, minutes: number][] = [
+  ["+ ساعة", 60],
+  ["+ يوم", 1440],
+  ["+ أسبوع", 10_080],
+  ["+ شهر", 43_200],
+];
+
+/**
+ * The date and time an account ends, typed on the platform's own clock: a day, a time, quick
+ * steps that push the end further, and how long is left until it.
+ */
 export function ExpiryInput({
+  label,
   value,
   onChange,
 }: {
+  /** Names the two boxes for screen readers: "تاريخ الانتهاء". */
+  label: string;
   value: string;
   onChange: (expiresAt: string) => void;
 }) {
   const { settings } = useDemo();
+  const [day = "", clock = "00:00"] = toZone(value, settings.timezone).split("T");
+  const set = (nextDay: string, nextClock: string) => {
+    if (nextDay && nextClock) onChange(fromZone(`${nextDay}T${nextClock}`, settings.timezone));
+  };
+  const now = isoNow();
+  const left = remainingLabel(value, now);
   return (
-    <input
-      required
-      type="datetime-local"
-      dir="ltr"
-      value={toZone(value, settings.timezone)}
-      onChange={(e) => {
-        if (e.target.value) onChange(fromZone(e.target.value, settings.timezone));
-      }}
-    />
+    <div className="expiry-box">
+      <div className="expiry-fields">
+        <span className="expiry-part">
+          <CalendarDays size={16} />
+          <input
+            required
+            type="date"
+            dir="ltr"
+            aria-label={`${label} — اليوم`}
+            value={day}
+            onChange={(e) => set(e.target.value, clock)}
+          />
+        </span>
+        <span className="expiry-part">
+          <Clock size={16} />
+          <input
+            required
+            type="time"
+            dir="ltr"
+            aria-label={`${label} — الساعة`}
+            value={clock}
+            onChange={(e) => set(day, e.target.value)}
+          />
+        </span>
+      </div>
+      <div className="expiry-steps" role="group" aria-label={`تمديد ${label}`}>
+        {QUICK_ENDS.map(([text, minutes]) => (
+          <button
+            key={text}
+            type="button"
+            onClick={() =>
+              // An end that already passed is pushed from now, not from the past.
+              onChange(
+                new Date(Math.max(expiryMs(value), Date.now()) + minutes * 60_000)
+                  .toISOString()
+                  .slice(0, 16),
+              )
+            }
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+      <small className={`expiry-left ${left === "انتهى" ? "ended" : ""}`} data-testid="expiry-left">
+        {left === "انتهى" ? "هذا الموعد مضى" : `بعد ${left}`} · بتوقيت{" "}
+        <span dir="ltr">{settings.timezone}</span>
+      </small>
+    </div>
   );
 }

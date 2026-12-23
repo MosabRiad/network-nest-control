@@ -653,10 +653,14 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
                   { value: "stopped", label: "موقوف" },
                 ]}
               />
-              <label>
-                تاريخ ووقت الانتهاء
-                <ExpiryInput value={draft.expiresAt} onChange={(expiresAt) => set({ expiresAt })} />
-              </label>
+              <div className="form-field">
+                <span>تاريخ ووقت الانتهاء</span>
+                <ExpiryInput
+                  label="تاريخ الانتهاء"
+                  value={draft.expiresAt}
+                  onChange={(expiresAt) => set({ expiresAt })}
+                />
+              </div>
             </div>
             {isNew && (
               <div className="switch-row">

@@ -165,9 +165,37 @@ BEGIN
 END $$;
 ALTER TABLE subscribers DROP CONSTRAINT IF EXISTS subscribers_expires_at_check;
 ALTER TABLE subscribers ADD CONSTRAINT subscribers_expires_at_check
-  CHECK (expires_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2})?$');
+  CHECK (expires_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2})?)?$');
 -- The address a router always gives the subscriber, '' for one from its pool.
 ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS static_ip text NOT NULL DEFAULT '';
+
+-- A card whose validity starts at its first login. Until then expires_at is the last moment it
+-- may be used for the first time; started_at is that login's exact UTC second, and from then on
+-- expires_at is started_at plus the package's validity ('2027-01-10T14:30:45').
+ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS first_use boolean NOT NULL DEFAULT false;
+ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS started_at text
+  CHECK (started_at ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$');
+
+-- What a network's own manager may do in his panel: {"cards": false, ...}; a missing key allows.
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS permissions jsonb NOT NULL DEFAULT '{}';
+
+-- Routers: optional API account and SNMP, and whether the VPS holds the router's account.
+ALTER TABLE servers ADD COLUMN IF NOT EXISTS api_enabled boolean NOT NULL DEFAULT true;
+ALTER TABLE servers ADD COLUMN IF NOT EXISTS snmp_enabled boolean NOT NULL DEFAULT false;
+ALTER TABLE servers ADD COLUMN IF NOT EXISTS snmp_community text NOT NULL DEFAULT '';
+ALTER TABLE servers ADD COLUMN IF NOT EXISTS synced_at timestamptz;
+ALTER TABLE servers ADD COLUMN IF NOT EXISTS sync_error text NOT NULL DEFAULT '';
+
+-- A deleted router leaves only this record; its row, keys and address are gone for good.
+CREATE TABLE IF NOT EXISTS deleted_servers (
+  record_id    bigserial PRIMARY KEY,
+  id           bigint NOT NULL,          -- the number the router had; a new router may get it again
+  name         text NOT NULL,
+  tunnel_ip    text NOT NULL,
+  manager_name text NOT NULL DEFAULT '',
+  deleted_by   text NOT NULL DEFAULT 'admin',
+  deleted_at   timestamptz NOT NULL DEFAULT now()
+);
 
 CREATE TABLE IF NOT EXISTS settings (
   key   text PRIMARY KEY,

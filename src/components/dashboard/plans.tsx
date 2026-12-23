@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Layers, Pencil, Plus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
-import type { Plan } from "./rules";
+import { PERMISSION_LABEL, PLAN_PERMISSIONS, type Plan } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { NumberInput } from "./ui";
@@ -29,6 +29,7 @@ export function PlansPage() {
               maxActiveSubscribers: 500,
               maxServers: 3,
               blockNewAtLimit: true,
+              permissions: {},
             });
           }}
         >
@@ -54,7 +55,21 @@ export function PlansPage() {
               <li>
                 عند بلوغ الحد <b>{p.blockNewAtLimit ? "منع مشتركين جدد" : "لا إجراء"}</b>
               </li>
+              <li>
+                صلاحيات مدير الشبكة{" "}
+                <b data-testid={`plan-permissions-${p.id}`}>
+                  {PLAN_PERMISSIONS.filter((key) => p.permissions?.[key] !== false).length} من{" "}
+                  {PLAN_PERMISSIONS.length}
+                </b>
+              </li>
             </ul>
+            <div className="permission-chips">
+              {PLAN_PERMISSIONS.map((key) => (
+                <span key={key} className={p.permissions?.[key] === false ? "off" : ""}>
+                  {PERMISSION_LABEL[key].name}
+                </span>
+              ))}
+            </div>
             <button
               className="secondary-button"
               aria-label={`تعديل خطة ${p.name}`}
@@ -64,13 +79,13 @@ export function PlansPage() {
               }}
             >
               <Pencil size={15} />
-              تعديل الحدود
+              تعديل الحدود والصلاحيات
             </button>
           </section>
         ))}
       </div>
       <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
-        <DialogContent dir="rtl">
+        <DialogContent dir="rtl" className="wide-dialog">
           <DialogTitle>{isNew ? "إضافة خطة" : `تعديل خطة ${draft?.name ?? ""}`}</DialogTitle>
           <DialogDescription>اكتب 0 ليكون الحد مفتوحاً بلا عدد.</DialogDescription>
           {draft && (
@@ -136,6 +151,25 @@ export function PlansPage() {
                   onCheckedChange={(blockNewAtLimit) => setDraft({ ...draft, blockNewAtLimit })}
                 />
               </div>
+              <fieldset className="form-section">
+                <legend>ما يستطيعه مدير الشبكة في لوحته</legend>
+                {PLAN_PERMISSIONS.map((key) => (
+                  <div className="switch-row" key={key}>
+                    <span id={`permission-${key}`}>
+                      {PERMISSION_LABEL[key].name}
+                      <small>{PERMISSION_LABEL[key].detail}</small>
+                    </span>
+                    <Switch
+                      dir="ltr"
+                      aria-labelledby={`permission-${key}`}
+                      checked={draft.permissions?.[key] !== false}
+                      onCheckedChange={(allowed) =>
+                        setDraft({ ...draft, permissions: { ...draft.permissions, [key]: allowed } })
+                      }
+                    />
+                  </div>
+                ))}
+              </fieldset>
               <button className="primary-button" type="submit">
                 حفظ الخطة
               </button>

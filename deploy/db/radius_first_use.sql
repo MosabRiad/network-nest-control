@@ -1,0 +1,47 @@
+-- radius_db: validity that starts at an account's first login.
+-- The panel lists the accounts that wait for their first login in karty_first_use. The moment
+-- FreeRADIUS records that login in radacct, this trigger stamps its start and end and writes the
+-- exact Expiration, so the countdown never depends on the panel being open.
+-- Loaded by install.sh; safe to load again.
+
+CREATE TABLE IF NOT EXISTS karty_first_use (
+  username      text PRIMARY KEY,
+  valid_seconds integer NOT NULL CHECK (valid_seconds > 0),
+  -- Clock FreeRADIUS reads Expiration in (the server's own time zone).
+  tz            text NOT NULL DEFAULT 'UTC',
+  -- The network's own end: an account never outlives it.
+  not_after     timestamptz,
+  started_at    timestamptz,
+  ends_at       timestamptz
+);
+
+CREATE OR REPLACE FUNCTION karty_first_use_start() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  first_login timestamptz := date_trunc('second', COALESCE(NEW.acctstarttime, now()));
+  account karty_first_use%ROWTYPE;
+BEGIN
+  UPDATE karty_first_use
+     SET started_at = first_login,
+         ends_at = first_login + valid_seconds * interval '1 second'
+   WHERE username = NEW.username AND started_at IS NULL
+  RETURNING * INTO account;
+  IF FOUND THEN
+    DELETE FROM radcheck WHERE username = NEW.username AND attribute = 'Expiration';
+    INSERT INTO radcheck (username, attribute, op, value)
+    VALUES (NEW.username, 'Expiration', ':=',
+            to_char(LEAST(account.ends_at, COALESCE(account.not_after, account.ends_at))
+                    AT TIME ZONE account.tz, 'Mon DD YYYY HH24:MI:SS'));
+    -- The first session got its length from this reply; later ones count down to Expiration.
+    DELETE FROM radreply WHERE username = NEW.username AND attribute = 'Session-Timeout';
+  END IF;
+  RETURN NEW;
+EXCEPTION WHEN OTHERS THEN
+  -- Accounting must never fail because of this bookkeeping.
+  RAISE WARNING 'karty_first_use_start: %', SQLERRM;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS karty_first_use_start ON radacct;
+CREATE TRIGGER karty_first_use_start AFTER INSERT ON radacct
+  FOR EACH ROW EXECUTE FUNCTION karty_first_use_start();

@@ -1,8 +1,11 @@
 import type { PlatformSettings } from "@/components/dashboard/data";
 import type {
+  BackupFile,
   CardBatch,
   CardDesign,
   Credentials,
+  DeletedServer,
+  LogEntry,
   Manager,
   Package,
   Plan,
@@ -16,6 +19,8 @@ export type PlatformData = {
   plans: Plan[];
   managers: Manager[];
   servers: Server[];
+  /** Routers deleted for good, for the administration's record. */
+  deletedServers: DeletedServer[];
   packages: Package[];
   subscribers: Subscriber[];
   batches: CardBatch[];
@@ -42,6 +47,11 @@ export type Boot = {
 export type CredentialsResult =
   | { ok: true; cred: Credentials }
   | { ok: false; error: string };
+export type ImportResult =
+  | { ok: true; added: number; updated: number; skipped: number }
+  | { ok: false; error: string };
+export type BackupResult = { ok: true; file: BackupFile } | { ok: false; error: string };
+export type LogResult = { ok: true; entries: LogEntry[] } | { ok: false; error: string };
 export type SaveResult = { ok: true } | { ok: false; error: string };
 export type SignInResult = { ok: true; role: SessionUser["role"] } | { ok: false; error: string };
 

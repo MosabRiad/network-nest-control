@@ -1,24 +1,33 @@
 import { randomInt } from "node:crypto";
 import {
+  MAX_IMPORT,
+  NOT_IN_PLAN,
+  activatedExpiry,
   allowedRouterIps,
   batchError,
   canAddSubscriber,
   cardUsed,
+  expiryMs,
   generateCards,
+  isExpiry,
   isoNow,
   isoToday,
   normalizeMac,
   packageError,
+  pendingValidity,
+  planAllows,
   radiusRows,
   speedLabel,
   subscriberError,
   subscriberState,
   type BatchInput,
   type CardBatch,
+  type ImportedAccount,
   type Manager,
   type OpenSession,
   type Package,
   type Plan,
+  type PlanPermission,
   type ServerState,
   type ServiceType,
   type SessionUser,
@@ -26,7 +35,7 @@ import {
 } from "@/components/dashboard/rules";
 import { readUser } from "./auth.server";
 import { db, hasRadius, radiusDb } from "./db.server";
-import type { DisconnectResult, SaveResult, UsageResult } from "./platform.types";
+import type { DisconnectResult, ImportResult, SaveResult, UsageResult } from "./platform.types";
 import { disconnectSession } from "./routers.server";
 
 type PackageRow = {
@@ -69,6 +78,8 @@ type SubscriberRow = {
   created_at: string;
   batch_id: number | null;
   lock_mac: boolean;
+  first_use: boolean;
+  started_at: string | null;
 };
 type RouterRow = { id: number; ip: string; state: "accepted" | "pending" | "stopped" };
 
@@ -100,7 +111,10 @@ const SUBSCRIBER_COLUMNS = `s.id::int as id, s.manager_id::int as manager_id,
   s.package_id::int as package_id, s.server_id::int as server_id, s.service, s.username,
   s.password, s.first_name, s.last_name, s.sessions, s.mac, s.expires_at, s.suspended, s.mobile,
   s.address, s.notes, s.static_ip, to_char(s.created_at, 'YYYY-MM-DD') as created_at,
-  s.batch_id::int as batch_id, s.lock_mac`;
+  s.batch_id::int as batch_id, s.lock_mac, s.first_use, s.started_at`;
+
+/** The zone FreeRADIUS on this machine reads dates in, by name, for the first-login trigger. */
+const serverZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 /** Minutes this server's clock is ahead of UTC; FreeRADIUS on the same machine reads dates in it. */
 const serverOffset = (ms: number) => -new Date(ms).getTimezoneOffset();
@@ -126,6 +140,8 @@ const toSubscriber = (row: SubscriberRow): Subscriber => ({
   createdAt: row.created_at,
   batchId: row.batch_id,
   lockMac: row.lock_mac,
+  firstUse: row.first_use,
+  startedAt: row.started_at,
   onlineServerId: null,
   ip: null,
   usedBytes: 0,
@@ -201,6 +217,7 @@ export async function loadNetworkData(
     select id::int as id, manager_id::int as manager_id, name, package_id::int as package_id,
            price::text as price, to_char(created_at, 'YYYY-MM-DD') as created_at
     from card_batches where ${scope}::bigint is null or manager_id = ${scope} order by id desc`;
+  await absorbFirstUse(scope);
   const subscribers = await bindCardDevices(await addReadings(await readSubscribers(scope), scope));
   return { packages: packages.map(toPackage), subscribers, batches: batches.map(toBatch) };
 }
@@ -234,6 +251,63 @@ async function bindCardDevices(list: Subscriber[]): Promise<Subscriber[]> {
   }
 }
 
+let firstUseTable: boolean | undefined;
+
+/** True once install.sh has added the first-login table and trigger to radius_db. */
+export async function firstUseReady(): Promise<boolean> {
+  if (!hasRadius()) return false;
+  if (firstUseTable) return true;
+  try {
+    const found = await radiusDb()<{ name: string | null }[]>`
+      select to_regclass('public.karty_first_use')::text as name`;
+    firstUseTable = Boolean(found[0]?.name);
+  } catch {
+    firstUseTable = false;
+  }
+  return firstUseTable;
+}
+
+/**
+ * Accounts whose validity waits for a first login: when FreeRADIUS has recorded that login,
+ * its exact second and the end it gives are saved on the account. Returns the accounts changed.
+ */
+async function absorbFirstUse(scope: number | null): Promise<number[]> {
+  if (!(await firstUseReady())) return [];
+  try {
+    const sql = db();
+    const waiting = await sql<{ id: number; username: string; valid_minutes: number }[]>`
+      select s.id::int as id, s.username, p.valid_minutes
+      from subscribers s join packages p on p.id = s.package_id
+      where s.first_use and s.started_at is null
+        and (${scope}::bigint is null or s.manager_id = ${scope})`;
+    if (waiting.length === 0) return [];
+    const radius = radiusDb();
+    const started = await radius<{ username: string; at: string }[]>`
+      select username, to_char(started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at
+      from karty_first_use
+      where started_at is not null and username = any(${waiting.map((w) => w.username)})`;
+    if (started.length === 0) return [];
+    const startOf = new Map(started.map((row) => [row.username, row.at]));
+    const done: { id: number; username: string }[] = [];
+    for (const account of waiting) {
+      const at = startOf.get(account.username);
+      if (!at) continue;
+      await sql`
+        update subscribers
+        set started_at = ${at}, expires_at = ${activatedExpiry(at, account.valid_minutes)}
+        where id = ${account.id} and started_at is null`;
+      done.push(account);
+    }
+    // The account itself now holds its start and end; the waiting list forgets it.
+    await radius`delete from karty_first_use
+                 where started_at is not null and username = any(${done.map((d) => d.username)})`;
+    return done.map((d) => d.id);
+  } catch (error) {
+    console.error("first-login validity could not be read", error);
+    return [];
+  }
+}
+
 const chunks = <T>(list: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(list.length / size) }, (_, i) =>
     list.slice(i * size, (i + 1) * size),
@@ -247,10 +321,13 @@ export async function syncRadius(
   managerId: number,
   ids?: number[],
   removed: string[] = [],
+  retry = true,
 ): Promise<boolean> {
   if (!hasRadius()) return true;
   try {
     const sql = db();
+    const ready = await firstUseReady();
+    await absorbFirstUse(managerId);
     const managers = await sql<{ expires_at: string; suspended: boolean }[]>`
       select to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended
       from managers where id = ${managerId}`;
@@ -263,29 +340,80 @@ export async function syncRadius(
       where manager_id = ${managerId}`;
     const servers = routers.map((r) => ({ id: r.id, ip: r.ip, state: routerState(r.state) }));
     const byId = new Map(packages.map((p) => [p.id, toPackage(p)]));
-    const check: { username: string; attribute: string; op: string; value: string }[] = [];
-    const reply: typeof check = [];
+    const network = {
+      expiresAt: manager?.expires_at ?? "1970-01-01",
+      suspended: manager?.suspended ?? true,
+    };
+    type Row = { username: string; attribute: string; op: string; value: string };
+    let check: Row[] = [];
+    let reply: Row[] = [];
+    // Accounts whose validity waits for their first login, for the trigger on radacct.
+    let waiting: { username: string; valid_seconds: number; tz: string; not_after: Date }[] = [];
     for (const sub of subscribers) {
       const pkg = byId.get(sub.packageId);
+      // Without the trigger a waiting validity would never start: such a card is held back.
+      const held = sub.firstUse && sub.startedAt === null && !ready;
       const rows = radiusRows(
-        sub,
+        held ? { ...sub, suspended: true } : sub,
         pkg,
-        { expiresAt: manager?.expires_at ?? "1970-01-01", suspended: manager?.suspended ?? true },
+        network,
         allowedRouterIps(sub, servers, pkg),
         serverOffset,
       );
       for (const row of rows.check) check.push({ username: sub.username, ...row });
       for (const row of rows.reply) reply.push({ username: sub.username, ...row });
+      const seconds = pendingValidity(sub, pkg);
+      if (seconds !== null) {
+        waiting.push({
+          username: sub.username,
+          valid_seconds: seconds,
+          tz: serverZone(),
+          not_after: new Date(expiryMs(network.expiresAt)),
+        });
+      }
     }
     const names = [...subscribers.map((s) => s.username), ...removed];
+    const late = new Set<string>();
     await radiusDb().begin(async (tx) => {
-      for (const part of chunks(names, 5000)) {
+      if (ready) {
+        // Locking the waiting rows first makes a first login that happens right now wait for
+        // this write, so its exact end is never overwritten by an older one.
+        for (const part of chunks(names, 5000)) {
+          const rows = await tx<{ username: string; started: boolean }[]>`
+            select username, started_at is not null as started from karty_first_use
+            where username = any(${part}) for update`;
+          for (const row of rows) if (row.started && !removed.includes(row.username)) late.add(row.username);
+        }
+      }
+      // A login that started the validity a moment ago keeps what the trigger wrote.
+      const keep = names.filter((name) => !late.has(name));
+      check = check.filter((row) => !late.has(row.username));
+      reply = reply.filter((row) => !late.has(row.username));
+      waiting = waiting.filter((row) => !late.has(row.username));
+      for (const part of chunks(keep, 5000)) {
         await tx`delete from radcheck where username = any(${part})`;
         await tx`delete from radreply where username = any(${part})`;
       }
       for (const part of chunks(check, 2000)) await tx`insert into radcheck ${tx(part)}`;
       for (const part of chunks(reply, 2000)) await tx`insert into radreply ${tx(part)}`;
+      if (ready) {
+        const still = waiting.map((row) => row.username);
+        for (const part of chunks(keep, 5000)) {
+          await tx`delete from karty_first_use
+                   where username = any(${part}) and not (username = any(${still}))`;
+        }
+        for (const part of chunks(waiting, 2000)) {
+          await tx`
+            insert into karty_first_use ${tx(part)}
+            on conflict (username) do update
+            set valid_seconds = excluded.valid_seconds, tz = excluded.tz,
+                not_after = excluded.not_after
+            where karty_first_use.started_at is null`;
+        }
+      }
     });
+    // Those logins are saved on their accounts first, then written with everything else.
+    if (late.size > 0 && retry) return syncRadius(managerId, ids, removed, false);
     return true;
   } catch (error) {
     console.error("radius_db sync failed", error);
@@ -308,14 +436,25 @@ const DUPLICATE: Record<string, string> = {
 const mayUse = (user: SessionUser, managerId: number) =>
   user.role === "admin" || user.managerId === managerId;
 
+/** What the plan of a manager's network lets him do; the administration may do everything. */
+export async function managerMay(user: SessionUser, permission: PlanPermission): Promise<boolean> {
+  if (user.role !== "manager") return true;
+  const rows = await db()<{ permissions: Plan["permissions"] | null }[]>`
+    select p.permissions from managers m join plans p on p.id = m.plan_id
+    where m.id = ${user.managerId}`;
+  return planAllows(user, { permissions: rows[0]?.permissions ?? {} }, permission);
+}
+
 /** Runs one change for the administration or for the network's own manager. */
 async function change(
   action: string,
   run: (user: SessionUser) => Promise<string | { managerId: number; ids?: number[]; removed?: string[] }>,
+  needs?: PlanPermission,
 ): Promise<SaveResult> {
   const user = await readUser();
   if (!user) return { ok: false, error: SIGNED_OUT };
   try {
+    if (needs && !(await managerMay(user, needs))) return { ok: false, error: NOT_IN_PLAN };
     const done = await run(user);
     if (typeof done === "string") return { ok: false, error: done };
     await db()`insert into audit_log (actor, action, target)
@@ -367,7 +506,7 @@ export const savePackage = (input: PackageInput) =>
     }
     // A changed speed, time or router reaches every subscriber of the package.
     return { managerId: input.managerId };
-  });
+  }, "packages");
 
 export const deletePackage = (id: number) =>
   change("package_deleted", async (user) => {
@@ -379,7 +518,7 @@ export const deletePackage = (id: number) =>
     if (!mayUse(user, owner)) return NOT_YOURS;
     await sql`delete from packages where id = ${id}`;
     return { managerId: owner, ids: [] };
-  });
+  }, "packages");
 
 export type SubscriberInput = Omit<
   Subscriber,
@@ -392,6 +531,8 @@ export type SubscriberInput = Omit<
   | "createdAt"
   | "batchId"
   | "lockMac"
+  | "firstUse"
+  | "startedAt"
 > & {
   id: number | null;
 };
@@ -508,6 +649,9 @@ export const createBatch = (input: BatchInput) =>
     if (problem) return problem;
     const block = await newSubscriberBlock(input.managerId);
     if (block) return block;
+    if (input.firstUse && hasRadius() && !(await firstUseReady())) {
+      return "صلاحية «من أول دخول» تحتاج تحديث قاعدة الريديس على الخادم: نفّذ sudo bash deploy/install.sh ثم أعد المحاولة.";
+    }
     // Names are drawn a little wide, then the ones another account holds are dropped.
     const drawn = generateCards({ ...input, count: Math.ceil(input.count * 1.2) + 5 }, () => false, randomInt);
     const held = await sql<{ username: string }[]>`
@@ -536,6 +680,7 @@ export const createBatch = (input: BatchInput) =>
         expires_at: input.expiresAt,
         batch_id: batchId,
         lock_mac: input.lockMac,
+        first_use: input.firstUse,
       }));
       const out: number[] = [];
       for (const part of chunks(rows, 500)) {
@@ -546,7 +691,7 @@ export const createBatch = (input: BatchInput) =>
       return out;
     });
     return { managerId: input.managerId, ids };
-  });
+  }, "cards");
 
 export const deleteBatch = (id: number) =>
   change("batch_deleted", async (user) => {
@@ -561,7 +706,7 @@ export const deleteBatch = (id: number) =>
     // The cards go with their batch (ON DELETE CASCADE).
     await sql`delete from card_batches where id = ${id}`;
     return { managerId: owner, ids: [], removed: cards.map((c) => c.username) };
-  });
+  }, "deleteAccounts");
 
 /** The subscribers among `ids` the account may change, grouped under their one network. */
 async function owned(
@@ -667,6 +812,10 @@ export async function disconnectSubscribers(
   const user = await readUser();
   if (!user) return { ok: false, error: SIGNED_OUT };
   try {
+    // Stopping an account always ends its session; ending one on request is a plan feature.
+    if (action === "subscribers_disconnected" && !(await managerMay(user, "disconnect"))) {
+      return { ok: false, error: NOT_IN_PLAN };
+    }
     const mine = await owned(user, ids);
     if (typeof mine === "string") return { ok: false, error: mine };
     const sessions = await openSessions(user, ids);
@@ -694,7 +843,7 @@ const removeSubscribers = (ids: number[]) =>
     if (typeof mine === "string") return mine;
     await db()`delete from subscribers where id = any(${mine.ids}::bigint[])`;
     return { managerId: mine.managerId, ids: [], removed: mine.usernames };
-  });
+  }, "deleteAccounts");
 
 /** What a subscriber sees about his own account after proving its password. */
 export async function lookupUsage(username: string, password: string): Promise<UsageResult> {
@@ -724,4 +873,76 @@ export async function lookupUsage(username: string, password: string): Promise<U
     usedBytes: sub.usedBytes,
     expiresAt: sub.expiresAt,
   };
+}
+
+export type ImportInput = {
+  managerId: number;
+  packageId: number;
+  service: ServiceType;
+  /** The end of accounts whose file names none. */
+  expiresAt: string;
+  /** Accounts this network already has are rewritten from the file; otherwise they are skipped. */
+  update: boolean;
+  accounts: ImportedAccount[];
+};
+
+/**
+ * Brings the accounts of another RADIUS system into one network. A name another network holds
+ * is always skipped: usernames are unique across the platform.
+ */
+export async function importAccounts(input: ImportInput): Promise<ImportResult> {
+  const counts = { added: 0, updated: 0, skipped: 0 };
+  const result = await change("accounts_imported", async (user) => {
+    if (user.role !== "admin") return "استيراد الحسابات من الإدارة فقط.";
+    if (input.accounts.length > MAX_IMPORT) return `حتى ${MAX_IMPORT} حساب في كل استيراد.`;
+    if (!isExpiry(input.expiresAt)) return "اختر تاريخ انتهاء الحسابات المستوردة.";
+    const sql = db();
+    const packages = await sql`
+      select 1 from packages where id = ${input.packageId} and manager_id = ${input.managerId}`;
+    if (packages.length === 0) return "اختر باقة من باقات هذه الشبكة.";
+    const names = input.accounts.map((a) => a.username);
+    const held = await sql<{ username: string; manager_id: number }[]>`
+      select username, manager_id::int as manager_id from subscribers
+      where username = any(${names})`;
+    const owner = new Map(held.map((h) => [h.username, h.manager_id]));
+    const ids: number[] = [];
+    await sql.begin(async (tx) => {
+      const fresh = input.accounts.filter((a) => !owner.has(a.username));
+      for (const part of chunks(fresh, 500)) {
+        const saved = await tx<{ id: number }[]>`
+          insert into subscribers ${tx(
+            part.map((a) => ({
+              manager_id: input.managerId,
+              package_id: input.packageId,
+              service: input.service,
+              username: a.username,
+              password: a.password,
+              first_name: a.name.trim().slice(0, 60) || a.username,
+              mobile: a.mobile.trim().slice(0, 30),
+              expires_at: a.expiresAt ?? input.expiresAt,
+            })),
+          )} returning id::int as id`;
+        ids.push(...saved.map((r) => r.id));
+      }
+      counts.added = fresh.length;
+      for (const account of input.accounts) {
+        const holder = owner.get(account.username);
+        if (holder === undefined) continue;
+        if (holder !== input.managerId || !input.update) {
+          counts.skipped += 1;
+          continue;
+        }
+        const done = await tx<{ id: number }[]>`
+          update subscribers
+          set password = ${account.password}, package_id = ${input.packageId},
+              expires_at = ${account.expiresAt ?? input.expiresAt}
+          where username = ${account.username} and manager_id = ${input.managerId}
+          returning id::int as id`;
+        ids.push(...done.map((r) => r.id));
+        counts.updated += 1;
+      }
+    });
+    return { managerId: input.managerId, ids };
+  });
+  return result.ok ? { ok: true, ...counts } : result;
 }

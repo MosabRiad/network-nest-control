@@ -10,7 +10,55 @@ export type Plan = {
   maxServers: number;
   /** At the limit, current subscribers keep working and new ones are refused. */
   blockNewAtLimit: boolean;
+  /** What the network's own manager may do in his panel; a missing key means allowed. */
+  permissions?: Partial<Record<PlanPermission, boolean>>;
 };
+
+export const PLAN_PERMISSIONS = [
+  "disconnect",
+  "cards",
+  "deleteAccounts",
+  "packages",
+  "designs",
+  "nas",
+] as const;
+export type PlanPermission = (typeof PLAN_PERMISSIONS)[number];
+
+export const PERMISSION_LABEL: Record<PlanPermission, { name: string; detail: string }> = {
+  disconnect: { name: "فصل المتصلين", detail: "طرد جلسة مشترك أو كرت فوراً من الراوتر." },
+  cards: { name: "توليد الكروت وتنزيلها", detail: "دفعات الكروت وملفات PDF و Excel والطباعة." },
+  deleteAccounts: { name: "حذف المشتركين والكروت", detail: "بدونها يستطيع الإيقاف فقط." },
+  packages: { name: "تعديل الباقات", detail: "إضافة باقة أو تغيير سرعتها ووقتها وسعرها." },
+  designs: { name: "تصميمات الكروت", detail: "إنشاء تصميمات الكروت وتعديلها." },
+  nas: { name: "عرض سيرفرات NAS", detail: "قائمة راوترات الشبكة وحالة اتصالها." },
+};
+
+/** The administration may do everything; a manager what his network's plan allows. */
+export function planAllows(
+  user: Pick<SessionUser, "role"> | null,
+  plan: Pick<Plan, "permissions"> | undefined,
+  permission: PlanPermission,
+): boolean {
+  if (user?.role !== "manager") return true;
+  return plan?.permissions?.[permission] !== false;
+}
+
+export const NOT_IN_PLAN = "هذه الميزة غير متاحة في خطة شبكتك. تواصل مع إدارة المنصة لترقيتها.";
+
+/** Arabic reason a manager's sign-in name cannot be used, or null. */
+export function usernameError(
+  username: string,
+  managers: Pick<Manager, "id" | "username">[],
+  selfId?: number,
+): string | null {
+  if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+    return "اسم المستخدم من 3 إلى 32 حرفاً إنجليزياً صغيراً أو رقماً، ويُسمح بـ . _ - فقط.";
+  }
+  if (managers.some((m) => m.username === username && m.id !== selfId)) {
+    return "اسم المستخدم مستخدم لمدير آخر.";
+  }
+  return null;
+}
 
 export type Manager = {
   id: number;
@@ -84,6 +132,9 @@ export type SessionUser =
 
 export type AppPath = "/login" | "/dashboard" | "/customers";
 
+/** Pages only the administration opens, besides the ones a manager shares. */
+export const ADMIN_PATHS = ["/backup", "/log"] as const;
+
 const PUBLIC_PATHS = ["/", "/login", "/usage"];
 /** Pages of a network's own panel. */
 const MANAGER_PATHS = [
@@ -152,6 +203,26 @@ export type Server = {
   rx: number;
   tx: number;
   apiPort: number;
+  /** The script creates the limited API account the platform reads the router with. */
+  apiEnabled: boolean;
+  /** The script opens SNMP for the platform only; "" until a community is drawn. */
+  snmpEnabled: boolean;
+  snmpCommunity: string;
+  /** The VPS holds this router's tunnel account and RADIUS secret. */
+  synced: boolean;
+  /** Arabic reason the last registration on the VPS failed, "" when it worked. */
+  syncError: string;
+};
+
+/** The record left by a router that was deleted for good; its address is free again. */
+export type DeletedServer = {
+  id: number;
+  name: string;
+  ip: string;
+  managerName: string;
+  deletedBy: string;
+  /** ISO day. */
+  deletedAt: string;
 };
 
 /** "full": RADIUS runs for current subscribers but refuses new ones. */
@@ -216,8 +287,11 @@ export function clockLabel(seconds: number): string {
   return `${Math.floor(whole / 3600)}:${two(Math.floor((whole % 3600) / 60))}:${two(whole % 60)}`;
 }
 
-const EXPIRY = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
-/** An end is a day ("2027-01-10", works through that day) or a minute ("2027-01-10T14:30"), UTC. */
+const EXPIRY = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/;
+/**
+ * An end is a day ("2027-01-10", works through that day), a minute ("2027-01-10T14:30") or a
+ * second ("2027-01-10T14:30:45"), UTC.
+ */
 export const isExpiry = (value: string) => EXPIRY.test(value) && Number.isFinite(expiryMs(value));
 
 /** The current minute, UTC: "2026-12-23T11:51". */
@@ -227,10 +301,34 @@ export function isoNow(now: Date = new Date()): string {
 
 /** The instant an account stops working. */
 export function expiryMs(expiresAt: string): number {
-  return expiresAt.length === 10 ? toMs(expiresAt) + DAY : Date.parse(`${expiresAt}:00Z`);
+  return expiresAt.length === 10 ? toMs(expiresAt) + DAY : stampMs(expiresAt);
 }
 
-const stampMs = (now: string) => (now.length === 10 ? toMs(now) : Date.parse(`${now}:00Z`));
+/** The instant a day, minute or second stamp names; a day is its first moment. */
+const stampMs = (stamp: string) =>
+  stamp.length === 10 ? toMs(stamp) : Date.parse(stamp.length === 16 ? `${stamp}:00Z` : `${stamp}Z`);
+
+/** The current second, UTC: "2026-12-23T11:51:07". */
+export function isoSecond(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 19);
+}
+
+/** When a validity of `validMinutes` that began at `startedAt` ends, to the second. */
+export function activatedExpiry(startedAt: string, validMinutes: number): string {
+  return new Date(stampMs(startedAt) + validMinutes * 60_000).toISOString().slice(0, 19);
+}
+
+/**
+ * Seconds of validity that wait for the account's first login, null when the validity
+ * already runs (a fixed end, or a card that was used).
+ */
+export function pendingValidity(
+  sub: Partial<Pick<Subscriber, "firstUse" | "startedAt">>,
+  pkg: Partial<Pick<Package, "validMinutes">> | undefined,
+): number | null {
+  if (!sub.firstUse || sub.startedAt || !pkg?.validMinutes) return null;
+  return pkg.validMinutes * 60;
+}
 
 /** `now` is a minute (exact) or a day (then an account lasts through its last day). */
 export function isExpired(expiresAt: string, now: string): boolean {
@@ -337,6 +435,56 @@ export function serverLimitError(
   return `وصل ${manager.name} إلى الحد الأقصى للسيرفرات في خطته (${plan?.maxServers ?? 0}).`;
 }
 
+/** What a new router starts with besides its name and address. */
+export const NEW_SERVER = {
+  subscribers: 0,
+  activeSubscribers: 0,
+  online: 0,
+  apiConnected: false,
+  ping: null,
+  loss: 100,
+  cpu: 0,
+  ram: 0,
+  disk: 0,
+  rx: 0,
+  tx: 0,
+  synced: false,
+  syncError: "",
+} as const;
+
+/** "متزامن" only when the VPS confirmed the router's account; never assumed. */
+export function syncLabel(server: Pick<Server, "synced" | "syncError">): {
+  tone: "success" | "warning" | "danger";
+  label: string;
+} {
+  if (server.synced) return { tone: "success", label: "متزامن مع الخادم" };
+  if (server.syncError) return { tone: "danger", label: "فشلت المزامنة" };
+  return { tone: "warning", label: "بانتظار المزامنة" };
+}
+
+/**
+ * Why the VPS refused to register or remove a router, in Arabic, from what its helper
+ * command printed. An unknown refusal is shown as the server wrote it.
+ */
+export function routerSyncReason(output: string): string {
+  const text = output.trim();
+  const known: [RegExp, string][] = [
+    [
+      /password is required|not allowed to execute|command not found|No such file|ENOENT/i,
+      "أمر المزامنة غير مثبّت على الخادم. نفّذ sudo bash deploy/install.sh ثم أعد المزامنة.",
+    ],
+    [/router is disabled/i, "السيرفر موقوف. شغّله أولاً ثم أعد المزامنة."],
+    [/already belongs to another router/i, "حساب النفق مستخدم لراوتر آخر. ولّد مفاتيح جديدة ثم أعد المزامنة."],
+    [/no saved keys|not registered in the panel/i, "لا توجد مفاتيح محفوظة لهذا السيرفر. افتح السكريبت ثم أعد المزامنة."],
+    [/freeradius/i, "سُجّل الراوتر لكن خدمة FreeRADIUS لم تُعد التشغيل. افحصها من صفحة المراقبة."],
+    [/psql|database|connection/i, "تعذّر الوصول إلى قاعدة البيانات على الخادم أثناء المزامنة."],
+    [/ETIMEDOUT|timed out|SIGTERM/i, "انتهت مهلة أمر المزامنة على الخادم. أعد المحاولة."],
+  ];
+  for (const [pattern, reason] of known) if (pattern.test(text)) return reason;
+  const last = text.split("\n").filter(Boolean).pop();
+  return last ? `رفض الخادم المزامنة: ${last.slice(0, 200)}` : "تعذّرت المزامنة مع الخادم بلا رسالة.";
+}
+
 export function nextServerId(servers: Server[]): number {
   return servers.reduce((max, s) => Math.max(max, s.id), 226600000) + 1;
 }
@@ -402,6 +550,10 @@ const TAG = "KARTY_RADIUS";
 const TUNNEL_NAME = "KartyCloud";
 const PROFILE = "KartyVpn";
 const API_GROUP = "karty-api";
+/** Every SNMP community the platform creates starts with this, so the script can remove it. */
+export const SNMP_PREFIX = "karty-";
+/** A fresh SNMP community for one router. Call from an event handler or a server handler. */
+export const generateCommunity = () => `${SNMP_PREFIX}${randomString(14).toLowerCase()}`;
 const BLOCK_LISTS = ["QUOTA_END", "QUOTA_DAILY_END", "UPTIME_DAILY_END", "EXPIRED", "DISABLED"];
 
 const IPSEC_PROPOSAL =
@@ -417,6 +569,7 @@ function cleanupLines(): string[] {
     `/ppp profile remove [find name="${PROFILE}"]`,
     `/user remove [find comment="${TAG}"]`,
     `/user group remove [find name="${API_GROUP}"]`,
+    `/snmp community remove [find name~"^${SNMP_PREFIX}"]`,
   ];
 }
 
@@ -453,10 +606,21 @@ export function generateActivationScript(
     `/ip hotspot profile set [find name!=0] login-by=http-pap,http-chap,cookie,mac-cookie,https nas-port-type=wireless-802.11 use-radius=yes radius-accounting=yes radius-interim-update=${link.interim}`,
     `/radius incoming set accept=yes port=${link.coaPort}`,
     `/radius add service=ppp,hotspot protocol=udp address=${link.radiusIp} src-address=${server.ip} secret="${cred.radiusSecret}" timeout=3s disabled=no comment="${TAG}"`,
-    `# --- limited API account, reachable only from the platform inside the tunnel ---`,
-    `/user group add name=${API_GROUP} policy=api,read,write,test,!local,!telnet,!ssh,!ftp,!reboot,!policy,!winbox,!password,!web,!sniff,!sensitive,!romon`,
-    `/user add name="${cred.apiUser}" password="${cred.apiPassword}" group=${API_GROUP} address=${link.radiusIp}/32 comment="${TAG}"`,
-    `/ip service set [find name=api] port=${server.apiPort} address=${link.radiusIp}/32 disabled=no`,
+    ...(server.apiEnabled === false
+      ? []
+      : [
+          `# --- limited API account, reachable only from the platform inside the tunnel ---`,
+          `/user group add name=${API_GROUP} policy=api,read,write,test,!local,!telnet,!ssh,!ftp,!reboot,!policy,!winbox,!password,!web,!sniff,!sensitive,!romon`,
+          `/user add name="${cred.apiUser}" password="${cred.apiPassword}" group=${API_GROUP} address=${link.radiusIp}/32 comment="${TAG}"`,
+          `/ip service set [find name=api] port=${server.apiPort} address=${link.radiusIp}/32 disabled=no`,
+        ]),
+    ...(server.snmpEnabled && server.snmpCommunity
+      ? [
+          `# --- SNMP readings, answered only to the platform inside the tunnel ---`,
+          `/snmp community add name="${server.snmpCommunity}" addresses=${link.radiusIp}/32 read-access=yes write-access=no`,
+          `/snmp set enabled=yes`,
+        ]
+      : []),
   ].join("\n");
 }
 
@@ -543,6 +707,13 @@ export type Subscriber = {
   batchId: number | null;
   /** A card that locks itself to the first device that uses it. */
   lockMac: boolean;
+  /**
+   * The validity starts at the first login. Until then `expiresAt` is the last moment the
+   * account may be used for the first time; after it, the exact end of the validity.
+   */
+  firstUse: boolean;
+  /** The exact UTC second of that first login ("2026-12-23T12:18:45"), null before it. */
+  startedAt: string | null;
   /** Router the subscriber is connected through now, null when offline. */
   onlineServerId: number | null;
   ip: string | null;
@@ -719,7 +890,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function radiusExpiration(expiresAt: string, offsetMinutes = 0): string {
   const local = new Date(expiryMs(expiresAt) + offsetMinutes * 60_000);
   const two = (n: number) => String(n).padStart(2, "0");
-  return `${MONTHS[local.getUTCMonth()] ?? "Jan"} ${two(local.getUTCDate())} ${local.getUTCFullYear()} ${two(local.getUTCHours())}:${two(local.getUTCMinutes())}:00`;
+  return `${MONTHS[local.getUTCMonth()] ?? "Jan"} ${two(local.getUTCDate())} ${local.getUTCFullYear()} ${two(local.getUTCHours())}:${two(local.getUTCMinutes())}:${two(local.getUTCSeconds())}`;
 }
 
 /**
@@ -729,8 +900,10 @@ export function radiusExpiration(expiresAt: string, offsetMinutes = 0): string {
  */
 export function radiusRows(
   sub: Pick<Subscriber, "password" | "sessions" | "mac" | "expiresAt" | "suspended" | "service"> &
-    Partial<Pick<Subscriber, "staticIp">>,
-  pkg: (Pick<Package, "downMbps" | "upMbps"> & Partial<Pick<Package, "timeMinutes">>) | undefined,
+    Partial<Pick<Subscriber, "staticIp" | "firstUse" | "startedAt">>,
+  pkg:
+    | (Pick<Package, "downMbps" | "upMbps"> & Partial<Pick<Package, "timeMinutes" | "validMinutes">>)
+    | undefined,
   network: Pick<Manager, "expiresAt" | "suspended">,
   routerIps: string[],
   /** Minutes the FreeRADIUS server's clock is ahead of UTC at a given instant. */
@@ -766,6 +939,10 @@ export function radiusRows(
     check.push({ attribute: "Max-All-Session", op: ":=", value: String(pkg.timeMinutes * 60) });
   }
   const reply: RadiusRow[] = [];
+  // A validity that starts at the first login: that first session may last no longer than the
+  // validity itself. From the second login on, FreeRADIUS counts down to the exact end.
+  const pending = pendingValidity(sub, pkg);
+  if (pending !== null) reply.push({ attribute: "Session-Timeout", op: ":=", value: String(pending) });
   if (sub.staticIp) reply.push({ attribute: "Framed-IP-Address", op: ":=", value: sub.staticIp });
   if (pkg && (pkg.downMbps > 0 || pkg.upMbps > 0)) {
     // MikroTik reads rx/tx from the router's side: upload first, then download.
@@ -836,8 +1013,23 @@ export type BatchInput = {
   fixedPassword: string;
   /** Each card locks itself to the first device that uses it. */
   lockMac: boolean;
+  /** The package's validity starts at each card's first login, not when the batch is made. */
+  firstUse: boolean;
+  /** With `firstUse`: the last moment a card may be used for the first time. Else: its end. */
   expiresAt: string;
 };
+
+/** How many cards of a batch exist, were used, are still new and stopped working. */
+export function batchCounts(cards: (Standing & Reading)[], now: string) {
+  const counts = { total: cards.length, used: 0, fresh: 0, ended: 0 };
+  for (const card of cards) {
+    const state = cardState(card, now);
+    if (cardUsed(card)) counts.used += 1;
+    if (state === "new") counts.fresh += 1;
+    if (state === "expired" || state === "suspended") counts.ended += 1;
+  }
+  return counts;
+}
 
 export const MAX_BATCH_CARDS = 1000;
 
@@ -870,7 +1062,9 @@ export function batchError(
   if (input.fixedPassword !== "" && !/^[\x21-\x7e]{4,64}$/.test(input.fixedPassword)) {
     return "الباسورد الثابت من 4 إلى 64 حرفاً إنجليزياً أو رقماً أو رمزاً، بلا مسافات.";
   }
-  if (!isExpiry(input.expiresAt)) return "اختر تاريخ انتهاء الكروت.";
+  if (!isExpiry(input.expiresAt)) {
+    return input.firstUse ? "اختر آخر موعد لتفعيل الكروت." : "اختر تاريخ انتهاء الكروت.";
+  }
   return null;
 }
 
@@ -1191,8 +1385,9 @@ export function sessionCookiePolicy(host: string, forwardedProto: string | undef
   };
 }
 
+/** Minutes an idle session lasts; the administration may set as little as one. */
 export const loginMinutes = (minutes: number, remember: boolean) =>
-  remember ? 7 * 24 * 60 : Math.max(5, minutes);
+  remember ? 7 * 24 * 60 : Math.max(1, minutes);
 
 /** Open RADIUS sessions include cards and expired accounts until their session closes. */
 export function connectedAccounts<T extends Pick<Subscriber, "id" | "onlineServerId">>(
@@ -1278,7 +1473,7 @@ export function dailyCounts(
 }
 
 /** "YYYY-MM-DDTHH:MM" as a clock in `timeZone` shows the instant `ms`; UTC when the zone is unknown. */
-function zoneClock(ms: number, timeZone: string): string {
+function zoneClock(ms: number, timeZone: string, seconds = false): string {
   try {
     const parts = new Intl.DateTimeFormat("en-GB", {
       timeZone,
@@ -1287,12 +1482,14 @@ function zoneClock(ms: number, timeZone: string): string {
       day: "2-digit",
       hour: "2-digit",
       minute: "2-digit",
+      second: "2-digit",
       hourCycle: "h23",
     }).formatToParts(new Date(ms));
     const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
-    return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+    const minute = `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+    return seconds ? `${minute}:${part("second")}` : minute;
   } catch {
-    return new Date(ms).toISOString().slice(0, 16);
+    return new Date(ms).toISOString().slice(0, seconds ? 19 : 16);
   }
 }
 
@@ -1311,5 +1508,373 @@ export function fromZone(local: string, timeZone: string): string {
 
 /** "2027-01-10" for a day-long end, "2027-01-10 14:30" for an exact one, on the platform's clock. */
 export function expiryLabel(expiresAt: string, timeZone: string): string {
-  return expiresAt.length === 10 ? expiresAt : toZone(expiresAt, timeZone).replace("T", " ");
+  if (expiresAt.length === 10) return expiresAt;
+  // An end counted from a first login is exact to the second, and shown so.
+  return zoneClock(expiryMs(expiresAt), timeZone, expiresAt.length === 19).replace("T", " ");
 }
+
+/** A moment (a first login) on the platform's own clock: "2026-12-23 14:18:45". */
+export function momentLabel(stamp: string, timeZone: string): string {
+  return zoneClock(stampMs(stamp), timeZone, stamp.length === 19).replace("T", " ");
+}
+
+/** "3 يوم و4 ساعة", "25 دقيقة" or "انتهى": how long until an account ends. */
+export function remainingLabel(expiresAt: string, now: string): string {
+  const minutes = Math.floor((expiryMs(expiresAt) - stampMs(now)) / 60_000);
+  if (minutes <= 0) return "انتهى";
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const n = (value: number) => value.toLocaleString("en-US");
+  if (days > 0) return hours > 0 ? `${n(days)} يوم و${n(hours)} ساعة` : `${n(days)} يوم`;
+  if (hours > 0) {
+    return minutes % 60 > 0 ? `${n(hours)} ساعة و${n(minutes % 60)} دقيقة` : `${n(hours)} ساعة`;
+  }
+  return `${n(minutes)} دقيقة`;
+}
+
+// ---------------------------------------------------------------------------
+// Operations log: who did what, in the words the panel shows.
+
+export type LogEntry = {
+  id: number;
+  /** UTC second the action happened at. */
+  at: string;
+  actor: string;
+  action: string;
+  target: string;
+};
+
+export const ACTION_LABEL: Record<string, string> = {
+  login: "تسجيل دخول",
+  login_failed: "محاولة دخول خاطئة",
+  manager_created: "إضافة مدير",
+  manager_updated: "تعديل مدير",
+  manager_renamed: "تغيير اسم مستخدم مدير",
+  server_created: "إضافة سيرفر",
+  server_state: "تشغيل أو إيقاف سيرفر",
+  server_deleted: "حذف سيرفر نهائياً",
+  server_synced: "مزامنة سيرفر مع الخادم",
+  server_keys_renewed: "توليد مفاتيح جديدة لسيرفر",
+  plan_saved: "حفظ خطة",
+  settings_saved: "حفظ إعدادات النظام",
+  package_saved: "حفظ باقة",
+  package_deleted: "حذف باقة",
+  subscriber_created: "إضافة مشترك",
+  subscriber_saved: "تعديل مشترك",
+  subscribers_updated: "تعديل مشتركين أو كروت",
+  subscribers_deleted: "حذف مشتركين أو كروت",
+  subscribers_disconnected: "فصل جلسات",
+  subscribers_stopped: "إيقاف مع فصل الجلسة",
+  batch_created: "توليد دفعة كروت",
+  batch_deleted: "حذف دفعة كروت",
+  design_saved: "حفظ تصميم",
+  design_deleted: "حذف تصميم",
+  accounts_imported: "استيراد حسابات من ريديس آخر",
+  backup_exported: "تنزيل نسخة احتياطية",
+  backup_restored: "استعادة نسخة احتياطية",
+  usage_failed: "محاولة خاطئة في صفحة الاستهلاك",
+};
+
+export const actionLabel = (action: string) => ACTION_LABEL[action] ?? action;
+
+// ---------------------------------------------------------------------------
+// Backup files and accounts brought from another RADIUS system.
+
+export const BACKUP_APP = "karty-online";
+export const BACKUP_VERSION = 1;
+/** "database": rows of platform_db on the VPS. "panel": the records of an open tab. */
+export type BackupKind = "database" | "panel";
+export type BackupFile = {
+  app: string;
+  version: number;
+  kind: BackupKind;
+  exportedAt: string;
+  tables: Record<string, unknown[]>;
+};
+
+/** Tables of a backup, parents before the rows that point at them. */
+export const BACKUP_TABLES = [
+  "plans",
+  "managers",
+  "servers",
+  "server_credentials",
+  "packages",
+  "card_batches",
+  "subscribers",
+  "card_designs",
+  "deleted_servers",
+  "settings",
+] as const;
+
+/** The word typed to confirm that a restore replaces every current record. */
+export const RESTORE_WORD = "RESTORE";
+
+/** Arabic reason a file cannot be restored here, or null when it is a usable backup. */
+export function backupError(file: unknown, kind: BackupKind): string | null {
+  if (typeof file !== "object" || file === null) return "الملف ليس نسخة احتياطية من كرتي اونلاين.";
+  const backup = file as Partial<BackupFile>;
+  if (backup.app !== BACKUP_APP || typeof backup.tables !== "object" || backup.tables === null) {
+    return "الملف ليس نسخة احتياطية من كرتي اونلاين.";
+  }
+  if (backup.version !== BACKUP_VERSION) {
+    return `إصدار النسخة (${String(backup.version)}) غير مدعوم في هذه النسخة من المنصة.`;
+  }
+  if (backup.kind !== kind) {
+    return kind === "database"
+      ? "هذه النسخة أُخذت من لوحة غير مربوطة بقاعدة البيانات، ولا تُستعاد على الخادم."
+      : "هذه النسخة أُخذت من خادم المنصة، وتُستعاد من لوحة الخادم نفسه.";
+  }
+  const tables = backup.tables as Record<string, unknown>;
+  for (const name of ["plans", "managers"]) {
+    if (!Array.isArray(tables[name])) return `النسخة ناقصة: لا يوجد جدول ${name}.`;
+  }
+  if (Object.values(tables).some((rows) => !Array.isArray(rows))) return "النسخة تالفة.";
+  return null;
+}
+
+export type ImportedAccount = {
+  username: string;
+  password: string;
+  name: string;
+  mobile: string;
+  /** null takes the end the import form chooses. */
+  expiresAt: string | null;
+};
+
+/** Cells of a CSV file: quoted cells, doubled quotes, and a comma, semicolon or tab between them. */
+export function parseCsv(text: string): string[][] {
+  const clean = text.replace(/^\uFEFF/, "");
+  const head = clean.split(/\r?\n/, 1)[0] ?? "";
+  const count = (mark: string) => head.split(mark).length;
+  const mark = count("\t") > count(",") ? "\t" : count(";") > count(",") ? ";" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < clean.length; i += 1) {
+    const ch = clean[i] ?? "";
+    if (quoted) {
+      if (ch === '"' && clean[i + 1] === '"') {
+        cell += '"';
+        i += 1;
+      } else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell === "") quoted = true;
+    else if (ch === mark) {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && clean[i + 1] === "\n") i += 1;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += ch;
+  }
+  if (cell !== "" || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.map((r) => r.map((c) => c.trim())).filter((r) => r.some((c) => c !== ""));
+}
+
+const RADIUS_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+/**
+ * An end as other systems write it ("Jan 10 2027 14:30:00", "10 Jan 2027", "2027-01-10 14:30"),
+ * read on the clock of `timeZone`. null when it is not a date.
+ */
+export function parseForeignDate(value: string, timeZone: string): string | null {
+  const text = value.trim();
+  const two = (n: string | number) => String(n).padStart(2, "0");
+  let day: string | null = null;
+  let clock: string | undefined;
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/.exec(text);
+  const named =
+    /^([A-Za-z]{3})[a-z]* (\d{1,2}),? (\d{4})(?: (\d{1,2}):(\d{2}))?/.exec(text) ??
+    /^(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})(?: (\d{1,2}):(\d{2}))?/.exec(text);
+  if (iso) {
+    day = `${iso[1]}-${two(iso[2] ?? "")}-${two(iso[3] ?? "")}`;
+    if (iso[4] !== undefined) clock = `${two(iso[4])}:${iso[5]}`;
+  } else if (named) {
+    const monthFirst = /^[A-Za-z]/.test(named[1] ?? "");
+    const month = RADIUS_MONTHS.indexOf((monthFirst ? named[1] : named[2])?.toLowerCase() ?? "");
+    if (month < 0) return null;
+    day = `${named[3]}-${two(month + 1)}-${two((monthFirst ? named[2] : named[1]) ?? "")}`;
+    if (named[4] !== undefined) clock = `${two(named[4])}:${named[5]}`;
+  }
+  if (!day) return null;
+  const end = clock ? fromZone(`${day}T${clock}`, timeZone) : day;
+  return isExpiry(end) ? end : null;
+}
+
+const USERNAME_OK = /^[A-Za-z0-9._@-]{3,32}$/;
+const PASSWORD_OK = /^[\x21-\x7e]{4,64}$/;
+const HEADS: Record<keyof ImportedAccount, RegExp> = {
+  username: /^(user ?name|user|login|اسم المستخدم|المستخدم)$/i,
+  password: /^(pass ?word|pass|secret|كلمة المرور|الباسورد)$/i,
+  name: /^(name|full ?name|first ?name|الاسم|اسم المشترك)$/i,
+  mobile: /^(mobile|phone|الجوال|الهاتف|الموبايل)$/i,
+  expiresAt: /^(expir\w*|end|expires? ?(at|on)?|ينتهي في|تاريخ الانتهاء|الانتهاء)$/i,
+};
+
+export type ImportResult = { accounts: ImportedAccount[]; skipped: number };
+
+function keepValid(found: ImportedAccount[]): ImportResult {
+  const seen = new Set<string>();
+  const accounts = found.filter((a) => {
+    if (!USERNAME_OK.test(a.username) || !PASSWORD_OK.test(a.password) || seen.has(a.username)) {
+      return false;
+    }
+    seen.add(a.username);
+    return true;
+  });
+  return { accounts, skipped: found.length - accounts.length };
+}
+
+/**
+ * Accounts of a CSV sheet. With a header row its columns are found by name; without one the
+ * first column is the username and the second the password.
+ */
+export function csvAccounts(rows: string[][], timeZone: string): ImportResult {
+  const [head = [], ...rest] = rows;
+  const column = (key: keyof ImportedAccount) => head.findIndex((cell) => HEADS[key].test(cell));
+  const named = column("username") >= 0;
+  const at = {
+    username: named ? column("username") : 0,
+    password: named ? column("password") : 1,
+    name: named ? column("name") : -1,
+    mobile: named ? column("mobile") : -1,
+    expiresAt: named ? column("expiresAt") : -1,
+  };
+  const body = named ? rest : rows;
+  return keepValid(
+    body.map((row) => {
+      const cell = (index: number) => (index >= 0 ? (row[index] ?? "") : "");
+      const username = cell(at.username);
+      return {
+        username,
+        // A sheet with no password column: cards whose password is their number.
+        password: at.password >= 0 ? cell(at.password) : username,
+        name: cell(at.name),
+        mobile: cell(at.mobile),
+        expiresAt: parseForeignDate(cell(at.expiresAt), timeZone),
+      };
+    }),
+  );
+}
+
+/** The values of one SQL row "(1,'a','b''c')". */
+function sqlTuple(text: string): string[] {
+  const out: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i] ?? "";
+    if (quoted) {
+      if (ch === "\\" && i + 1 < text.length) {
+        cell += text[i + 1] ?? "";
+        i += 1;
+      } else if (ch === "'" && text[i + 1] === "'") {
+        cell += "'";
+        i += 1;
+      } else if (ch === "'") quoted = false;
+      else cell += ch;
+    } else if (ch === "'") quoted = true;
+    else if (ch === ",") {
+      out.push(cell.trim());
+      cell = "";
+    } else cell += ch;
+  }
+  out.push(cell.trim());
+  return out;
+}
+
+/** Splits "(..),(..)" into its rows, ignoring brackets inside quoted text. */
+function sqlRows(values: string): string[] {
+  const rows: string[] = [];
+  let depth = 0;
+  let quoted = false;
+  let start = 0;
+  for (let i = 0; i < values.length; i += 1) {
+    const ch = values[i];
+    if (quoted) {
+      if (ch === "\\") i += 1;
+      else if (ch === "'" && values[i + 1] === "'") i += 1;
+      else if (ch === "'") quoted = false;
+    } else if (ch === "'") quoted = true;
+    else if (ch === "(") {
+      if (depth === 0) start = i + 1;
+      depth += 1;
+    } else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) rows.push(values.slice(start, i));
+    }
+  }
+  return rows;
+}
+
+const PASSWORD_ATTRIBUTES = ["cleartext-password", "user-password", "password"];
+const DEFAULT_RADCHECK = ["id", "username", "attribute", "op", "value"];
+
+/**
+ * Accounts of a FreeRADIUS database dump: the radcheck rows of MySQL or PostgreSQL
+ * (INSERT statements or a COPY block). Only passwords stored as plain text can be brought over.
+ */
+export function radiusSqlAccounts(sql: string, timeZone: string): ImportResult {
+  const found = new Map<string, ImportedAccount>();
+  const hashed = new Set<string>();
+  const note = (columns: string[], cells: string[]) => {
+    const cell = (name: string) => cells[columns.indexOf(name)] ?? "";
+    const username = cell("username");
+    const attribute = cell("attribute").toLowerCase();
+    if (!username) return;
+    const account = found.get(username) ?? {
+      username,
+      password: "",
+      name: "",
+      mobile: "",
+      expiresAt: null,
+    };
+    if (PASSWORD_ATTRIBUTES.includes(attribute)) account.password = cell("value");
+    else if (attribute.endsWith("-password")) hashed.add(username);
+    if (attribute === "expiration") account.expiresAt = parseForeignDate(cell("value"), timeZone);
+    found.set(username, account);
+  };
+  const names = (list: string | undefined) =>
+    list ? list.split(",").map((c) => c.replace(/[`"\s]/g, "").toLowerCase()) : DEFAULT_RADCHECK;
+  const insert = /INSERT\s+INTO\s+(?:[`"]?\w+[`"]?\.)?[`"]?radcheck[`"]?\s*(?:\(([^)]*)\))?\s*VALUES\s*([\s\S]*?);\s*(?:\r?\n|$)/gi;
+  for (const match of sql.matchAll(insert)) {
+    const columns = names(match[1]);
+    for (const row of sqlRows(match[2] ?? "")) note(columns, sqlTuple(row));
+  }
+  const copy = /COPY\s+(?:\w+\.)?radcheck\s*\(([^)]*)\)\s+FROM\s+stdin;\r?\n([\s\S]*?)\r?\n\\\./gi;
+  for (const match of sql.matchAll(copy)) {
+    const columns = names(match[1]);
+    for (const line of (match[2] ?? "").split(/\r?\n/)) {
+      if (line) note(columns, line.split("\t"));
+    }
+  }
+  const all = [...found.values()];
+  const result = keepValid(all.filter((a) => a.password !== ""));
+  return { accounts: result.accounts, skipped: result.skipped + all.filter((a) => a.password === "").length };
+}
+
+/** What an import does with each account. `mine` are this network's names, `others` the rest. */
+export function importPlan(
+  accounts: ImportedAccount[],
+  mine: Set<string>,
+  others: Set<string>,
+  update: boolean,
+) {
+  const plan = { add: [] as ImportedAccount[], update: [] as ImportedAccount[], skipped: 0 };
+  for (const account of accounts) {
+    if (others.has(account.username)) plan.skipped += 1;
+    else if (!mine.has(account.username)) plan.add.push(account);
+    else if (update) plan.update.push(account);
+    else plan.skipped += 1;
+  }
+  return plan;
+}
+
+export const MAX_IMPORT = 5000;

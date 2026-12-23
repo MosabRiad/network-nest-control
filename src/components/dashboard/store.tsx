@@ -23,6 +23,11 @@ import {
   deleteServer,
   deleteSubscribers,
   disconnectSubscribers as disconnectSubscribersFn,
+  exportBackup as exportBackupFn,
+  getLog,
+  importAccounts as importAccountsFn,
+  resyncServer as resyncServerFn,
+  restoreBackup as restoreBackupFn,
   patchSubscribers as patchSubscribersFn,
   saveDesign as saveDesignFn,
   savePackage as savePackageFn,
@@ -33,14 +38,19 @@ import {
   updateServerState,
 } from "@/lib/platform.functions";
 import type {
+  BackupResult,
   Boot,
   CredentialsResult,
   DisconnectResult,
+  ImportResult,
+  LogResult,
   SaveResult,
 } from "@/lib/platform.types";
 import {
   demoBatches,
+  demoDeletedServers,
   demoDesigns,
+  demoLog,
   demoManagers,
   demoPackages,
   demoPlans,
@@ -51,27 +61,42 @@ import {
   type ServiceKey,
 } from "./data";
 import {
+  BACKUP_APP,
+  BACKUP_VERSION,
+  NEW_SERVER,
+  RESTORE_WORD,
+  backupError,
   batchError,
   countsAsSubscriber,
   designError,
   generateCards,
+  generateCommunity,
   generateCredentials,
+  importPlan,
+  isoSecond,
   isoToday,
   managerSummary,
   nextServerId,
   nextServerIp,
   packageError,
+  planAllows,
   serverLimitError,
   subscriberError,
   subscriberState,
+  type BackupFile,
   type BatchInput,
   type CardBatch,
   type CardDesign,
   type Credentials,
+  type DeletedServer,
+  type ImportedAccount,
+  type LogEntry,
   type Manager,
   type Package,
   type Plan,
+  type PlanPermission,
   type RouterOs,
+  type ServiceType,
   type Server,
   type SessionUser,
   type Subscriber,
@@ -85,15 +110,25 @@ export type NewServer = {
   routeros: RouterOs;
   tunnel: Tunnel;
   model: string;
+  apiEnabled: boolean;
+  snmpEnabled: boolean;
   /** The administration confirmed adding it past the plan's server limit. */
   overLimit: boolean;
+};
+export type ImportRequest = {
+  managerId: number;
+  packageId: number;
+  service: ServiceType;
+  expiresAt: string;
+  update: boolean;
+  accounts: ImportedAccount[];
 };
 export type AddServerResult =
   | { ok: true; server: Server }
   /** `limit` marks a refusal the administration may confirm and pass. */
   | { ok: false; error: string; limit: boolean };
 export type ManagerChange = Partial<
-  Pick<Manager, "planId" | "expiresAt" | "suspended" | "subdomain">
+  Pick<Manager, "username" | "planId" | "expiresAt" | "suspended" | "subdomain">
 >;
 
 export type PackageDraft = Omit<Package, "id"> & { id: number | null };
@@ -108,6 +143,8 @@ export type SubscriberInput = Omit<
   | "createdAt"
   | "batchId"
   | "lockMac"
+  | "firstUse"
+  | "startedAt"
 > & {
   id: number | null;
 };
@@ -129,6 +166,10 @@ type DemoStore = {
   plans: Plan[];
   managers: Manager[];
   servers: Server[];
+  /** Routers deleted for good: a record only, their addresses are free. */
+  deletedServers: DeletedServer[];
+  /** What the signed-in account may do: everything, or what the network's plan allows. */
+  can: (permission: PlanPermission) => boolean;
   packages: Package[];
   /** Subscribers added by hand, and the cards someone has already connected with. */
   subscribers: Subscriber[];
@@ -149,7 +190,15 @@ type DemoStore = {
   /** A router's saved secrets; `renew` replaces them with new ones. */
   serverCredentials: (serverId: number, renew: boolean) => Promise<CredentialsResult>;
   updateServer: (id: number, patch: Pick<Server, "state">) => void;
+  /** Deletes the router for good, on the VPS too; its address becomes free. */
   removeServer: (id: number) => void;
+  /** Registers the router on the VPS again from its saved keys. */
+  resyncServer: (id: number) => Promise<SaveResult>;
+  importAccounts: (input: ImportRequest) => Promise<ImportResult>;
+  exportBackup: () => Promise<BackupResult>;
+  /** Replaces every record with the file's; `word` must be RESTORE. */
+  restoreBackup: (file: unknown, word: string) => Promise<SaveResult>;
+  loadLog: () => Promise<LogResult>;
   savePlan: (plan: Plan) => void;
   savePackage: (input: PackageDraft) => Refusal;
   removePackage: (id: number) => Refusal;
@@ -176,6 +225,7 @@ const EMPTY = {
   plans: [],
   managers: [],
   servers: [],
+  deletedServers: [],
   packages: [],
   subscribers: [],
   batches: [],
@@ -186,6 +236,7 @@ const LOCAL = {
   plans: demoPlans,
   managers: demoManagers,
   servers: demoServers,
+  deletedServers: demoDeletedServers,
   packages: demoPackages,
   subscribers: demoSubscribers,
   batches: demoBatches,
@@ -210,6 +261,9 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   const [plans, setPlans] = useState(seed.plans);
   const [managers, setManagers] = useState(seed.managers);
   const [rawServers, setServers] = useState(seed.servers);
+  const [deletedServers, setDeleted] = useState(seed.deletedServers);
+  // Without platform_db the operations of the open tab are kept here.
+  const [log, setLog] = useState<LogEntry[]>(demoLog);
   const [packages, setPackages] = useState(seed.packages);
   // Every account RADIUS knows: subscribers added by hand and generated cards.
   const [accounts, setSubscribers] = useState(seed.subscribers);
@@ -236,6 +290,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     setPlans(seed.plans);
     setManagers(seed.managers);
     setServers(seed.servers);
+    setDeleted(seed.deletedServers);
     setPackages(seed.packages);
     setSubscribers(seed.subscribers);
     setBatches(seed.batches);
@@ -267,6 +322,11 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     deleteBatch: useServerFn(deleteBatch),
     saveDesign: useServerFn(saveDesignFn),
     deleteDesign: useServerFn(deleteDesign),
+    resyncServer: useServerFn(resyncServerFn),
+    importAccounts: useServerFn(importAccountsFn),
+    exportBackup: useServerFn(exportBackupFn),
+    restoreBackup: useServerFn(restoreBackupFn),
+    getLog: useServerFn(getLog),
   };
   const sendRef = useRef(send);
   sendRef.current = send;
@@ -294,6 +354,24 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     [live, queryClient, router],
   );
 
+  const author = boot.user?.username ?? "admin";
+  const note = useCallback(
+    (action: string, target: string) => {
+      if (live) return;
+      setLog((list) => [
+        {
+          id: list.reduce((max, entry) => Math.max(max, entry.id), 0) + 1,
+          at: isoSecond(),
+          actor: author,
+          action,
+          target,
+        },
+        ...list,
+      ]);
+    },
+    [live, author],
+  );
+
   const addManager = useCallback(
     (input: NewManager, password: string) => {
       const manager: Manager = {
@@ -302,6 +380,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         suspended: false,
       };
       setManagers((list) => [...list, manager]);
+      note("manager_created", manager.username);
       persist((fns) =>
         fns.createManager({
           data: {
@@ -318,7 +397,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       );
       return manager;
     },
-    [managers, persist],
+    [managers, persist, note],
   );
 
   const addServer = useCallback(
@@ -341,22 +420,18 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         model: input.model,
         id: nextServerId(rawServers),
         ip: nextServerIp(rawServers),
-        subscribers: 0,
-        activeSubscribers: 0,
-        online: 0,
-        apiConnected: false,
+        ...NEW_SERVER,
         state: "بانتظار الربط",
-        ping: null,
-        loss: 100,
-        createdBy: "admin",
-        cpu: 0,
-        ram: 0,
-        disk: 0,
-        rx: 0,
-        tx: 0,
+        createdBy: author,
         apiPort: 20000 + Math.floor(Math.random() * 40000),
+        apiEnabled: input.apiEnabled,
+        snmpEnabled: input.snmpEnabled,
+        snmpCommunity: input.snmpEnabled ? generateCommunity() : "",
+        // On the VPS the answer of the server decides; an open tab has no server to ask.
+        synced: !live,
       };
       setServers((list) => [...list, server]);
+      note("server_created", server.name);
       persist((fns) =>
         fns.createServer({
           data: {
@@ -368,13 +443,16 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
             tunnel: server.tunnel,
             model: server.model,
             apiPort: server.apiPort,
+            apiEnabled: server.apiEnabled,
+            snmpEnabled: server.snmpEnabled,
             overLimit: input.overLimit,
           },
         }),
+        true,
       );
       return { ok: true, server };
     },
-    [managers, plans, rawServers, persist],
+    [managers, plans, rawServers, persist, live, author, note],
   );
 
   // Without platform_db the secrets live as long as the open tab, like the other records.
@@ -471,6 +549,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       const fresh = {
         batchId: null,
         lockMac: false,
+        firstUse: false,
+        startedAt: null,
         onlineServerId: null,
         ip: null,
         usedBytes: 0,
@@ -510,6 +590,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         persist((fns) => fns.createBatch({ data: { ...input, name } }), true);
         return null;
       }
+      note("batch_created", name);
       const names = new Set(accounts.map((s) => s.username));
       const drawn = generateCards(
         input,
@@ -554,6 +635,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
           createdAt: isoToday(),
           batchId,
           lockMac: input.lockMac,
+          firstUse: input.firstUse,
+          startedAt: null,
           onlineServerId: null,
           ip: null,
           usedBytes: 0,
@@ -564,10 +647,9 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       ]);
       return null;
     },
-    [live, managers, plans, rawServers, packages, accounts, subscribers, batches, persist],
+    [live, managers, plans, rawServers, packages, accounts, subscribers, batches, persist, note],
   );
 
-  const author = boot.user?.username ?? "admin";
   const saveDesign = useCallback(
     (input: CardDesign): Refusal => {
       if (!managers.some((m) => m.id === input.managerId))
@@ -623,6 +705,13 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       plans,
       managers,
       servers,
+      deletedServers,
+      can: (permission) =>
+        planAllows(
+          boot.user,
+          plans.find((p) => p.id === managers[0]?.planId),
+          permission,
+        ),
       packages,
       subscribers,
       cards,
@@ -681,6 +770,10 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       addServer,
       serverCredentials,
       updateManager: (id, patch) => {
+        const old = managers.find((m) => m.id === id);
+        if (patch.username && old && patch.username !== old.username) {
+          note("manager_renamed", `${old.username} → ${patch.username}`);
+        }
         setManagers((list) => list.map((m) => (m.id === id ? { ...m, ...patch } : m)));
         persist((fns) => fns.updateManager({ data: { id, ...patch } }));
       },
@@ -691,10 +784,180 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         persist((fns) => fns.updateServerState({ data: { id, state: patch.state } }), true);
       },
       removeServer: (id) => {
+        const gone = rawServers.find((s) => s.id === id);
         setServers((list) => list.filter((s) => s.id !== id));
-        persist((fns) => fns.deleteServer({ data: { id } }));
+        // Nothing may stay tied to a router that no longer exists.
+        setPackages((list) => list.map((p) => (p.serverId === id ? { ...p, serverId: null } : p)));
+        setSubscribers((list) => list.map((s) => (s.serverId === id ? { ...s, serverId: null } : s)));
+        if (gone && !live) {
+          setDeleted((list) => [
+            {
+              id: gone.id,
+              name: gone.name,
+              ip: gone.ip,
+              managerName: managers.find((m) => m.id === gone.managerId)?.name ?? "",
+              deletedBy: author,
+              deletedAt: isoToday(),
+            },
+            ...list,
+          ]);
+          note("server_deleted", gone.name);
+        }
+        persist((fns) => fns.deleteServer({ data: { id } }), true);
+      },
+      resyncServer: async (id) => {
+        if (!live) {
+          setServers((list) => list.map((s) => (s.id === id ? { ...s, synced: true, syncError: "" } : s)));
+          note("server_synced", rawServers.find((s) => s.id === id)?.name ?? String(id));
+          return { ok: true };
+        }
+        try {
+          const result = await sendRef.current.resyncServer({ data: { id } });
+          await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
+          return result;
+        } catch {
+          return { ok: false, error: "تعذّر الاتصال بالخادم، لم تُنفّذ المزامنة." };
+        }
+      },
+      importAccounts: async (input) => {
+        if (live) {
+          try {
+            const result = await sendRef.current.importAccounts({ data: input });
+            await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
+            return result;
+          } catch {
+            return { ok: false, error: "تعذّر الاتصال بالخادم، لم تُستورد الحسابات." };
+          }
+        }
+        const mine = new Set(accounts.filter((s) => s.managerId === input.managerId).map((s) => s.username));
+        const others = new Set(accounts.filter((s) => s.managerId !== input.managerId).map((s) => s.username));
+        const plan = importPlan(input.accounts, mine, others, input.update);
+        const firstId = accounts.reduce((max, s) => Math.max(max, s.id), 0) + 1;
+        const changed = new Map(plan.update.map((a) => [a.username, a]));
+        setSubscribers((list) => [
+          ...plan.add.map((a, i) => ({
+            id: firstId + i,
+            managerId: input.managerId,
+            packageId: input.packageId,
+            serverId: null,
+            service: input.service,
+            username: a.username,
+            password: a.password,
+            firstName: a.name || a.username,
+            lastName: "",
+            sessions: 1,
+            mac: "",
+            expiresAt: a.expiresAt ?? input.expiresAt,
+            suspended: false,
+            mobile: a.mobile,
+            address: "",
+            notes: "",
+            staticIp: "",
+            createdAt: isoToday(),
+            batchId: null,
+            lockMac: false,
+            firstUse: false,
+            startedAt: null,
+            onlineServerId: null,
+            ip: null,
+            usedBytes: 0,
+            usedSeconds: 0,
+            firstUsedAt: null,
+          })),
+          ...list.map((s) => {
+            const next = changed.get(s.username);
+            return next && s.managerId === input.managerId
+              ? {
+                  ...s,
+                  password: next.password,
+                  packageId: input.packageId,
+                  expiresAt: next.expiresAt ?? input.expiresAt,
+                }
+              : s;
+          }),
+        ]);
+        note("accounts_imported", managers.find((m) => m.id === input.managerId)?.network ?? "");
+        return { ok: true, added: plan.add.length, updated: plan.update.length, skipped: plan.skipped };
+      },
+      exportBackup: async () => {
+        if (live) {
+          try {
+            return await sendRef.current.exportBackup();
+          } catch {
+            return { ok: false, error: "تعذّر الاتصال بالخادم، لم تُجهّز النسخة." };
+          }
+        }
+        note("backup_exported", "اللوحة");
+        const file: BackupFile = {
+          app: BACKUP_APP,
+          version: BACKUP_VERSION,
+          kind: "panel",
+          exportedAt: new Date().toISOString(),
+          tables: {
+            plans,
+            managers,
+            servers: rawServers,
+            deleted_servers: deletedServers,
+            packages,
+            subscribers: accounts,
+            card_batches: batches,
+            card_designs: designs,
+            settings: [settings],
+          },
+        };
+        return { ok: true, file };
+      },
+      restoreBackup: async (file, word) => {
+        if (word !== RESTORE_WORD) return { ok: false, error: `اكتب ${RESTORE_WORD} لتأكيد الاستعادة.` };
+        const problem = backupError(file, live ? "database" : "panel");
+        if (problem) return { ok: false, error: problem };
+        if (live) {
+          try {
+            const result = await sendRef.current.restoreBackup({
+              data: { file: file as BackupFile & { tables: Record<string, Record<string, unknown>[]> }, word },
+            });
+            await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
+            await router.invalidate();
+            return result;
+          } catch {
+            return { ok: false, error: "تعذّر الاتصال بالخادم، لم تُنفّذ الاستعادة." };
+          }
+        }
+        // A panel backup holds the records exactly as the pages keep them.
+        const tables = (file as BackupFile).tables as {
+          plans: Plan[];
+          managers: Manager[];
+          servers?: Server[];
+          deleted_servers?: DeletedServer[];
+          packages?: Package[];
+          subscribers?: Subscriber[];
+          card_batches?: CardBatch[];
+          card_designs?: CardDesign[];
+          settings?: PlatformSettings[];
+        };
+        setPlans(tables.plans);
+        setManagers(tables.managers);
+        setServers(tables.servers ?? []);
+        setDeleted(tables.deleted_servers ?? []);
+        setPackages(tables.packages ?? []);
+        setSubscribers(tables.subscribers ?? []);
+        setBatches(tables.card_batches ?? []);
+        setDesigns(tables.card_designs ?? []);
+        const [saved] = tables.settings ?? [];
+        if (saved) setSettings(saved);
+        note("backup_restored", "اللوحة");
+        return { ok: true };
+      },
+      loadLog: async () => {
+        if (!live) return { ok: true, entries: log };
+        try {
+          return await sendRef.current.getLog();
+        } catch {
+          return { ok: false, error: "تعذّر الاتصال بالخادم، لم يُقرأ السجل." };
+        }
       },
       savePlan: (plan) => {
+        note("plan_saved", plan.name);
         setPlans((list) =>
           list.some((p) => p.id === plan.id)
             ? list.map((p) => (p.id === plan.id ? plan : p))
@@ -716,6 +979,12 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       plans,
       managers,
       servers,
+      rawServers,
+      deletedServers,
+      log,
+      note,
+      author,
+      router,
       packages,
       subscribers,
       cards,

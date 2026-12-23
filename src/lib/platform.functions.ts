@@ -8,8 +8,11 @@ import * as platform from "./platform.server";
 import * as designs from "./designs.server";
 import * as network from "./subscribers.server";
 import type {
+  BackupResult,
   Boot,
   CredentialsResult,
+  ImportResult,
+  LogResult,
   DisconnectResult,
   HostStatus,
   SaveResult,
@@ -23,7 +26,7 @@ const offline = (): SaveResult => ({ ok: false, error: NO_DATABASE });
 const label = z.string().regex(/^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** When an account ends: a day it works through, or an exact UTC minute. */
-const expiry = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/);
+const expiry = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/);
 const password = z.string().min(8).max(128);
 const text = (max: number) => z.string().trim().min(1).max(max);
 const id = z.number().int().positive();
@@ -93,6 +96,7 @@ export const updateManager = createServerFn({ method: "POST" })
     z
       .object({
         id,
+        username: z.string().regex(/^[a-z0-9._-]{3,32}$/).optional(),
         planId: text(60).optional(),
         expiresAt: day.optional(),
         suspended: z.boolean().optional(),
@@ -104,6 +108,7 @@ export const updateManager = createServerFn({ method: "POST" })
   .handler(({ data }) => {
     if (!hasDatabase()) return offline();
     const patch: platform.ManagerPatch = {};
+    if (data.username !== undefined) patch.username = data.username;
     if (data.planId !== undefined) patch.planId = data.planId;
     if (data.expiresAt !== undefined) patch.expiresAt = data.expiresAt;
     if (data.suspended !== undefined) patch.suspended = data.suspended;
@@ -124,6 +129,8 @@ export const createServer = createServerFn({ method: "POST" })
         tunnel: z.enum(["l2tp", "sstp"]),
         model: text(60),
         apiPort: z.number().int().min(1024).max(65535),
+        apiEnabled: z.boolean(),
+        snmpEnabled: z.boolean(),
         overLimit: z.boolean(),
       })
       .parse(d),
@@ -147,6 +154,11 @@ export const updateServerState = createServerFn({ method: "POST" })
     hasDatabase() ? platform.updateServerState(data.id, data.state) : offline(),
   );
 
+/** Registers the router on the VPS again from its saved keys. */
+export const resyncServer = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id }).parse(d))
+  .handler(({ data }) => (hasDatabase() ? platform.resyncServer(data.id) : offline()));
+
 export const deleteServer = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ id }).parse(d))
   .handler(({ data }) => (hasDatabase() ? platform.deleteServer(data.id) : offline()));
@@ -160,10 +172,29 @@ export const savePlan = createServerFn({ method: "POST" })
         maxActiveSubscribers: z.number().int().min(0).max(10_000_000),
         maxServers: z.number().int().min(0).max(100_000),
         blockNewAtLimit: z.boolean(),
+        permissions: z
+          .object({
+            disconnect: z.boolean(),
+            cards: z.boolean(),
+            deleteAccounts: z.boolean(),
+            packages: z.boolean(),
+            designs: z.boolean(),
+            nas: z.boolean(),
+          })
+          .partial()
+          .optional(),
       })
       .parse(d),
   )
-  .handler(({ data }) => (hasDatabase() ? platform.savePlan(data) : offline()));
+  .handler(({ data }) => {
+    if (!hasDatabase()) return offline();
+    const { permissions, ...plan } = data;
+    const allowed: Record<string, boolean> = {};
+    for (const [key, value] of Object.entries(permissions ?? {})) {
+      if (value !== undefined) allowed[key] = value;
+    }
+    return platform.savePlan({ ...plan, permissions: allowed });
+  });
 
 export const saveSettings = createServerFn({ method: "POST" })
   .inputValidator((d) =>
@@ -180,7 +211,7 @@ export const saveSettings = createServerFn({ method: "POST" })
         coaPort: z.number().int().min(1).max(65535),
         interim: text(10),
         defaultTunnel: z.enum(["l2tp", "sstp"]),
-        sessionMinutes: z.number().int().min(5).max(1440),
+        sessionMinutes: z.number().int().min(1).max(1440),
         lockAfterAttempts: z.number().int().min(1).max(50),
         twoFactor: z.boolean(),
         backupSchedule: text(20),
@@ -227,6 +258,7 @@ export const createBatch = createServerFn({ method: "POST" })
         samePassword: z.boolean(),
         fixedPassword: z.string().max(64),
         lockMac: z.boolean(),
+        firstUse: z.boolean(),
         expiresAt: expiry,
       })
       .parse(d),
@@ -363,3 +395,69 @@ export const getHostStatus = createServerFn({ method: "GET" }).handler(
     return user?.role === "admin" ? readHostStatus() : null;
   },
 );
+
+/** The last operations, for the administration only. */
+export const getLog = createServerFn({ method: "GET" }).handler(async (): Promise<LogResult> => {
+  setResponseHeader("Cache-Control", "no-store");
+  if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
+  return platform.readLog();
+});
+
+/** Every record of the platform as one backup file, for the administration only. */
+export const exportBackup = createServerFn({ method: "POST" }).handler(
+  async (): Promise<BackupResult> => {
+    setResponseHeader("Cache-Control", "no-store");
+    if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
+    return platform.exportBackup();
+  },
+);
+
+/** Replaces every record with a backup file's; `word` must be RESTORE. */
+export const restoreBackup = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        word: z.string().max(20),
+        file: z.object({
+          app: z.string().max(40),
+          version: z.number().int(),
+          kind: z.enum(["database", "panel"]),
+          exportedAt: z.string().max(40),
+          tables: z.record(z.string().max(40), z.array(z.record(z.string(), z.unknown())).max(200_000)),
+        }),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) =>
+    hasDatabase() ? platform.restoreBackup(data.file, data.word) : offline(),
+  );
+
+/** Accounts of another RADIUS system, added to one network by the administration. */
+export const importAccounts = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        managerId: id,
+        packageId: id,
+        service: z.enum(["any", "hotspot", "pppoe"]),
+        expiresAt: expiry,
+        update: z.boolean(),
+        accounts: z
+          .array(
+            z.object({
+              username: z.string().regex(/^[A-Za-z0-9._@-]{3,32}$/),
+              password: z.string().regex(/^[\x21-\x7e]{4,64}$/),
+              name: z.string().max(120),
+              mobile: z.string().max(60),
+              expiresAt: expiry.nullable(),
+            }),
+          )
+          .min(1)
+          .max(5000),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<ImportResult> => {
+    if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
+    return network.importAccounts(data);
+  });

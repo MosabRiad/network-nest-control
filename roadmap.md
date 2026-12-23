@@ -52,3 +52,13 @@
 - [ ] User updates the VPS (`git pull`, `install.sh` to change the tables, `update.sh`) and tries a real «فصل» and a minute-exact end on his router: untested there, no access to the VPS from here.
 - [ ] Batch 3, approved but not built: purple identity with a light sidebar, redesigned `/` and `/login`, automatic add/remove of routers on the VPS with re-sync and real error reasons, deleted-servers tab (view only or with restore: user has not answered), router form with optional API and SNMP, better servers and managers lists, changing a manager's username, backup and restore (JSON, RESTORE), import from another RADIUS, more plan permissions, operations log.
 - [ ] Optional data cap (MB/GB) per package: proposed to the user, not confirmed.
+
+## Current request: first-use validity and batch 3 (23-12-2026)
+- [ ] Card validity starts at the first login; start and end saved to the second.
+- [ ] Batch list shows how many cards a batch has and how many were used.
+- [ ] Purple identity, better Arabic font, redesigned `/` and `/login`, better expiry date box.
+- [ ] Servers: registered/removed on the VPS automatically with the real error reason and a re-sync button; deleting is permanent and frees the address (user's answer); «السيرفرات المحذوفة» is a view-only record; optional API and SNMP sections.
+- [ ] Managers: filters, usage bars, changing the username.
+- [ ] Backup and restore (JSON, RESTORE) and import from another RADIUS (CSV or FreeRADIUS SQL).
+- [ ] Plan permissions for managers; operations log.
+- [ ] Idle sign-out accepts less than 5 minutes.

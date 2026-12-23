@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Root-owned, narrow sudo boundary for the website: registers or removes ONE router by its
+# tunnel address. The website passes only the address; the account and secrets are read here
+# from platform_db, so the site can never plant an account of its own choosing.
+#   karty-router-sync add 10.143.11.25      (tunnel account + RADIUS secret, from the panel's keys)
+#   karty-router-sync remove 10.143.11.25   (frees the address for another router)
+set -euo pipefail
+[[ $EUID -eq 0 && $# -eq 2 ]] || { echo "Usage: karty-router-sync <add|remove> <tunnel-ip>" >&2; exit 1; }
+ACTION=$1 IP=$2
+[[ $IP =~ ^10\.143\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || { echo "Invalid tunnel address." >&2; exit 1; }
+[[ ${BASH_REMATCH[1]} -ge 11 && ${BASH_REMATCH[1]} -le 254 && ${BASH_REMATCH[2]} -ge 2 && ${BASH_REMATCH[2]} -le 254 ]] \
+  || { echo "Invalid tunnel address." >&2; exit 1; }
+CHAP=/etc/ppp/chap-secrets
+umask 077
+
+if [[ $ACTION == add ]]; then
+  ROW=$(sudo -u postgres psql -X -q -At -F $'\t' -v ON_ERROR_STOP=1 -d platform_db -v ip="$IP" <<'SQL'
+SELECT s.name, c.vpn_user, c.vpn_password, c.radius_secret
+FROM servers s JOIN server_credentials c ON c.server_id = s.id
+WHERE host(s.tunnel_ip) = :'ip';
+SQL
+)
+  [[ -n $ROW ]] || { echo "This router has no saved keys in the panel." >&2; exit 1; }
+  IFS=$'\t' read -r NAME VPN_USER VPN_PASS SECRET <<< "$ROW"
+  exec /usr/local/sbin/karty-add-router "$NAME" "$IP" "$VPN_USER" "$VPN_PASS" "$SECRET"
+fi
+
+[[ $ACTION == remove ]] || { echo "Unknown action." >&2; exit 1; }
+exec 9>/etc/karty/router-state.lock
+flock -x 9
+touch "$CHAP"
+NEXT=$(mktemp "$CHAP.XXXXXX")
+trap 'rm -f "$NEXT"' EXIT
+awk -v ip="$IP" '$4 != ip' "$CHAP" > "$NEXT"
+chmod 600 "$NEXT"
+mv "$NEXT" "$CHAP"
+rm -f "/etc/karty/disabled-routers/$IP"
+# End the tunnel this address holds now, and nothing else.
+while read -r IFACE; do
+  [[ $IFACE =~ ^ppp[0-9]+$ ]] || continue
+  PIDFILE=/run/$IFACE.pid
+  [[ -f $PIDFILE ]] || continue
+  read -r PID < "$PIDFILE"
+  [[ $PID =~ ^[0-9]+$ && $(cat "/proc/$PID/comm" 2>/dev/null) == pppd ]] || continue
+  kill -TERM "$PID"
+done < <(ip -o -4 addr show | awk -v ip="$IP" '{ for(i=1;i<=NF;i++) if($i=="peer") { split($(i+1),a,"/"); if(a[1]==ip) print $2 } }')
+sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d radius_db -v ip="$IP" <<'SQL'
+DELETE FROM nas WHERE nasname = :'ip';
+SQL
+systemctl restart freeradius
+echo "Router at $IP removed; the address is free."

@@ -81,3 +81,25 @@ export async function disconnectSession(
     await rm(folder, { recursive: true, force: true });
   }
 }
+
+/**
+ * Registers a router on this VPS (its tunnel account and RADIUS secret) or removes it and
+ * frees its address. Only the address is passed: the root-owned helper reads the keys from
+ * platform_db itself. `output` is what the helper printed when it refused.
+ */
+export async function syncRouter(
+  ip: string,
+  action: "add" | "remove",
+): Promise<{ ok: true } | { ok: false; output: string }> {
+  if (!/^10\.143\.\d{1,3}\.\d{1,3}$/.test(ip)) return { ok: false, output: "Invalid tunnel address." };
+  const { execFile } = await import("node:child_process");
+  return new Promise((resolve) => {
+    execFile(
+      "sudo",
+      ["-n", "/usr/local/sbin/karty-router-sync", action, ip],
+      { timeout: 30_000, maxBuffer: 65_536, env: { ...process.env, LC_ALL: "C" } },
+      (error, _stdout, stderr) =>
+        resolve(error ? { ok: false, output: `${error.message}\n${stderr}` } : { ok: true }),
+    );
+  });
+}

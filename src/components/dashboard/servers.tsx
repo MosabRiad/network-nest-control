@@ -1,7 +1,9 @@
 import { useState } from "react";
 import {
+  History,
   KeyRound,
   Plus,
+  RefreshCcw,
   Server as ServerIcon,
   Terminal,
   Trash2,
@@ -9,10 +11,12 @@ import {
   WifiOff,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
 import {
   generateActivationScript,
   generateRemovalScript,
   generateVpsCommands,
+  syncLabel,
   tunnelLabel,
   type Credentials,
   type RouterOs,
@@ -31,6 +35,7 @@ import {
   Meter,
   PingValue,
   RouterRefresh,
+  Tabs,
   TunnelBadge,
 } from "./ui";
 
@@ -38,8 +43,34 @@ const n = (value: number) => value.toLocaleString("en-US");
 const stateTone = { مقبول: "success", "بانتظار الربط": "warning", موقوف: "danger" } as const;
 
 export function ServersPage() {
-  const { servers, managers, settings, addServer, serverCredentials, updateServer, removeServer } =
-    useDemo();
+  const {
+    servers,
+    deletedServers,
+    managers,
+    settings,
+    addServer,
+    serverCredentials,
+    updateServer,
+    removeServer,
+    resyncServer,
+  } = useDemo();
+  const [view, setView] = useState<"active" | "deleted">("active");
+  const [link, setLink] = useState("all");
+  // The router a permanent delete was asked for, until it is confirmed.
+  const [removing, setRemoving] = useState<Server | null>(null);
+  const [syncing, setSyncing] = useState<number | null>(null);
+  const [syncNote, setSyncNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const resync = async (server: Server) => {
+    setSyncing(server.id);
+    setSyncNote(null);
+    const result = await resyncServer(server.id);
+    setSyncing(null);
+    setSyncNote(
+      result.ok
+        ? { ok: true, text: `تمت مزامنة ${server.name} مع الخادم.` }
+        : { ok: false, text: result.error },
+    );
+  };
   const [q, setQ] = useState("");
   const [owner, setOwner] = useState("all");
   const [adding, setAdding] = useState(false);
@@ -49,6 +80,8 @@ export function ServersPage() {
     routeros: "v7" as RouterOs,
     tunnel: "l2tp" as Tunnel,
     model: "",
+    apiEnabled: true,
+    snmpEnabled: false,
   });
   const [error, setError] = useState("");
   // The plan's server limit was reached: the administration may confirm and add anyway.
@@ -63,12 +96,21 @@ export function ServersPage() {
   const [detailId, setDetailId] = useState<number | null>(null);
 
   const managerName = (id: number) => managers.find((m) => m.id === id)?.name ?? "—";
+  const up = (s: Server) => s.ping !== null && s.state !== "موقوف";
   const rows = servers.filter(
     (s) =>
       `${s.name} ${s.ip} ${s.id} ${managerName(s.managerId)}`
         .toLowerCase()
         .includes(q.toLowerCase()) &&
-      (owner === "all" || String(s.managerId) === owner),
+      (owner === "all" || String(s.managerId) === owner) &&
+      (link === "all" ||
+        (link === "up" && up(s)) ||
+        (link === "down" && !up(s) && s.state !== "موقوف") ||
+        (link === "stopped" && s.state === "موقوف") ||
+        (link === "unsynced" && !s.synced)),
+  );
+  const gone = deletedServers.filter((s) =>
+    `${s.name} ${s.ip} ${s.id} ${s.managerName}`.toLowerCase().includes(q.toLowerCase()),
   );
   const scriptServer = script ? servers.find((s) => s.id === script.serverId) : undefined;
   const detail = detailId === null ? undefined : servers.find((s) => s.id === detailId);
@@ -123,6 +165,8 @@ export function ServersPage() {
       routeros: form.routeros,
       tunnel: form.tunnel,
       model: form.model.trim() || "MikroTik",
+      apiEnabled: form.apiEnabled,
+      snmpEnabled: form.snmpEnabled,
       overLimit: pass,
     });
     if (!result.ok) {
@@ -140,6 +184,8 @@ export function ServersPage() {
       routeros: "v7",
       tunnel: settings.defaultTunnel,
       model: "",
+      apiEnabled: true,
+      snmpEnabled: false,
     });
     setError("");
     setOverLimit(false);
@@ -179,7 +225,22 @@ export function ServersPage() {
         />
       </div>
       <RouterRefresh />
+      {syncNote && (
+        <p className={syncNote.ok ? "form-success" : "form-error"} role="status" data-testid="sync-note">
+          {syncNote.text}
+        </p>
+      )}
       <section className="panel">
+        <Tabs
+          className="panel-tabs"
+          label="عرض السيرفرات"
+          value={view}
+          onChange={setView}
+          items={[
+            { value: "active", label: "السيرفرات العاملة", count: servers.length, icon: ServerIcon },
+            { value: "deleted", label: "السيرفرات المحذوفة", count: deletedServers.length, icon: History },
+          ]}
+        />
         <div className="table-toolbar">
           <SearchField
             value={q}
@@ -197,7 +258,67 @@ export function ServersPage() {
               ]}
             />
           </div>
+          {view === "active" && (
+            <div style={{ width: 170 }}>
+              <FormSelect
+                label="تصفية حسب الحالة"
+                value={link}
+                onChange={setLink}
+                options={[
+                  { value: "all", label: "كل الحالات" },
+                  { value: "up", label: "متصل" },
+                  { value: "down", label: "غير متصل" },
+                  { value: "stopped", label: "موقوف" },
+                  { value: "unsynced", label: "غير متزامن" },
+                ]}
+              />
+            </div>
+          )}
         </div>
+        {view === "deleted" && (
+          <>
+            <p className="table-count">
+              سجل للعرض فقط: السيرفر المحذوف يُزال نهائياً من الخادم، وعنوانه متاح لسيرفر جديد.
+            </p>
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>إسم السيرفر</th>
+                    <th>العنوان الذي تحرّر</th>
+                    <th>كان تابعاً لـ</th>
+                    <th>حذفه</th>
+                    <th>تاريخ الحذف</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {gone.map((s) => (
+                    <tr key={`${s.id}-${s.deletedAt}-${s.name}`}>
+                      <td dir="ltr">{s.id}</td>
+                      <td dir="ltr">
+                        <strong>{s.name}</strong>
+                      </td>
+                      <td dir="ltr">{s.ip}</td>
+                      <td>{s.managerName || "—"}</td>
+                      <td>{s.deletedBy}</td>
+                      <td dir="ltr">{s.deletedAt}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!gone.length && (
+                <EmptyState
+                  icon={History}
+                  title="لا توجد سيرفرات محذوفة"
+                  text="عند حذف سيرفر يظهر هنا اسمه وعنوانه وتاريخ حذفه."
+                />
+              )}
+            </div>
+          </>
+        )}
+        {view === "active" && (
+          <>
         <p className="table-count">اجمالي النتائج ({rows.length}) صف</p>
         <div className="table-scroll">
           <table>
@@ -209,6 +330,7 @@ export function ServersPage() {
                 <th>المشتركين</th>
                 <th>الأونلاين</th>
                 <th>اتصال النفق</th>
+                <th>الخادم</th>
                 <th>الحالة</th>
                 <th>ping</th>
                 <th>packet loss</th>
@@ -231,6 +353,9 @@ export function ServersPage() {
                     <TunnelBadge server={s} />
                   </td>
                   <td>
+                    <Badge tone={syncLabel(s).tone}>{syncLabel(s).label}</Badge>
+                  </td>
+                  <td>
                     <Badge tone={stateTone[s.state]}>{s.state}</Badge>
                   </td>
                   <td>
@@ -251,6 +376,17 @@ export function ServersPage() {
                         <Terminal size={14} />
                         السكريبت
                       </button>
+                      {!s.synced && (
+                        <button
+                          className="text-link"
+                          aria-label={`مزامنة ${s.name}`}
+                          disabled={syncing === s.id}
+                          onClick={() => void resync(s)}
+                        >
+                          <RefreshCcw size={14} />
+                          {syncing === s.id ? "جارٍ…" : "مزامنة"}
+                        </button>
+                      )}
                       <button
                         className="text-link"
                         aria-label={`تفاصيل ${s.name}`}
@@ -280,13 +416,45 @@ export function ServersPage() {
               </EmptyState>
             ))}
         </div>
+          </>
+        )}
       </section>
+
+      <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+        <DialogContent dir="rtl">
+          <DialogTitle>
+            حذف <span dir="ltr">{removing?.name}</span> نهائياً
+          </DialogTitle>
+          <DialogDescription>
+            يُحذف حساب النفق ومفتاح RADIUS من الخادم ويُقطع اتصال الراوتر، ثم يتحرر العنوان{" "}
+            <span dir="ltr">{removing?.ip}</span> ليُعطى لسيرفر جديد. المشتركون والباقات المقفلة على
+            هذا السيرفر يصبحون على أي سيرفر في الشبكة. لا يمكن التراجع.
+          </DialogDescription>
+          <div className="button-row">
+            <button
+              className="danger-button primary-button"
+              onClick={() => {
+                if (removing) removeServer(removing.id);
+                setRemoving(null);
+                setDetailId(null);
+              }}
+            >
+              <Trash2 size={15} />
+              تأكيد الحذف النهائي
+            </button>
+            <button className="secondary-button" onClick={() => setRemoving(null)}>
+              إلغاء
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent dir="rtl">
           <DialogTitle>إضافة سيرفر</DialogTitle>
           <DialogDescription>
-            يأخذ السيرفر رقماً وعنواناً داخلياً خاصاً به، ثم يظهر سكريبت التفعيل لنسخه.
+            يأخذ السيرفر رقماً وعنواناً داخلياً خاصاً به ويُسجَّل على الخادم تلقائياً، ثم يظهر
+            سكريبت التفعيل لنسخه.
           </DialogDescription>
           <form
             className="edit-form"
@@ -351,6 +519,42 @@ export function ServersPage() {
                 ]}
               />
             </div>
+            <fieldset className="form-section">
+              <legend>MikroTik API (اختياري)</legend>
+              <div className="switch-row">
+                <span id="api-label">
+                  حساب API محدود للمنصة
+                  <small>
+                    يضيفه السكريبت للقراءة من الراوتر، ولا يقبل الاتصال إلا من عنوان الريديس داخل
+                    النفق.
+                  </small>
+                </span>
+                <Switch
+                  dir="ltr"
+                  aria-labelledby="api-label"
+                  checked={form.apiEnabled}
+                  onCheckedChange={(apiEnabled) => setForm({ ...form, apiEnabled })}
+                />
+              </div>
+            </fieldset>
+            <fieldset className="form-section">
+              <legend>SNMP (اختياري)</legend>
+              <div className="switch-row">
+                <span id="snmp-label">
+                  تفعيل SNMP للقراءة فقط
+                  <small>
+                    يولّد السكريبت Community خاصاً بهذا السيرفر، ولا يجيب إلا لعنوان الريديس داخل
+                    النفق.
+                  </small>
+                </span>
+                <Switch
+                  dir="ltr"
+                  aria-labelledby="snmp-label"
+                  checked={form.snmpEnabled}
+                  onCheckedChange={(snmpEnabled) => setForm({ ...form, snmpEnabled })}
+                />
+              </div>
+            </fieldset>
             {error && <p className="form-error">{error}</p>}
             {overLimit ? (
               <>
@@ -391,7 +595,7 @@ export function ServersPage() {
           </DialogTitle>
           <DialogDescription>
             {mode === "vps"
-              ? "نفّذ هذه الأوامر في طرفية الخادم (VPS) أولاً، ثم الصق سكريبت التفعيل في المايكروتيك."
+              ? "للتسجيل اليدوي فقط: اللوحة تسجّل السيرفر على الخادم تلقائياً، وهذه الأوامر بديل عند فشل المزامنة."
               : "انسخه والصقه في Terminal المايكروتيك."}{" "}
             RouterOS {scriptServer?.routeros} · {scriptServer && tunnelLabel(scriptServer.tunnel)}
           </DialogDescription>
@@ -452,9 +656,10 @@ export function ServersPage() {
           )}
           {mode !== "remove" && (
             <div className="info-box">
-              مفاتيح هذا السيرفر محفوظة: سكريبت التفعيل وأوامر الخادم يعرضان المفاتيح نفسها في كل
-              مرة تفتح هذه النافذة، ولا تتغير إلا إذا ضغطت «توليد مفاتيح جديدة». نفّذ أوامر الخادم
-              أولاً ثم الصق سكريبت التفعيل في المايكروتيك.
+              مفاتيح هذا السيرفر محفوظة ولا تتغير إلا إذا ضغطت «توليد مفاتيح جديدة».{" "}
+              {scriptServer?.synced
+                ? "السيرفر مسجَّل على الخادم؛ الصق سكريبت التفعيل في المايكروتيك."
+                : "السيرفر غير مسجَّل على الخادم بعد: اضغط «مزامنة» في قائمة السيرفرات، ثم الصق سكريبت التفعيل."}
             </div>
           )}
           <div className="info-box">
@@ -487,8 +692,17 @@ export function ServersPage() {
                 </dd>
                 <dt>الموديل</dt>
                 <dd dir="ltr">{detail.model}</dd>
-                <dt>منفذ API</dt>
-                <dd dir="ltr">{detail.apiPort}</dd>
+                <dt>MikroTik API</dt>
+                <dd dir="auto">{detail.apiEnabled ? `مفعّل · المنفذ ${detail.apiPort}` : "غير مفعّل"}</dd>
+                <dt>SNMP</dt>
+                <dd dir="auto">
+                  {detail.snmpEnabled ? `مفعّل · ${detail.snmpCommunity || "Community يُولَّد عند الحفظ"}` : "غير مفعّل"}
+                </dd>
+                <dt>التسجيل على الخادم</dt>
+                <dd>
+                  <Badge tone={syncLabel(detail).tone}>{syncLabel(detail).label}</Badge>
+                  {detail.syncError && <p className="form-error">{detail.syncError}</p>}
+                </dd>
                 <dt>حركة البيانات</dt>
                 <dd dir="ltr">
                   ↓ {detail.rx} Mbps · ↑ {detail.tx} Mbps
@@ -517,14 +731,19 @@ export function ServersPage() {
                   {detail.state === "موقوف" ? "قبول السيرفر" : "إيقاف السيرفر"}
                 </button>
                 <button
+                  className="secondary-button small-button"
+                  disabled={syncing === detail.id}
+                  onClick={() => void resync(detail)}
+                >
+                  <RefreshCcw size={14} />
+                  {syncing === detail.id ? "جارٍ المزامنة…" : "إعادة المزامنة مع الخادم"}
+                </button>
+                <button
                   className="secondary-button small-button danger-button"
-                  onClick={() => {
-                    removeServer(detail.id);
-                    setDetailId(null);
-                  }}
+                  onClick={() => setRemoving(detail)}
                 >
                   <Trash2 size={14} />
-                  حذف السيرفر
+                  حذف السيرفر نهائياً
                 </button>
               </div>
             </>

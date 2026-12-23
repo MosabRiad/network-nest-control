@@ -22,10 +22,37 @@ import {
   normalizeSubdomain,
   subdomainCommand,
   subdomainError,
+  usernameError,
+  type RadiusState,
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
-import { CopyButton, EmptyState, FormSelect, Kpi, Meter, RadiusBadge, ServerCard } from "./ui";
+import {
+  CopyButton,
+  EmptyState,
+  FormSelect,
+  Kpi,
+  Meter,
+  RadiusBadge,
+  ServerCard,
+  Tabs,
+} from "./ui";
+
+const FILTERS = ["all", "running", "full", "ending", "stopped"] as const;
+type Filter = (typeof FILTERS)[number];
+const FILTER_LABEL: Record<Filter, string> = {
+  all: "الكل",
+  running: "يعمل",
+  full: "بلغ حد المشتركين",
+  ending: "ينتهي خلال 7 أيام",
+  stopped: "منتهٍ أو موقوف",
+};
+const inFilter = (filter: Filter, state: RadiusState, left: number) =>
+  filter === "all" ||
+  (filter === "running" && state === "running") ||
+  (filter === "full" && state === "full") ||
+  (filter === "ending" && left >= 0 && left <= 7 && state !== "suspended") ||
+  (filter === "stopped" && (state === "expired" || state === "suspended"));
 
 const n = (value: number) => value.toLocaleString("en-US");
 const limitText = (limit: number | undefined) => (limit && limit > 0 ? n(limit) : "بلا حد");
@@ -34,6 +61,7 @@ export function ManagersPage() {
   const { managers, plans, servers, subscribers, settings, session, addManager } = useDemo();
   const today = isoToday();
   const [q, setQ] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     name: "",
@@ -45,13 +73,18 @@ export function ManagersPage() {
     password: "",
   });
   const [error, setError] = useState("");
-  const rows = managers
-    .map((m) => ({ manager: m, ...managerSummary(m, plans, servers, subscribers, today) }))
-    .filter(({ manager }) =>
+  const everyone = managers.map((m) => ({
+    manager: m,
+    left: daysLeft(m.expiresAt, today),
+    ...managerSummary(m, plans, servers, subscribers, today),
+  }));
+  const rows = everyone.filter(
+    ({ manager, status, left }) =>
+      inFilter(filter, status.state, left) &&
       `${manager.name} ${manager.username} ${manager.network} ${manager.subdomain}`
         .toLowerCase()
         .includes(q.toLowerCase()),
-    );
+  );
   const all = managers.map((m) => managerSummary(m, plans, servers, subscribers, today).status.state);
   const openForm = () => {
     setForm({
@@ -99,8 +132,23 @@ export function ManagersPage() {
         />
       </div>
       <section className="panel">
+        <Tabs
+          className="panel-tabs"
+          label="تصفية المدراء"
+          value={filter}
+          onChange={setFilter}
+          items={FILTERS.map((f) => ({
+            value: f,
+            label: FILTER_LABEL[f],
+            count: everyone.filter((e) => inFilter(f, e.status.state, e.left)).length,
+          }))}
+        />
         <div className="table-toolbar">
-          <SearchField value={q} onChange={setQ} placeholder="ابحث باسم المدير أو الشبكة..." />
+          <SearchField
+            value={q}
+            onChange={setQ}
+            placeholder="ابحث باسم المدير أو اسم المستخدم أو الشبكة..."
+          />
         </div>
         <div className="table-scroll">
           <table>
@@ -117,15 +165,18 @@ export function ManagersPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ manager, plan, servers: own, active, status }) => {
-                const left = daysLeft(manager.expiresAt, today);
+              {rows.map(({ manager, plan, servers: own, active, status, left }) => {
                 const max = plan?.maxActiveSubscribers ?? 0;
+                const maxServers = plan?.maxServers ?? 0;
                 return (
                   <tr key={manager.id}>
                     <td>
-                      <div className="owner-cell">
-                        <strong>{manager.name}</strong>
-                        <small>{manager.username}</small>
+                      <div className="person-cell">
+                        <span className="profile-avatar small">{manager.name.charAt(0)}</span>
+                        <div className="owner-cell">
+                          <strong>{manager.name}</strong>
+                          <small dir="ltr">{manager.username}</small>
+                        </div>
                       </div>
                     </td>
                     <td>
@@ -137,8 +188,18 @@ export function ManagersPage() {
                     <td>
                       <span className="plan-badge">{plan?.name ?? "—"}</span>
                     </td>
-                    <td dir="ltr">
-                      {own.length} / {plan && plan.maxServers > 0 ? plan.maxServers : "∞"}
+                    <td>
+                      <div className="limit-cell">
+                        <span dir="ltr">
+                          {own.length} / {maxServers > 0 ? maxServers : "∞"}
+                        </span>
+                        {maxServers > 0 && (
+                          <Meter
+                            value={(own.length / maxServers) * 100}
+                            label={`سيرفرات ${manager.network} من حد الخطة`}
+                          />
+                        )}
+                      </div>
                     </td>
                     <td>
                       <div className="limit-cell">
@@ -202,8 +263,9 @@ export function ManagersPage() {
             onSubmit={(e) => {
               e.preventDefault();
               const username = form.username.trim().toLowerCase();
-              if (managers.some((m) => m.username === username)) {
-                setError("اسم المستخدم مستخدم لمدير آخر.");
+              const usernameProblem = usernameError(username, managers);
+              if (usernameProblem) {
+                setError(usernameProblem);
                 return;
               }
               const subdomain = normalizeSubdomain(form.subdomain);
@@ -338,6 +400,8 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
   const [passwordSent, setPasswordSent] = useState(false);
   const [label, setLabel] = useState(manager?.subdomain ?? "");
   const [labelError, setLabelError] = useState("");
+  const [username, setUsername] = useState(manager?.username ?? "");
+  const [usernameNote, setUsernameNote] = useState<{ ok: boolean; text: string } | null>(null);
   if (!manager) {
     return (
       <DashboardShell title="المدراء">
@@ -434,6 +498,57 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
             />
           </label>
         </div>
+      </section>
+      <h2 className="section-title">اسم مستخدم {manager.name}</h2>
+      <section className="panel" style={{ padding: 20 }}>
+        <form
+          className="edit-form"
+          style={{ paddingTop: 0 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next = username.trim().toLowerCase();
+            const problem = usernameError(next, managers, manager.id);
+            if (problem) {
+              setUsernameNote({ ok: false, text: problem });
+              return;
+            }
+            setUsername(next);
+            updateManager(manager.id, { username: next });
+            setUsernameNote({
+              ok: true,
+              text: `صار اسم الدخول «${next}». كلمة المرور لم تتغير، والتغيير مسجَّل في سجل العمليات.`,
+            });
+          }}
+        >
+          <label>
+            اسم المستخدم الذي يدخل به المدير
+            <input
+              required
+              dir="ltr"
+              aria-label="اسم مستخدم المدير"
+              autoComplete="off"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setUsernameNote(null);
+              }}
+            />
+          </label>
+          {usernameNote && (
+            <p className={usernameNote.ok ? "form-success" : "form-error"} role="status">
+              {usernameNote.text}
+            </p>
+          )}
+          <div className="button-row">
+            <button
+              className="secondary-button"
+              type="submit"
+              disabled={username.trim().toLowerCase() === manager.username}
+            >
+              تغيير اسم المستخدم
+            </button>
+          </div>
+        </form>
       </section>
       <h2 className="section-title">رابط دخول {manager.network}</h2>
       <section className="panel" style={{ padding: 20 }}>

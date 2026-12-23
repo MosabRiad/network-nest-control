@@ -1,4 +1,5 @@
 import {
+  NOT_IN_PLAN,
   DEFAULT_SHEET,
   DESIGN_FIELDS,
   defaultDesign,
@@ -10,6 +11,7 @@ import {
 import { readUser } from "./auth.server";
 import { db } from "./db.server";
 import type { SaveResult } from "./platform.types";
+import { managerMay } from "./subscribers.server";
 
 type Layout = Pick<CardDesign, "background" | "labels" | "currency" | "fields" | "sheet">;
 type DesignRow = {
@@ -83,6 +85,7 @@ async function change(
   const user = await readUser();
   if (!user) return { ok: false, error: SIGNED_OUT };
   try {
+    if (!(await managerMay(user, "designs"))) return { ok: false, error: NOT_IN_PLAN };
     const done = await run(user);
     if (typeof done === "string") return { ok: false, error: done };
     await db()`insert into audit_log (actor, action, target)

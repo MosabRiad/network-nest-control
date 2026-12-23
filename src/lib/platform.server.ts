@@ -1,11 +1,23 @@
 import { demoSettings, type PlatformSettings } from "@/components/dashboard/data";
 import {
+  BACKUP_APP,
+  BACKUP_TABLES,
+  BACKUP_VERSION,
+  NEW_SERVER,
+  RESTORE_WORD,
+  backupError,
+  generateCommunity,
   generateCredentials,
   isoToday,
   loginMinutes,
+  routerSyncReason,
   serverLimitError,
   subdomainError,
+  usernameError,
+  type BackupFile,
   type Credentials,
+  type DeletedServer,
+  type LogEntry,
   type Manager,
   type Plan,
   type Server,
@@ -13,16 +25,18 @@ import {
   type SessionUser,
 } from "@/components/dashboard/rules";
 import { endSession, readUser, requestLabel, startSession } from "./auth.server";
-import { db } from "./db.server";
+import { db, hasRadius, radiusDb } from "./db.server";
 import { loadDesigns } from "./designs.server";
 import { hashPassword, verifyPassword } from "./password.server";
 import type {
+  BackupResult,
   CredentialsResult,
+  LogResult,
   PlatformData,
   SaveResult,
   SignInResult,
 } from "./platform.types";
-import { controlTunnel, routerReading } from "./routers.server";
+import { controlTunnel, routerReading, syncRouter } from "./routers.server";
 import { loadNetworkData, syncRadius } from "./subscribers.server";
 
 type ManagerRow = {
@@ -46,14 +60,24 @@ type ServerRow = {
   api_port: number;
   state: "accepted" | "pending" | "stopped";
   created_by: string;
+  api_enabled: boolean;
+  snmp_enabled: boolean;
+  snmp_community: string;
+  synced: boolean;
+  sync_error: string;
 };
+const SERVER_COLUMNS = `id::int as id, manager_id::int as manager_id, name, host(tunnel_ip) as ip,
+  routeros, tunnel, model, api_port, state, created_by, api_enabled, snmp_enabled, snmp_community,
+  synced_at is not null as synced, sync_error`;
 type PlanRow = {
   id: string;
   name: string;
   max_active_subscribers: number;
   max_servers: number;
   block_new_at_limit: boolean;
+  permissions: Plan["permissions"] | null;
 };
+const PLAN_COLUMNS = "id, name, max_active_subscribers, max_servers, block_new_at_limit, permissions";
 
 const STATE_LABEL: Record<ServerRow["state"], ServerState> = {
   accepted: "مقبول",
@@ -72,6 +96,7 @@ const toPlan = (row: PlanRow): Plan => ({
   maxActiveSubscribers: row.max_active_subscribers,
   maxServers: row.max_servers,
   blockNewAtLimit: row.block_new_at_limit,
+  permissions: row.permissions ?? {},
 });
 
 const toManager = (row: ManagerRow): Manager => ({
@@ -98,17 +123,12 @@ const toServer = (row: ServerRow): Server => ({
   apiPort: row.api_port,
   state: STATE_LABEL[row.state],
   createdBy: row.created_by,
-  subscribers: 0,
-  activeSubscribers: 0,
-  online: 0,
-  apiConnected: false,
-  ping: null,
-  loss: 100,
-  cpu: 0,
-  ram: 0,
-  disk: 0,
-  rx: 0,
-  tx: 0,
+  ...NEW_SERVER,
+  apiEnabled: row.api_enabled,
+  snmpEnabled: row.snmp_enabled,
+  snmpCommunity: row.snmp_community,
+  synced: row.synced,
+  syncError: row.sync_error,
 });
 
 async function loadSettings(): Promise<PlatformSettings> {
@@ -127,12 +147,18 @@ export async function loadData(user: SessionUser): Promise<PlatformData | null> 
     from managers where ${scope}::bigint is null or id = ${scope} order by id`;
   if (scope !== null && managers.length === 0) return null;
   const servers = await sql<ServerRow[]>`
-    select id::int as id, manager_id::int as manager_id, name, host(tunnel_ip) as ip, routeros,
-           tunnel, model, api_port, state, created_by
+    select ${sql.unsafe(SERVER_COLUMNS)}
     from servers where ${scope}::bigint is null or manager_id = ${scope} order by id`;
+  const deleted =
+    scope === null
+      ? await sql<DeletedServer[]>`
+          select id::int as id, name, tunnel_ip as ip, manager_name as "managerName",
+                 deleted_by as "deletedBy", to_char(deleted_at, 'YYYY-MM-DD') as "deletedAt"
+          from deleted_servers order by record_id desc limit 200`
+      : [];
   const planId = scope === null ? null : (managers[0]?.plan_id ?? "");
   const plans = await sql<PlanRow[]>`
-    select id, name, max_active_subscribers, max_servers, block_new_at_limit
+    select ${sql.unsafe(PLAN_COLUMNS)}
     from plans where ${planId}::text is null or id = ${planId} order by max_active_subscribers, id`;
   const settings = await loadSettings();
   const readings: Server[] = [];
@@ -148,6 +174,7 @@ export async function loadData(user: SessionUser): Promise<PlatformData | null> 
     plans: plans.map(toPlan),
     managers: managers.map(toManager),
     servers: readings,
+    deletedServers: [...deleted],
     ...(await loadNetworkData(scope)),
     designs: await loadDesigns(scope),
     // The tunnel key is the administration's; a manager never receives it.
@@ -284,6 +311,7 @@ export const createManager = (input: ManagerInput) =>
   });
 
 export type ManagerPatch = {
+  username?: string;
   planId?: string;
   expiresAt?: string;
   suspended?: boolean;
@@ -297,6 +325,18 @@ export const updateManager = async (id: number, patch: ManagerPatch) =>
 const changeManager = (id: number, patch: ManagerPatch) =>
   asAdmin("manager_updated", String(id), async () => {
     const row: Record<string, string | boolean> = {};
+    if (patch.username !== undefined) {
+      const taken = await db()<{ id: number; username: string }[]>`
+        select id::int as id, username from managers`;
+      const problem = usernameError(patch.username, taken, id);
+      if (problem) return problem;
+      const old = taken.find((m) => m.id === id)?.username ?? "";
+      if (old !== patch.username) {
+        row["username"] = patch.username;
+        // The log keeps who the account was: "old → new".
+        await audit(old, "manager_renamed", `${old} → ${patch.username}`);
+      }
+    }
     if (patch.subdomain !== undefined) {
       const problem = await labelProblem(patch.subdomain, id);
       if (problem) return problem;
@@ -315,6 +355,7 @@ const changeManager = (id: number, patch: ManagerPatch) =>
 export type ServerInput = Pick<
   Server,
   "id" | "managerId" | "name" | "ip" | "routeros" | "tunnel" | "model" | "apiPort"
+  | "apiEnabled" | "snmpEnabled"
 > & {
   /** The administration chose to pass the plan's server limit for this router. */
   overLimit: boolean;
@@ -328,8 +369,42 @@ function validTunnelIp(ip: string): boolean {
   return third >= 11 && third <= 254 && fourth >= 2 && fourth <= 254;
 }
 
-export const createServer = async (input: ServerInput) =>
-  thenSync(await addServer(input), input.managerId);
+export const createServer = async (input: ServerInput) => {
+  const saved = await thenSync(await addServer(input), input.managerId);
+  if (!saved.ok) return saved;
+  // The router's keys are drawn now and its account is opened on this server at once.
+  const keys = await serverCredentials(input.id, false);
+  if (!keys.ok) return keys;
+  const problem = await registerRouter(input.id);
+  return problem
+    ? { ok: false as const, error: `أُضيف السيرفر في اللوحة، لكنه لم يُسجَّل على الخادم. ${problem}` }
+    : saved;
+};
+
+/**
+ * Opens (or refreshes) one router's tunnel account and RADIUS secret on this VPS and records
+ * whether it worked. Returns the Arabic reason it failed, or null.
+ */
+async function registerRouter(id: number): Promise<string | null> {
+  const sql = db();
+  const rows = await sql<{ ip: string }[]>`select host(tunnel_ip) as ip from servers where id = ${id}`;
+  const ip = rows[0]?.ip;
+  if (!ip) return "هذا السيرفر غير موجود.";
+  const done = await syncRouter(ip, "add");
+  const reason = done.ok ? "" : routerSyncReason(done.output);
+  if (!done.ok) console.error("router sync failed", done.output);
+  await sql`update servers set synced_at = ${done.ok ? sql`now()` : null}, sync_error = ${reason}
+            where id = ${id}`;
+  return done.ok ? null : reason;
+}
+
+/** «إعادة المزامنة»: registers the router on the VPS again from its saved keys. */
+export const resyncServer = (id: number) =>
+  asAdmin("server_synced", String(id), async () => {
+    const keys = await serverCredentials(id, false);
+    if (!keys.ok) return keys.error;
+    return (await registerRouter(id)) ?? undefined;
+  });
 
 const addServer = (input: ServerInput) =>
   asAdmin("server_created", input.name, async () => {
@@ -342,8 +417,7 @@ const addServer = (input: ServerInput) =>
     const manager = managers[0];
     if (!manager) return "اختر المدير الذي يتبع له السيرفر.";
     const plans = await sql<PlanRow[]>`
-      select id, name, max_active_subscribers, max_servers, block_new_at_limit
-      from plans where id = ${manager.plan_id}`;
+      select ${sql.unsafe(PLAN_COLUMNS)} from plans where id = ${manager.plan_id}`;
     const plan = plans[0] ? toPlan(plans[0]) : undefined;
     const owned = await sql<{ n: number }[]>`
       select count(*)::int as n from servers where manager_id = ${input.managerId}`;
@@ -351,9 +425,11 @@ const addServer = (input: ServerInput) =>
     const refusal = serverLimitError(toManager(manager), plan, current, input.overLimit);
     if (refusal) return refusal;
     await sql`
-      insert into servers (id, manager_id, name, tunnel_ip, routeros, tunnel, model, api_port)
+      insert into servers (id, manager_id, name, tunnel_ip, routeros, tunnel, model, api_port,
+                           api_enabled, snmp_enabled, snmp_community)
       values (${input.id}, ${input.managerId}, ${input.name}, ${input.ip}, ${input.routeros},
-              ${input.tunnel}, ${input.model}, ${input.apiPort})`;
+              ${input.tunnel}, ${input.model}, ${input.apiPort}, ${input.apiEnabled},
+              ${input.snmpEnabled}, ${input.snmpEnabled ? generateCommunity() : ""})`;
     return undefined;
   });
 
@@ -378,14 +454,33 @@ export const updateServerState = async (id: number, state: ServerState) => {
   return thenSync(result, managerId);
 };
 
+/**
+ * Deletes a router for good: its tunnel account and RADIUS secret leave the VPS first, then
+ * its row and keys leave the panel, so its address and name are free for another router.
+ */
 export const deleteServer = async (id: number) => {
   let managerId: number | undefined;
+  const user = await readUser();
   const result = await asAdmin("server_deleted", String(id), async () => {
     const sql = db();
-    const done = await sql<{ manager_id: number }[]>`
-      delete from servers where id = ${id} returning manager_id::int as manager_id`;
-    await sql`delete from server_credentials where server_id = ${id}`;
-    managerId = done[0]?.manager_id;
+    const rows = await sql<{ manager_id: number; name: string; ip: string; manager: string }[]>`
+      select s.manager_id::int as manager_id, s.name, host(s.tunnel_ip) as ip, m.name as manager
+      from servers s join managers m on m.id = s.manager_id where s.id = ${id}`;
+    const row = rows[0];
+    if (!row) return "هذا السيرفر غير موجود.";
+    const removed = await syncRouter(row.ip, "remove");
+    if (!removed.ok) {
+      console.error("router removal failed", removed.output);
+      return `لم يُحذف السيرفر لأن حسابه لم يُحذف من الخادم. ${routerSyncReason(removed.output)}`;
+    }
+    await sql.begin(async (tx) => {
+      await tx`delete from server_credentials where server_id = ${id}`;
+      await tx`delete from servers where id = ${id}`;
+      await tx`insert into deleted_servers (id, name, tunnel_ip, manager_name, deleted_by)
+               values (${id}, ${row.name}, ${row.ip}, ${row.manager}, ${user?.username ?? "admin"})`;
+    });
+    managerId = row.manager_id;
+    return undefined;
   });
   return thenSync(result, managerId);
 };
@@ -431,6 +526,8 @@ export async function serverCredentials(id: number, renew: boolean): Promise<Cre
           api_user = excluded.api_user, api_password = excluded.api_password,
           updated_at = now()`;
       await audit(user.username, "server_keys_renewed", String(id));
+      // The server side follows the new keys at once; the router needs its script again.
+      await registerRouter(id);
     } else {
       // Two openings at once keep the row that was written first.
       await sql`
@@ -453,13 +550,16 @@ export async function serverCredentials(id: number, renew: boolean): Promise<Cre
 
 export const savePlan = (plan: Plan) =>
   asAdmin("plan_saved", plan.id, async () => {
-    await db()`
-      insert into plans (id, name, max_active_subscribers, max_servers, block_new_at_limit)
+    const sql = db();
+    await sql`
+      insert into plans (id, name, max_active_subscribers, max_servers, block_new_at_limit,
+                         permissions)
       values (${plan.id}, ${plan.name}, ${plan.maxActiveSubscribers}, ${plan.maxServers},
-              ${plan.blockNewAtLimit})
+              ${plan.blockNewAtLimit}, ${sql.json(plan.permissions ?? {})})
       on conflict (id) do update set name = excluded.name,
         max_active_subscribers = excluded.max_active_subscribers,
-        max_servers = excluded.max_servers, block_new_at_limit = excluded.block_new_at_limit`;
+        max_servers = excluded.max_servers, block_new_at_limit = excluded.block_new_at_limit,
+        permissions = excluded.permissions`;
   });
 
 export const saveSettings = (settings: PlatformSettings) =>
@@ -472,4 +572,112 @@ export const saveSettings = (settings: PlatformSettings) =>
 
 export async function signOut(): Promise<void> {
   await endSession();
+}
+
+const SIGNED_OUT = "انتهت جلسة الدخول. سجّل الدخول من جديد.";
+
+/** The last operations, newest first, for the administration. */
+export async function readLog(): Promise<LogResult> {
+  const user = await readUser();
+  if (user?.role !== "admin") return { ok: false, error: SIGNED_OUT };
+  const rows = await db()<LogEntry[]>`
+    select a.id::int as id, to_char(a.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at,
+           a.actor, a.action, coalesce(m.network, a.target, '') as target
+    from audit_log a left join managers m on m.id::text = a.target
+    order by a.id desc limit 400`;
+  return { ok: true, entries: [...rows] };
+}
+
+/** Tables whose numbers come from a counter that must continue after a restore. */
+const COUNTERS: [table: string, column: string][] = [
+  ["managers", "id"],
+  ["packages", "id"],
+  ["card_batches", "id"],
+  ["subscribers", "id"],
+  ["card_designs", "id"],
+  ["deleted_servers", "record_id"],
+];
+
+/** Every record of the platform as one file. Sign-in accounts of the administration stay out. */
+export async function exportBackup(): Promise<BackupResult> {
+  const user = await readUser();
+  if (user?.role !== "admin") return { ok: false, error: SIGNED_OUT };
+  try {
+    const sql = db();
+    const tables: BackupFile["tables"] = {};
+    for (const name of BACKUP_TABLES) {
+      const rows = await sql<{ row: unknown }[]>`select to_jsonb(t) as row from ${sql(name)} t`;
+      tables[name] = rows.map((r) => r.row);
+    }
+    await audit(user.username, "backup_exported", "platform_db");
+    return {
+      ok: true,
+      file: {
+        app: BACKUP_APP,
+        version: BACKUP_VERSION,
+        kind: "database",
+        exportedAt: new Date().toISOString(),
+        tables,
+      },
+    };
+  } catch (error) {
+    console.error("backup failed", error);
+    return { ok: false, error: "تعذّر تجهيز النسخة الاحتياطية من قاعدة البيانات." };
+  }
+}
+
+/**
+ * Replaces every record of the platform with the ones in `file`, in one transaction: a file
+ * that does not fit leaves everything as it was. FreeRADIUS is then rewritten from the result.
+ */
+export async function restoreBackup(file: unknown, word: string): Promise<SaveResult> {
+  const user = await readUser();
+  if (user?.role !== "admin") return { ok: false, error: SIGNED_OUT };
+  if (word !== RESTORE_WORD) return { ok: false, error: `اكتب ${RESTORE_WORD} لتأكيد الاستعادة.` };
+  const problem = backupError(file, "database");
+  if (problem) return { ok: false, error: problem };
+  const tables = (file as BackupFile).tables;
+  const sql = db();
+  try {
+    const before = await sql<{ username: string }[]>`select username from subscribers`;
+    await sql.begin(async (tx) => {
+      await tx`truncate ${tx([...BACKUP_TABLES].reverse())} restart identity cascade`;
+      for (const name of BACKUP_TABLES) {
+        const rows = tables[name] ?? [];
+        for (let i = 0; i < rows.length; i += 500) {
+          await tx`
+            insert into ${tx(name)}
+            select * from jsonb_populate_recordset(null::${tx(name)}, ${tx.json(rows.slice(i, i + 500) as never)})`;
+        }
+      }
+      for (const [table, column] of COUNTERS) {
+        await tx`select setval(pg_get_serial_sequence(${table}, ${column}),
+                               greatest((select max(${tx(column)}) from ${tx(table)}), 1))`;
+      }
+      // Whether this server holds each router's account is unknown until it is synced here.
+      await tx`update servers set synced_at = null, sync_error = ''`;
+    });
+    await audit(user.username, "backup_restored", "platform_db");
+    let written = true;
+    if (hasRadius()) {
+      const names = before.map((b) => b.username);
+      const radius = radiusDb();
+      for (let i = 0; i < names.length; i += 5000) {
+        const part = names.slice(i, i + 5000);
+        await radius`delete from radcheck where username = any(${part})`;
+        await radius`delete from radreply where username = any(${part})`;
+      }
+      const managers = await sql<{ id: number }[]>`select id::int as id from managers`;
+      for (const manager of managers) written = (await syncRadius(manager.id)) && written;
+    }
+    return written
+      ? { ok: true }
+      : { ok: false, error: "استُعيدت السجلات، لكن تعذّرت كتابة المشتركين في قاعدة الريديس." };
+  } catch (error) {
+    console.error("restore failed", error);
+    return {
+      ok: false,
+      error: "تعذّرت الاستعادة: الملف لا يطابق جداول هذه النسخة من المنصة. لم يتغير شيء.",
+    };
+  }
 }

@@ -1,6 +1,8 @@
-import { defaultDesign } from "./rules";
+import { activatedExpiry, defaultDesign } from "./rules";
 import type {
   CardBatch,
+  DeletedServer,
+  LogEntry,
   CardDesign,
   LinkSettings,
   Manager,
@@ -75,6 +77,11 @@ export const demoManagers: Manager[] = [
 ];
 
 const base = {
+  apiEnabled: true,
+  snmpEnabled: false,
+  snmpCommunity: "",
+  synced: true,
+  syncError: "",
   createdBy: "admin",
   state: "مقبول",
   routeros: "v7",
@@ -286,6 +293,8 @@ const people: Subscriber[] = seeds.map(
     createdAt: `2026-12-${String(10 + i).padStart(2, "0")}`,
     batchId: null,
     lockMac: false,
+    firstUse: false,
+    startedAt: null,
     onlineServerId: online,
     ip: online === null ? null : `10.${managerId}.1.${20 + i}`,
     usedBytes: Math.round(usedGb * 1024 ** 3),
@@ -310,7 +319,10 @@ const cardSeeds: [string, string, number | null, number][] = [
   ["k37765208", "4401", null, 0],
 ];
 
-const demoCards: Subscriber[] = cardSeeds.map(([username, password, online, usedGb], i) => ({
+// The café cards start their 7 days at the first login; unused ones may be activated until spring.
+const demoCards: Subscriber[] = cardSeeds.map(([username, password, online, usedGb], i) => {
+  const startedAt = usedGb > 0 || online !== null ? `2026-12-${20 + i}T09:${14 + i}:3${i}` : null;
+  return {
   id: 101 + i,
   managerId: 1,
   packageId: 6,
@@ -322,7 +334,7 @@ const demoCards: Subscriber[] = cardSeeds.map(([username, password, online, used
   lastName: "",
   sessions: 1,
   mac: "",
-  expiresAt: "2027-03-31",
+  expiresAt: startedAt ? activatedExpiry(startedAt, 10_080) : "2027-03-31",
   suspended: false,
   mobile: "",
   address: "",
@@ -331,12 +343,15 @@ const demoCards: Subscriber[] = cardSeeds.map(([username, password, online, used
   createdAt: "2026-12-15",
   batchId: 1,
   lockMac: false,
+  firstUse: true,
+  startedAt,
   onlineServerId: online,
   ip: online === null ? null : `10.1.2.${40 + i}`,
   usedBytes: Math.round(usedGb * 1024 ** 3),
   usedSeconds: Math.round(usedGb * 7200),
   firstUsedAt: usedGb > 0 || online !== null ? `2026-12-${20 + i}` : null,
-}));
+  };
+});
 
 export const demoSubscribers: Subscriber[] = [...people, ...demoCards];
 
@@ -428,3 +443,20 @@ export const demoHost = {
   diskTotalBytes: 80 * 1024 ** 3,
   uptimeSeconds: 12 * 86_400 + 5 * 3600,
 };
+
+export const demoDeletedServers: DeletedServer[] = [
+  {
+    id: 226599998,
+    name: "noor-old-branch",
+    ip: "10.143.11.24",
+    managerName: "رامي يوسف",
+    deletedBy: "admin",
+    deletedAt: "2026-12-12",
+  },
+];
+
+export const demoLog: LogEntry[] = [
+  { id: 3, at: "2026-12-22T16:40:12", actor: "admin", action: "batch_created", target: "شبكة الرياض" },
+  { id: 2, at: "2026-12-22T09:05:48", actor: "admin", action: "server_created", target: "noor-main-1" },
+  { id: 1, at: "2026-12-12T11:22:03", actor: "admin", action: "server_deleted", target: "noor-old-branch" },
+];

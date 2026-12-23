@@ -53,7 +53,7 @@ export async function readUser(): Promise<SessionUser | null> {
 }
 
 export async function startSession(user: SessionUser, minutes: number): Promise<void> {
-  const ttl = Math.max(5, minutes) * 60_000;
+  const ttl = Math.max(1, minutes) * 60_000;
   await updateSession<SessionData>(sessionConfig(), { user, ttl, exp: Date.now() + ttl });
 }
 

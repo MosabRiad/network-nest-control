@@ -58,6 +58,8 @@ pg -q -d platform_db -f "$HERE/db/platform_schema.sql"
 pg -d platform_db -c "GRANT ALL ON ALL TABLES IN SCHEMA public TO karty_platform; GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO karty_platform"
 RADIUS_SCHEMA=$(ls /etc/freeradius/*/mods-config/sql/main/postgresql/schema.sql | head -n 1)
 pg -d radius_db -tAc "SELECT to_regclass('public.nas')" | grep -q nas || pg -q -d radius_db -f "$RADIUS_SCHEMA"
+# Validity that starts at an account's first login (table and trigger on radacct).
+pg -q -d radius_db -f "$HERE/db/radius_first_use.sql"
 pg -d radius_db -c "GRANT ALL ON ALL TABLES IN SCHEMA public TO karty_radius; GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO karty_radius"
 
 echo "== 5/8 L2TP/IPsec tunnel server =="
@@ -95,7 +97,7 @@ ufw --force enable
 echo "== 7/8 Helper commands and daily backup =="
 install -m 755 "$HERE"/scripts/karty-* /usr/local/sbin/
 chown root:root /usr/local/sbin/karty-*
-printf 'karty ALL=(root) NOPASSWD: /usr/local/sbin/karty-router-state\n' > /etc/sudoers.d/karty-router-state
+printf 'karty ALL=(root) NOPASSWD: /usr/local/sbin/karty-router-state, /usr/local/sbin/karty-router-sync\n' > /etc/sudoers.d/karty-router-state
 chmod 440 /etc/sudoers.d/karty-router-state
 visudo -cf /etc/sudoers.d/karty-router-state
 printf '15 3 * * * root /usr/local/sbin/karty-backup\n' > /etc/cron.d/karty-backup
