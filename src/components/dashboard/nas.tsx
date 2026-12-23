@@ -2,11 +2,15 @@ import { Server } from "lucide-react";
 import { tunnelLabel } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
-import { Badge, EmptyState, type Tone } from "./ui";
+import { Badge, EmptyState, PingValue, RouterRefresh, TunnelBadge, type Tone } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 
-const stateTone: Record<string, Tone> = { مقبول: "success", "بانتظار الربط": "warning", موقوف: "danger" };
+const stateTone: Record<string, Tone> = {
+  مقبول: "success",
+  "بانتظار الربط": "warning",
+  موقوف: "danger",
+};
 
 /** A network's routers as RADIUS knows them: each one is a NAS with its own address. */
 export function NasPage() {
@@ -21,6 +25,7 @@ export function NasPage() {
         title="سيرفرات NAS"
         description="راوترات MikroTik التي يدخل منها مشتركوك. اختر أحدها في الباقة أو المشترك أو الكرت لقفل الدخول عليه."
       />
+      <RouterRefresh />
       <section className="panel">
         {rows.length > 0 && (
           <div className="table-scroll">
@@ -32,6 +37,8 @@ export function NasPage() {
                   <th>عنوان NAS</th>
                   <th>النوع</th>
                   <th>الحالة</th>
+                  <th>اتصال النفق</th>
+                  <th>Ping</th>
                   <th>الأونلاين</th>
                   <th>مقفلون عليه</th>
                   <th>باقات مقفلة عليه</th>
@@ -55,6 +62,12 @@ export function NasPage() {
                     </td>
                     <td>
                       <Badge tone={stateTone[s.state] ?? "neutral"}>{s.state}</Badge>
+                    </td>
+                    <td>
+                      <TunnelBadge server={s} />
+                    </td>
+                    <td>
+                      <PingValue ping={s.ping} />
                     </td>
                     <td>{n(s.online)}</td>
                     <td>{n(subscribers.filter((u) => u.serverId === s.id).length)}</td>

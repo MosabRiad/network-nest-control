@@ -4,7 +4,11 @@ import {
   getSession,
   updateSession,
 } from "@tanstack/react-start/server";
-import { subdomainFromHost, type SessionUser } from "@/components/dashboard/rules";
+import {
+  subdomainFromHost,
+  sessionCookiePolicy,
+  type SessionUser,
+} from "@/components/dashboard/rules";
 
 type SessionData = { user?: SessionUser; exp?: number; ttl?: number };
 
@@ -18,22 +22,17 @@ function sessionConfig() {
     password,
     name: "karty-session",
     maxAge: 60 * 60 * 24 * 7,
-    cookie: {
-      httpOnly: true,
-      // Caddy sets this header itself; plain HTTP is only the local port behind it.
-      secure: getRequestHeader("x-forwarded-proto") === "https",
-      sameSite: "lax" as const,
-      path: "/",
-    },
+    sessionHeader: false as const,
+    cookie: sessionCookiePolicy(
+      getRequestHeader("host") ?? "",
+      getRequestHeader("x-forwarded-proto"),
+    ),
   };
 }
 
 /** Network label of the address the request came to, null on the platform's own addresses. */
 export const requestLabel = () =>
-  subdomainFromHost(
-    getRequestHeader("host") ?? "",
-    process.env["PLATFORM_DOMAIN"] ?? "karty.tech",
-  );
+  subdomainFromHost(getRequestHeader("host") ?? "", process.env["PLATFORM_DOMAIN"] ?? "karty.tech");
 
 /** The signed-in account, or null. The cookie is encrypted, so its content is the server's own. */
 export async function readUser(): Promise<SessionUser | null> {

@@ -4,7 +4,16 @@ import { useHost } from "./host";
 import { isoToday, managerSummary, subscriberStats } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
-import { Badge, EmptyState, Kpi, LossValue, PingValue, RadiusBadge } from "./ui";
+import {
+  Badge,
+  EmptyState,
+  Kpi,
+  LossValue,
+  PingValue,
+  RadiusBadge,
+  RouterRefresh,
+  TunnelBadge,
+} from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 
@@ -17,7 +26,7 @@ export function Overview() {
     ...managerSummary(m, plans, servers, subscribers, today),
   }));
   const stats = subscriberStats(subscribers, today);
-  const connected = servers.filter((s) => s.apiConnected).length;
+  const connected = servers.filter((s) => s.ping !== null && s.state !== "موقوف").length;
   const attention = summaries.filter((s) => s.status.state !== "running").length;
   return (
     <DashboardShell>
@@ -27,6 +36,7 @@ export function Overview() {
           السيرفرات
         </Link>
       </PageHeading>
+      <RouterRefresh />
       <div className="kpi-grid">
         <Kpi
           label="المدراء"
@@ -41,12 +51,7 @@ export function Overview() {
           tone="blue"
         />
         <Kpi label="المشتركون" value={n(stats.total)} icon={Users} tone="violet" />
-        <Kpi
-          label="المشتركون النشطون"
-          value={n(stats.active)}
-          icon={UserCheck}
-          tone="orange"
-        />
+        <Kpi label="المشتركون النشطون" value={n(stats.active)} icon={UserCheck} tone="orange" />
         <Kpi label="المتصلون الآن" value={n(stats.online)} icon={Wifi} tone="pink" />
         <Kpi label="معالج الخادم" value={host.cpu} icon={Cpu} />
       </div>
@@ -133,7 +138,7 @@ export function Overview() {
                 <th>اسم السيرفر</th>
                 <th>تابع لـ</th>
                 <th>الأونلاين</th>
-                <th>Api Status</th>
+                <th>اتصال النفق</th>
                 <th>ping</th>
                 <th>packet loss</th>
               </tr>
@@ -145,9 +150,7 @@ export function Overview() {
                   <td>{managers.find((m) => m.id === s.managerId)?.name ?? "—"}</td>
                   <td>{n(s.online)}</td>
                   <td>
-                    <Badge tone={s.apiConnected ? "success" : "danger"}>
-                      {s.apiConnected ? "متصل" : "غير متصل"}
-                    </Badge>
+                    <TunnelBadge server={s} />
                   </td>
                   <td>
                     <PingValue ping={s.ping} />

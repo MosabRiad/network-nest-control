@@ -13,7 +13,14 @@ echo "== 1/8 Packages =="
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y curl git ufw unzip postgresql caddy \
-  freeradius freeradius-postgresql freeradius-utils strongswan xl2tpd ppp
+  freeradius freeradius-postgresql freeradius-utils strongswan xl2tpd ppp iputils-ping
+
+# Ubuntu virtual kernels omit the L2TP driver; install it only when missing.
+if ! modinfo l2tp_ppp >/dev/null 2>&1; then
+  apt-get install -y "linux-modules-extra-$(uname -r)"
+fi
+modprobe l2tp_ppp
+printf 'l2tp_ppp\n' > /etc/modules-load.d/karty-l2tp.conf
 
 echo "== 2/8 Node.js 22 and Bun =="
 if ! command -v node >/dev/null || [[ $(node -p 'process.versions.node.split(".")[0]') -lt 22 ]]; then
@@ -87,6 +94,10 @@ ufw --force enable
 
 echo "== 7/8 Helper commands and daily backup =="
 install -m 755 "$HERE"/scripts/karty-* /usr/local/sbin/
+chown root:root /usr/local/sbin/karty-*
+printf 'karty ALL=(root) NOPASSWD: /usr/local/sbin/karty-router-state\n' > /etc/sudoers.d/karty-router-state
+chmod 440 /etc/sudoers.d/karty-router-state
+visudo -cf /etc/sudoers.d/karty-router-state
 printf '15 3 * * * root /usr/local/sbin/karty-backup\n' > /etc/cron.d/karty-backup
 
 echo "== 8/8 Website service and Caddy =="

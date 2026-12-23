@@ -44,7 +44,7 @@ export function LoginPage() {
       ? session.network
       : (managers.find((m) => m.subdomain === networkLabel)?.network ?? null);
   const network = networkName ? { network: networkName } : undefined;
-  const submit = async (username: string, password: string) => {
+  const submit = async (username: string, password: string, remember: boolean) => {
     if (!session.live) {
       await navigate({ to: network ? "/customers" : "/dashboard" });
       return;
@@ -52,7 +52,7 @@ export function LoginPage() {
     setBusy(true);
     setError("");
     try {
-      const result = await send({ data: { username, password } });
+      const result = await send({ data: { username, password, remember } });
       if (!result.ok) {
         setError(result.error);
         return;
@@ -105,7 +105,11 @@ export function LoginPage() {
             onSubmit={(e) => {
               e.preventDefault();
               const form = new FormData(e.currentTarget);
-              void submit(String(form.get("username") ?? ""), String(form.get("password") ?? ""));
+              void submit(
+                String(form.get("username") ?? ""),
+                String(form.get("password") ?? ""),
+                form.get("remember") === "on",
+              );
             }}
           >
             <label>

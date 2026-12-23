@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Root-owned, narrow sudo boundary. Removes only this tunnel's account on disable;
+# holds its original credentials privately and restores them on enable.
+set -euo pipefail
+[[ $EUID -eq 0 && $# -eq 2 ]] || exit 1
+IP=$1 ACTION=$2
+[[ $IP =~ ^10\.143\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || exit 1
+[[ ${BASH_REMATCH[1]} -ge 1 && ${BASH_REMATCH[1]} -le 255 && ${BASH_REMATCH[2]} -ge 2 && ${BASH_REMATCH[2]} -le 254 ]] || exit 1
+[[ $ACTION == enable || $ACTION == disable ]] || exit 1
+umask 077
+DIR=/etc/karty/disabled-routers
+mkdir -p "$DIR"
+exec 9>/etc/karty/router-state.lock
+flock -x 9
+CHAP=/etc/ppp/chap-secrets
+SAVED=$DIR/$IP
+if [[ $ACTION == enable ]]; then
+  if [[ -s $SAVED ]]; then
+    # Repeated enable is safe; do not duplicate an account already present.
+    if ! awk -v ip="$IP" '$4 == ip { found=1 } END { exit !found }' "$CHAP"; then cat "$SAVED" >> "$CHAP"; fi
+    rm -f "$SAVED"
+  fi
+  exit 0
+fi
+if [[ ! -s $SAVED ]]; then
+  awk -v ip="$IP" '$4 == ip' "$CHAP" > "$SAVED"
+  [[ -s $SAVED ]] || { rm -f "$SAVED"; echo 'Tunnel account is not registered.' >&2; exit 1; }
+fi
+TMP=$(mktemp /etc/ppp/chap-secrets.XXXXXX)
+trap 'rm -f "$TMP"' EXIT
+awk -v ip="$IP" '$4 != ip' "$CHAP" > "$TMP"
+chown --reference="$CHAP" "$TMP"
+chmod 600 "$TMP"
+mv "$TMP" "$CHAP"
+# Disconnect only pppd processes owning the exact peer address. No other network is touched.
+while read -r IFACE; do
+  [[ $IFACE =~ ^ppp[0-9]+$ ]] || continue
+  PIDFILE=/run/$IFACE.pid
+  [[ -f $PIDFILE ]] || continue
+  read -r PID < "$PIDFILE"
+  [[ $PID =~ ^[0-9]+$ && $(cat "/proc/$PID/comm" 2>/dev/null) == pppd ]] || continue
+  kill -TERM "$PID"
+done < <(ip -o -4 addr show | awk -v ip="$IP" '{ for(i=1;i<=NF;i++) if($i=="peer") { split($(i+1),a,"/"); if(a[1]==ip) print $2 } }')

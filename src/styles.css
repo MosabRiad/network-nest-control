@@ -3,7 +3,7 @@
 @import "tw-animate-css";
 @custom-variant dark (&:is(.dark *));
 @theme inline {
-  --font-sans: "IBM Plex Sans Arabic", sans-serif;
+  --font-sans: "Noto Sans Arabic", sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -34,17 +34,17 @@
   --background: oklch(0.977 0.004 240);
   --foreground: oklch(0.28 0.027 246);
   --card: oklch(1 0 0);
-  --primary: oklch(0.52 0.09 182);
+  --primary: oklch(0.49 0.15 255);
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.96 0.009 240);
   --muted: oklch(0.97 0.005 240);
   --muted-foreground: oklch(0.57 0.023 244);
-  --accent: oklch(0.95 0.026 181);
+  --accent: oklch(0.96 0.017 255);
   --border: oklch(0.922 0.009 240);
-  --sidebar: oklch(0.995 0.002 220);
-  --sidebar-foreground: oklch(0.42 0.03 240);
-  --sidebar-active: oklch(0.955 0.028 182);
-  --sidebar-muted: oklch(0.6 0.02 240);
+  --sidebar: oklch(0.24 0.035 255);
+  --sidebar-foreground: oklch(0.84 0.018 255);
+  --sidebar-active: oklch(0.37 0.075 255);
+  --sidebar-muted: oklch(0.68 0.027 255);
   --success: oklch(0.52 0.1 164);
   --success-soft: oklch(0.956 0.023 165);
   --warning: oklch(0.62 0.13 71);
@@ -3064,7 +3064,8 @@ main > :nth-child(n + 4) {
 :is(.kpi-grid, .pricing-grid, .server-grid, .lp-features, .lp-pillars, .lp-steps) > :nth-child(5) {
   animation-delay: 0.2s;
 }
-:is(.kpi-grid, .pricing-grid, .server-grid, .lp-features, .lp-pillars, .lp-steps) > :nth-child(n + 6) {
+:is(.kpi-grid, .pricing-grid, .server-grid, .lp-features, .lp-pillars, .lp-steps)
+  > :nth-child(n + 6) {
   animation-delay: 0.25s;
 }
 .kpi-card,
@@ -3315,7 +3316,8 @@ tbody tr:hover {
   padding: 26px 22px 18px;
   background:
     linear-gradient(45deg, var(--muted) 25%, transparent 25% 75%, var(--muted) 75%) 0 0 / 18px 18px,
-    linear-gradient(45deg, var(--muted) 25%, transparent 25% 75%, var(--muted) 75%) 9px 9px / 18px 18px,
+    linear-gradient(45deg, var(--muted) 25%, transparent 25% 75%, var(--muted) 75%) 9px 9px / 18px
+      18px,
     var(--card);
 }
 .design-stage .design-card {
@@ -3480,6 +3482,243 @@ tbody tr:hover {
     transform: none;
   }
 }
+/* Shared professional operations workspace: light surfaces, navy navigation. */
+:root {
+  --dialog-scrim: oklch(0.19 0.035 255 / 0.55);
+  --surface-shadow: 0 4px 22px color-mix(in oklch, var(--foreground) 5%, transparent);
+  --banner: oklch(0.27 0.055 255);
+  --banner-glow: oklch(0.4 0.11 255);
+  --banner-text: oklch(0.86 0.025 255);
+}
+body {
+  font-size: 14px;
+  line-height: 1.7;
+}
+.sidebar {
+  border-left: 1px solid color-mix(in oklch, var(--sidebar-foreground) 10%, transparent);
+  padding-top: 26px;
+}
+.brand {
+  font-size: 22px;
+  color: var(--primary-foreground);
+}
+.brand-en {
+  color: var(--sidebar-foreground);
+  letter-spacing: 2px;
+  font-size: 9px;
+}
+.nav-item {
+  min-height: 47px;
+  font-size: 13px;
+  border-radius: 10px;
+  margin-block: 5px;
+}
+.nav-item.active {
+  color: var(--primary-foreground);
+  font-weight: 600;
+}
+.sidebar-account strong,
+.workspace strong {
+  color: var(--primary-foreground);
+}
+.sidebar-bottom {
+  padding-top: 28px;
+}
+.sidebar {
+  overflow-y: auto;
+}
+.topbar {
+  height: 74px;
+}
+.breadcrumb {
+  font-size: 12px;
+}
+main {
+  padding-top: 32px;
+}
+h1 {
+  font-size: 27px;
+  font-weight: 750;
+  letter-spacing: -0.5px;
+}
+.page-heading {
+  margin-bottom: 26px;
+}
+.page-heading p {
+  font-size: 13px;
+  max-width: 740px;
+  line-height: 1.9;
+}
+.panel,
+.kpi-card,
+.metric-card {
+  border-radius: 16px;
+  box-shadow: var(--surface-shadow);
+}
+.panel h2 {
+  font-size: 16px;
+}
+.kpi-card {
+  padding: 22px;
+  min-height: 112px;
+  border-bottom-width: 1px;
+  position: relative;
+}
+.kpi-card strong {
+  font-size: 29px;
+  font-weight: 700;
+}
+.kpi-card span:not(.icon-tile) {
+  font-size: 12px;
+}
+.kpi-card small {
+  font-size: 11px;
+}
+.icon-tile {
+  border-radius: 13px;
+}
+.primary-button,
+.secondary-button,
+.date-button {
+  min-height: 43px;
+  font-size: 12px;
+  border-radius: 10px;
+}
+.primary-button {
+  box-shadow: 0 3px 9px color-mix(in oklch, var(--primary) 18%, transparent);
+}
+.table-scroll table {
+  font-size: 13px;
+}
+table th {
+  background: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+table td {
+  padding-block: 17px;
+}
+.owner-cell small,
+.panel-header p {
+  font-size: 11px;
+}
+.status-badge {
+  font-size: 11px;
+  border-radius: 7px;
+}
+.tab {
+  min-height: 46px;
+  font-size: 13px;
+}
+.table-toolbar {
+  gap: 12px;
+  padding: 20px;
+}
+.search-field input {
+  font-size: 12px;
+}
+.dashboard-dialog {
+  width: calc(100vw - 32px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 18px;
+  background: var(--card);
+  padding: 28px;
+  box-shadow: 0 24px 100px var(--dialog-scrim);
+}
+.dashboard-dialog > h2 {
+  padding-inline-end: 36px;
+  line-height: 1.7;
+  font-size: 20px;
+}
+.dashboard-dialog > p {
+  font-size: 13px;
+  line-height: 1.9;
+}
+.dashboard-dialog .edit-form {
+  gap: 20px;
+}
+.edit-form input:not([type="checkbox"]):not([type="file"]),
+.form-select {
+  min-height: 44px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.edit-form textarea {
+  border-radius: 9px;
+}
+.edit-form label,
+.form-field > span {
+  font-size: 13px;
+}
+.edit-form input:focus,
+.edit-form textarea:focus {
+  border-color: var(--primary);
+}
+.router-refresh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.router-refresh small {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+@media (max-width: 700px) {
+  body {
+    font-size: 13px;
+  }
+  main {
+    padding: 22px 16px;
+  }
+  h1 {
+    font-size: 23px;
+  }
+  .page-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 14px;
+  }
+  .page-heading p {
+    font-size: 12px;
+  }
+  .kpi-card {
+    padding: 16px;
+    min-height: 100px;
+  }
+  .kpi-card strong {
+    font-size: 25px;
+  }
+  .kpi-card span:not(.icon-tile) {
+    font-size: 11px;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .dashboard-dialog {
+    padding: 24px 18px;
+    max-height: calc(100dvh - 24px);
+    width: calc(100vw - 24px);
+  }
+  .dashboard-dialog > h2 {
+    font-size: 18px;
+  }
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .search-field input {
+    font-size: 12px;
+  }
+  .table-toolbar {
+    padding: 16px;
+  }
+}
+
 @page {
   size: A4;
   margin: 0;
@@ -3528,52 +3767,3 @@ tbody tr:hover {
     break-after: auto;
   }
 }
-
-/* ===== Colorful theme (delete this block to restore the old look) ===== */
-:root {
-  --background: #f1f0ff;
-  --foreground: #1c1750;
-  --primary: #5b3df0;
-  --accent: #ebe7ff;
-  --border: #dedafa;
-  --line: #e9e6fb;
-  --sidebar: #ffffff;
-  --sidebar-active: #ebe7ff;
-  --banner: #2c1a8c;
-  --banner-glow: #7a2fd0;
-  --banner-text: #e4dcff;
-  --chart-bar: #b7a8ff;
-}
-body { font-size: 14.5px; }
-.kpi-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
-.kpi-card {
-  flex-direction: column;
-  align-items: flex-start;
-  min-height: 150px;
-  padding: 20px;
-  border: 0;
-  border-radius: 22px;
-  color: #fff;
-  background: linear-gradient(140deg, #08756c, #0a5f8a);
-}
-.kpi-card.kpi-blue { background: linear-gradient(140deg, #2456e6, #4b2fc9); }
-.kpi-card.kpi-violet { background: linear-gradient(140deg, #7436e0, #a3229f); }
-.kpi-card.kpi-orange { background: linear-gradient(140deg, #c2500a, #b3261e); }
-.kpi-card.kpi-pink { background: linear-gradient(140deg, #c2247a, #8b1fa8); }
-.kpi-card strong { display: block; font-size: 30px; color: #fff; }
-.kpi-card div span, .kpi-card small { display: block; color: #fff; }
-.kpi-card .icon-tile { background: rgb(255 255 255 / 0.2); color: #fff; }
-.panel, .server-card { border-radius: 22px; }
-.panel-header { background: linear-gradient(90deg, var(--accent), transparent); padding-block: 14px; }
-.server-card { border-top: 6px solid var(--primary); }
-.server-card:nth-child(3n + 2) { border-top-color: #c2247a; }
-.server-card:nth-child(3n) { border-top-color: #c2500a; }
-.primary-button {
-  background: linear-gradient(120deg, #5b3df0, #9a2fc4);
-  border-color: transparent;
-}
-.primary-button, .secondary-button { border-radius: 999px; }
-.nav-item { border-radius: 14px; }
-.nav-item.active { background: linear-gradient(120deg, #5b3df0, #9a2fc4); color: #fff; box-shadow: none; }
-.nav-item.active * { color: #fff; }
-.login-card { border-radius: 26px; }

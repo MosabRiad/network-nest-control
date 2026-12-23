@@ -24,3 +24,12 @@
 - [ ] Disconnect an online subscriber at once when suspended or expired (CoA through the tunnel), router readings, registering routers/subdomains on the VPS without a copied command: later build steps.
 - [ ] Test the generated MikroTik script and a real subscriber login (speed, MAC lock, service type) on a real router: waits on the user having a MikroTik router.
 - Deferred by the user: invoices, payment gateways, balance and auto-renew from balance.
+
+## Current request: professional panels and real router status
+- [x] Refine Arabic font, colours, cards, tables and all dialogs on desktop and phone; dialogs stay open on outside clicks.
+- [x] Session cookie policy and working Remember me; encrypted-session reload/isolation tested; live readings refresh every 15 seconds.
+- [x] Actual tunnel Up/Down and Ping on VPS, refresh button and open RADIUS accounts (including cards) in Active.
+- [x] L2TP disable removes only its private tunnel account and terminates its PPP process; enable restores it. Safe script tested with isolated filesystem/process doubles.
+- [x] L2TP kernel auto-load, MS-CHAPv2 and MODP_2048 deployment configuration.
+- [x] 61 tests pass, five browser checks cover panels, dialogs, refresh and phone layout; latest build OK.
+- [ ] User updates VPS via install.sh/update.sh and verifies real Ping, disable/enable, subscriber Accounting and session refresh there. No access to user's VPS from this workspace.

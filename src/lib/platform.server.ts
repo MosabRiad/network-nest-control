@@ -2,6 +2,7 @@ import { demoSettings, type PlatformSettings } from "@/components/dashboard/data
 import {
   canAddServer,
   isoToday,
+  loginMinutes,
   subdomainError,
   type Manager,
   type Plan,
@@ -14,6 +15,7 @@ import { db } from "./db.server";
 import { loadDesigns } from "./designs.server";
 import { hashPassword, verifyPassword } from "./password.server";
 import type { PlatformData, SaveResult, SignInResult } from "./platform.types";
+import { controlTunnel, routerReading } from "./routers.server";
 import { loadNetworkData, syncRadius } from "./subscribers.server";
 
 type ManagerRow = {
@@ -126,10 +128,19 @@ export async function loadData(user: SessionUser): Promise<PlatformData | null> 
     select id, name, max_active_subscribers, max_servers, block_new_at_limit
     from plans where ${planId}::text is null or id = ${planId} order by max_active_subscribers, id`;
   const settings = await loadSettings();
+  const readings: Server[] = [];
+  // Probe no more than four routers at once, per request, with a short timeout.
+  for (let offset = 0; offset < servers.length; offset += 4) {
+    readings.push(
+      ...(await Promise.all(
+        servers.slice(offset, offset + 4).map((row) => routerReading(toServer(row))),
+      )),
+    );
+  }
   return {
     plans: plans.map(toPlan),
     managers: managers.map(toManager),
-    servers: servers.map(toServer),
+    servers: readings,
     ...(await loadNetworkData(scope)),
     designs: await loadDesigns(scope),
     // The tunnel key is the administration's; a manager never receives it.
@@ -149,7 +160,11 @@ async function audit(actor: string, action: string, target: string): Promise<voi
 
 const BAD_LOGIN = "اسم المستخدم أو كلمة المرور غير صحيحة.";
 
-export async function signIn(username: string, password: string): Promise<SignInResult> {
+export async function signIn(
+  username: string,
+  password: string,
+  remember = false,
+): Promise<SignInResult> {
   const sql = db();
   const label = requestLabel();
   const name = username.trim().toLowerCase();
@@ -185,7 +200,7 @@ export async function signIn(username: string, password: string): Promise<SignIn
     await audit(name, "login_failed", key);
     return { ok: false, error: BAD_LOGIN };
   }
-  await startSession(user, settings.sessionMinutes);
+  await startSession(user, loginMinutes(settings.sessionMinutes, remember));
   await audit(name, "login", key);
   return { ok: true, role: user.role };
 }
@@ -336,11 +351,20 @@ const addServer = (input: ServerInput) =>
 export const updateServerState = async (id: number, state: ServerState) => {
   let managerId: number | undefined;
   const result = await asAdmin("server_state", String(id), async () => {
-    const done = await db()<{ manager_id: number }[]>`
-      update servers set state = ${STATE_KEY[state]} where id = ${id}
-      returning manager_id::int as manager_id`;
-    managerId = done[0]?.manager_id;
-    return done.length === 0 ? "هذا السيرفر غير موجود." : undefined;
+    const sql = db();
+    const rows = await sql<{ manager_id: number; ip: string; tunnel: string }[]>`
+      select manager_id::int as manager_id, host(tunnel_ip) as ip, tunnel from servers where id = ${id}`;
+    const row = rows[0];
+    if (!row) return "هذا السيرفر غير موجود.";
+    if (row.tunnel !== "l2tp") return "التحكم بقطع النفق متاح حالياً لسيرفرات L2TP فقط.";
+    try {
+      await controlTunnel(row.ip, state === "مقبول");
+    } catch {
+      return "تعذّر تغيير النفق. تأكد من تثبيت أمر التحكم وصلاحياته على الخادم؛ لم تتغير حالة السيرفر.";
+    }
+    await sql`update servers set state = ${STATE_KEY[state]} where id = ${id}`;
+    managerId = row.manager_id;
+    return undefined;
   });
   return thenSync(result, managerId);
 };

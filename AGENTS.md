@@ -40,3 +40,4 @@ use the editor.
 - A card is a `subscribers` row with a `batch_id` (`card_batches`), so RADIUS sync, suspension and usage need no second path; the server draws card usernames because only it sees every network's accounts.
 - A card design is a `card_designs` row whose picture is a `bytea` served by `/api/design-image/$id` (session-checked), never sent with the page records; one drawing component (`card-design.tsx`, sized by container units) serves list, editor and print, so the sheet always matches the preview.
 - Do not wire Lovable Cloud: the user deploys everything on their own VPS with separate platform and RADIUS PostgreSQL databases.
+- VPS process calls stay in `routers.server.ts`; never claim ICMP success is authenticated API access. Use the root-owned validated `karty-router-state` sudo helper for only one tunnel IP, retaining credentials privately while disabled, so the website never gets general root access.

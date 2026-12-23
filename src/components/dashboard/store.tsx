@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -130,7 +130,10 @@ type DemoStore = {
   savePackage: (input: PackageDraft) => Refusal;
   removePackage: (id: number) => Refusal;
   saveSubscriber: (input: SubscriberInput) => Refusal;
-  patchSubscribers: (ids: number[], patch: Partial<Pick<Subscriber, "suspended" | "expiresAt">>) => void;
+  patchSubscribers: (
+    ids: number[],
+    patch: Partial<Pick<Subscriber, "suspended" | "expiresAt">>,
+  ) => void;
   removeSubscribers: (ids: number[]) => void;
   createBatch: (input: BatchInput) => Refusal;
   removeBatch: (id: number) => void;
@@ -170,7 +173,14 @@ const LOCAL = {
  */
 export function DemoStoreProvider({ boot, children }: { boot: Boot; children: ReactNode }) {
   const live = boot.mode === "database";
-  const seed = live ? (boot.data ?? EMPTY) : LOCAL;
+  const readings = useQuery({
+    ...bootQuery,
+    enabled: live && boot.user !== null,
+    refetchInterval: 15_000,
+    refetchIntervalInBackground: false,
+  });
+  const currentBoot = live ? (readings.data ?? boot) : boot;
+  const seed = live ? (currentBoot.data ?? EMPTY) : LOCAL;
   const [plans, setPlans] = useState(seed.plans);
   const [managers, setManagers] = useState(seed.managers);
   const [rawServers, setServers] = useState(seed.servers);
@@ -192,8 +202,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   // Fresh records from the server (after sign-in or a refused save) replace the shown ones.
   const shown = useRef(boot.stamp);
   useEffect(() => {
-    if (shown.current === boot.stamp) return;
-    shown.current = boot.stamp;
+    if (shown.current === currentBoot.stamp) return;
+    shown.current = currentBoot.stamp;
     setPlans(seed.plans);
     setManagers(seed.managers);
     setServers(seed.servers);
@@ -202,10 +212,13 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     setBatches(seed.batches);
     setDesigns(seed.designs);
     setSettings(seed.settings);
-  }, [boot.stamp, seed]);
+  }, [currentBoot.stamp, seed]);
 
   const queryClient = useQueryClient();
   const router = useRouter();
+  useEffect(() => {
+    if (live && boot.user && !currentBoot.user) void router.invalidate();
+  }, [live, boot.user, currentBoot.user, router]);
   const send = {
     createManager: useServerFn(createManager),
     updateManager: useServerFn(updateManagerFn),
@@ -340,11 +353,10 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         ...server,
         subscribers: fixed.length,
         activeSubscribers: fixed.filter((s) => ["online", "offline"].includes(state(s))).length,
-        online: subscribers.filter((s) => s.onlineServerId === server.id && state(s) === "online")
-          .length,
+        online: accounts.filter((s) => s.onlineServerId === server.id).length,
       };
     });
-  }, [rawServers, subscribers]);
+  }, [rawServers, subscribers, accounts]);
 
   const savePackage = useCallback(
     (input: PackageDraft): Refusal => {
@@ -358,7 +370,9 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       }
       const name = input.name.trim();
       if (
-        packages.some((p) => p.managerId === input.managerId && p.name === name && p.id !== input.id)
+        packages.some(
+          (p) => p.managerId === input.managerId && p.name === name && p.id !== input.id,
+        )
       ) {
         return "يوجد باقة بهذا الاسم في الشبكة.";
       }
@@ -490,11 +504,14 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   const author = boot.user?.username ?? "admin";
   const saveDesign = useCallback(
     (input: CardDesign): Refusal => {
-      if (!managers.some((m) => m.id === input.managerId)) return "اختر الشبكة التي يتبع لها التصميم.";
+      if (!managers.some((m) => m.id === input.managerId))
+        return "اختر الشبكة التي يتبع لها التصميم.";
       const problem = designError(input);
       if (problem) return problem;
       const name = input.name.trim();
-      if (designs.some((d) => d.managerId === input.managerId && d.name === name && d.id !== input.id)) {
+      if (
+        designs.some((d) => d.managerId === input.managerId && d.name === name && d.id !== input.id)
+      ) {
         return "يوجد تصميم بهذا الاسم في الشبكة.";
       }
       const fresh = input.id === 0;
@@ -507,7 +524,9 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
             createdAt: isoToday(),
           }
         : { ...input, name };
-      setDesigns((list) => (fresh ? [saved, ...list] : list.map((d) => (d.id === saved.id ? saved : d))));
+      setDesigns((list) =>
+        fresh ? [saved, ...list] : list.map((d) => (d.id === saved.id ? saved : d)),
+      );
       persist(
         (fns) =>
           fns.saveDesign({
@@ -580,7 +599,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         persist((fns) => fns.updateManager({ data: { id, password } })),
       updateServer: (id, patch) => {
         setServers((list) => list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
-        persist((fns) => fns.updateServerState({ data: { id, state: patch.state } }));
+        persist((fns) => fns.updateServerState({ data: { id, state: patch.state } }), true);
       },
       removeServer: (id) => {
         setServers((list) => list.filter((s) => s.id !== id));

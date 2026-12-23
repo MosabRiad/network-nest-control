@@ -5,14 +5,13 @@ import { isoToday, managerSummary } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { SubscriberKpis } from "./subscribers";
-import { EmptyState, FormSelect, Meter, RadiusBadge, ServerCard } from "./ui";
+import { EmptyState, FormSelect, Meter, RadiusBadge, RouterRefresh, ServerCard } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 /** On a network's own address the page is fixed to that network. */
 export function CustomerPage() {
   const { managers, plans, servers, subscribers, session } = useDemo();
-  const networkLabel =
-    session.user?.role === "manager" ? session.user.subdomain : session.label;
+  const networkLabel = session.user?.role === "manager" ? session.user.subdomain : session.label;
   const [picked, setPicked] = useState(String(managers[0]?.id ?? ""));
   const manager = networkLabel
     ? managers.find((m) => m.subdomain === networkLabel)
@@ -89,6 +88,15 @@ export function CustomerPage() {
         </div>
       </div>
       <SubscriberKpis list={subscribers.filter((s) => s.managerId === manager.id)} />
+      <RouterRefresh />
+      <Link
+        to="/subscribers"
+        search={{ tab: "online" }}
+        className="secondary-button"
+        style={{ marginBottom: 18 }}
+      >
+        المتصلون الآن (Active)
+      </Link>
       {networkLabel && (
         <div className="button-row" style={{ marginBottom: 22 }}>
           <Link to="/subscribers" className="primary-button">

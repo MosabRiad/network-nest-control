@@ -18,6 +18,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   SERVICE_LABEL,
+  connectedAccounts,
   SUBSCRIBER_STATE_LABEL,
   addDays,
   formatBytes,
@@ -37,7 +38,16 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo, type SubscriberInput } from "./store";
-import { Badge, EmptyState, FormSelect, Kpi, NumberInput, Tabs, type Tone } from "./ui";
+import {
+  Badge,
+  EmptyState,
+  FormSelect,
+  Kpi,
+  NumberInput,
+  RouterRefresh,
+  Tabs,
+  type Tone,
+} from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 
@@ -53,15 +63,14 @@ export type SubscriberTab = (typeof SUBSCRIBER_TABS)[number];
 
 const tabLabel: Record<SubscriberTab, string> = {
   all: "المشتركين",
-  online: "الأونلاين",
+  online: "المتصلون الآن (Active)",
   active: "المفعّلين",
   suspended: "الموقوفين",
   expired: "المنتهي",
 };
 
 const inTab = (tab: SubscriberTab, state: SubscriberState) =>
-  tab === "all" ||
-  (tab === "active" ? state === "online" || state === "offline" : tab === state);
+  tab === "all" || (tab === "active" ? state === "online" || state === "offline" : tab === state);
 
 const macModes: { value: MacSearch; label: string }[] = [
   { value: "full", label: "الماك كامل" },
@@ -95,7 +104,7 @@ function download(name: string, text: string) {
 
 export function SubscribersPage() {
   const store = useDemo();
-  const { managers, servers, packages, subscribers, session } = store;
+  const { managers, servers, packages, subscribers, cards, session } = store;
   const { tab: asked } = useSearch({ from: "/subscribers" });
   const navigate = useNavigate({ from: "/subscribers" });
   const tab = SUBSCRIBER_TABS.find((t) => t === asked) ?? "all";
@@ -111,11 +120,12 @@ export function SubscribersPage() {
   const today = isoToday();
 
   const scope = own?.id ?? (network === "all" ? undefined : Number(network));
-  const scoped = subscribers.filter((s) => scope === undefined || s.managerId === scope);
+  const source = tab === "online" ? connectedAccounts([...subscribers, ...cards]) : subscribers;
+  const scoped = source.filter((s) => scope === undefined || s.managerId === scope);
   const word = q.trim().toLowerCase();
   const rows = scoped.filter(
     (s) =>
-      inTab(tab, subscriberState(s, today)) &&
+      (tab === "online" ? s.onlineServerId !== null : inTab(tab, subscriberState(s, today))) &&
       `${s.firstName} ${s.lastName} ${s.username} ${s.mobile}`.toLowerCase().includes(word) &&
       macMatches(s.mac, mac, macMode),
   );
@@ -153,7 +163,20 @@ export function SubscribersPage() {
     download(
       `subscribers-${today}.csv`,
       toCsv([
-        ["الاسم", "اسم المستخدم", "كلمة المرور", "الشبكة", "الباقة", "الخدمة", "السيرفر", "الحالة", "الماك", "الموبايل", "الاستهلاك", "انتهاء الاشتراك"],
+        [
+          "الاسم",
+          "اسم المستخدم",
+          "كلمة المرور",
+          "الشبكة",
+          "الباقة",
+          "الخدمة",
+          "السيرفر",
+          "الحالة",
+          "الماك",
+          "الموبايل",
+          "الاستهلاك",
+          "انتهاء الاشتراك",
+        ],
         ...rows.map((s) => [
           `${s.firstName} ${s.lastName}`.trim(),
           s.username,
@@ -187,6 +210,7 @@ export function SubscribersPage() {
         </button>
       </PageHeading>
       <SubscriberKpis list={scoped} />
+      <RouterRefresh />
       <section className="panel">
         <Tabs
           className="panel-tabs"
@@ -203,7 +227,11 @@ export function SubscribersPage() {
           }))}
         />
         <div className="table-toolbar subscriber-toolbar">
-          <SearchField value={q} onChange={setQ} placeholder="ابحث بالاسم أو اسم المستخدم أو الموبايل" />
+          <SearchField
+            value={q}
+            onChange={setQ}
+            placeholder="ابحث بالاسم أو اسم المستخدم أو الموبايل"
+          />
           <div className="search-field mac-field">
             <Network size={17} />
             <input
@@ -406,7 +434,11 @@ export function SubscribersPage() {
                 title="لا يوجد مشتركون بعد"
                 text="أضف مشتركاً على Hotspot أو PPPoE واختر باقته، فيُكتب حسابه في الريديس ويدخل من راوترات الشبكة."
               >
-                <button className="primary-button" onClick={startNew} disabled={managers.length === 0}>
+                <button
+                  className="primary-button"
+                  onClick={startNew}
+                  disabled={managers.length === 0}
+                >
                   <UserPlus size={17} />
                   إضافة مشترك
                 </button>
@@ -417,7 +449,9 @@ export function SubscribersPage() {
       {form && <SubscriberForm key={form.id ?? "new"} start={form} onClose={() => setForm(null)} />}
       <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <DialogContent dir="rtl">
-          <DialogTitle>حذف {removing?.length === 1 ? "المشترك" : `${n(removing?.length ?? 0)} مشترك`}</DialogTitle>
+          <DialogTitle>
+            حذف {removing?.length === 1 ? "المشترك" : `${n(removing?.length ?? 0)} مشترك`}
+          </DialogTitle>
           <DialogDescription>
             يُحذف الحساب من اللوحة ومن الريديس ولا يستطيع الدخول بعدها. لا يمكن التراجع.
           </DialogDescription>

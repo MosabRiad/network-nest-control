@@ -1,11 +1,5 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type InputHTMLAttributes,
-  type ReactNode,
-} from "react";
-import { Check, Copy, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { Check, Copy, RefreshCw, type LucideIcon } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -13,6 +7,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useQueryClient } from "@tanstack/react-query";
+import { bootQuery } from "@/lib/boot";
+import { useDemo } from "./store";
 import { tunnelLabel, type RadiusStatus, type Server } from "./rules";
 
 export type Tone = "success" | "warning" | "danger" | "neutral";
@@ -164,9 +161,7 @@ export function ServerCard({ server, children }: { server: Server; children?: Re
             #{server.id} · {server.ip}
           </p>
         </div>
-        <Badge tone={server.apiConnected ? "success" : "danger"}>
-          {server.apiConnected ? "متصل" : "غير متصل"}
-        </Badge>
+        <TunnelBadge server={server} />
       </div>
       <dl className="stat-row">
         <div>
@@ -205,7 +200,12 @@ export function ServerCard({ server, children }: { server: Server; children?: Re
   );
 }
 
-export type TabItem<T extends string> = { value: T; label: string; count?: number; icon?: LucideIcon };
+export type TabItem<T extends string> = {
+  value: T;
+  label: string;
+  count?: number;
+  icon?: LucideIcon;
+};
 
 /** One row of tabs with a line that slides under the open one. */
 export function Tabs<T extends string>({
@@ -237,7 +237,12 @@ export function Tabs<T extends string>({
     return () => watch.disconnect();
   }, [value, shape]);
   return (
-    <div className={`tabs ${ink ? "has-ink" : ""} ${className}`} role="group" aria-label={label} ref={bar}>
+    <div
+      className={`tabs ${ink ? "has-ink" : ""} ${className}`}
+      role="group"
+      aria-label={label}
+      ref={bar}
+    >
       {items.map((item) => (
         <button
           key={item.value}
@@ -318,4 +323,35 @@ export function NumberInput({
       }}
     />
   );
+}
+
+export function RouterRefresh() {
+  const queryClient = useQueryClient();
+  const { session } = useDemo();
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="router-refresh">
+      <button
+        className="secondary-button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <RefreshCw size={15} />
+        {busy ? "جارٍ الفحص…" : "تحديث الاتصال والمتصلين"}
+      </button>
+      {session.live && <small>تحديث تلقائي كل 15 ثانية · المتصلون بحسب سجل RADIUS</small>}
+    </div>
+  );
+}
+
+export function TunnelBadge({ server }: { server: Server }) {
+  const up = server.ping !== null && server.state !== "موقوف";
+  return <Badge tone={up ? "success" : "danger"}>{up ? "Up · متصل" : "Down · غير متصل"}</Badge>;
 }

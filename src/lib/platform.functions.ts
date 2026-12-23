@@ -7,13 +7,7 @@ import { readHostStatus } from "./host.server";
 import * as platform from "./platform.server";
 import * as designs from "./designs.server";
 import * as network from "./subscribers.server";
-import type {
-  Boot,
-  HostStatus,
-  SaveResult,
-  SignInResult,
-  UsageResult,
-} from "./platform.types";
+import type { Boot, HostStatus, SaveResult, SignInResult, UsageResult } from "./platform.types";
 
 const NO_DATABASE = "قاعدة بيانات المنصة غير متصلة على هذا الخادم.";
 const offline = (): SaveResult => ({ ok: false, error: NO_DATABASE });
@@ -49,11 +43,17 @@ export const getBoot = createServerFn({ method: "GET" }).handler(async (): Promi
 
 export const signIn = createServerFn({ method: "POST" })
   .inputValidator((d) =>
-    z.object({ username: z.string().trim().min(1).max(64), password: z.string().min(1).max(128) }).parse(d),
+    z
+      .object({
+        username: z.string().trim().min(1).max(64),
+        password: z.string().min(1).max(128),
+        remember: z.boolean().optional(),
+      })
+      .parse(d),
   )
   .handler(async ({ data }): Promise<SignInResult> => {
     if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
-    return platform.signIn(data.username, data.password);
+    return platform.signIn(data.username, data.password, data.remember ?? false);
   });
 
 export const signOut = createServerFn({ method: "POST" }).handler(async () => {
@@ -307,7 +307,9 @@ export const deleteSubscribers = createServerFn({ method: "POST" })
 /** Public: a subscriber reads his own usage with his username and password. */
 export const lookupUsage = createServerFn({ method: "POST" })
   .inputValidator((d) =>
-    z.object({ username: z.string().trim().min(1).max(32), password: z.string().min(1).max(64) }).parse(d),
+    z
+      .object({ username: z.string().trim().min(1).max(32), password: z.string().min(1).max(64) })
+      .parse(d),
   )
   .handler(async ({ data }): Promise<UsageResult> => {
     setResponseHeader("Cache-Control", "no-store");

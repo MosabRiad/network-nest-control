@@ -12,10 +12,12 @@ EnvironmentFile=/etc/karty/karty.env
 ExecStart=/usr/bin/node .output/server/index.mjs
 Restart=always
 RestartSec=3
-NoNewPrivileges=true
+# Only the root-owned, validated tunnel helper may elevate through sudo.
+NoNewPrivileges=false
 PrivateTmp=true
 ProtectSystem=full
 ProtectHome=true
+ReadWritePaths=/etc/ppp /etc/karty
 
 [Install]
 WantedBy=multi-user.target

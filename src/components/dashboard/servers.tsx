@@ -31,6 +31,8 @@ import {
   LossValue,
   Meter,
   PingValue,
+  RouterRefresh,
+  TunnelBadge,
 } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
@@ -114,13 +116,13 @@ export function ServersPage() {
         <Kpi label="إجمالي السيرفرات" value={n(servers.length)} icon={ServerIcon} />
         <Kpi
           label="متصلة"
-          value={n(servers.filter((s) => s.apiConnected).length)}
+          value={n(servers.filter((s) => s.ping !== null && s.state !== "موقوف").length)}
           icon={Wifi}
           tone="blue"
         />
         <Kpi
           label="غير متصلة"
-          value={n(servers.filter((s) => !s.apiConnected).length)}
+          value={n(servers.filter((s) => s.ping === null || s.state === "موقوف").length)}
           icon={WifiOff}
           tone="pink"
         />
@@ -131,6 +133,7 @@ export function ServersPage() {
           tone="violet"
         />
       </div>
+      <RouterRefresh />
       <section className="panel">
         <div className="table-toolbar">
           <SearchField
@@ -160,7 +163,7 @@ export function ServersPage() {
                 <th>الآيبي/الهوست</th>
                 <th>المشتركين</th>
                 <th>الأونلاين</th>
-                <th>Api Status</th>
+                <th>اتصال النفق</th>
                 <th>الحالة</th>
                 <th>ping</th>
                 <th>packet loss</th>
@@ -180,9 +183,7 @@ export function ServersPage() {
                   <td>{n(s.subscribers)}</td>
                   <td>{n(s.online)}</td>
                   <td>
-                    <Badge tone={s.apiConnected ? "success" : "danger"}>
-                      {s.apiConnected ? "متصل" : "غير متصل"}
-                    </Badge>
+                    <TunnelBadge server={s} />
                   </td>
                   <td>
                     <Badge tone={stateTone[s.state]}>{s.state}</Badge>

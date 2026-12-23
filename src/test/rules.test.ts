@@ -140,6 +140,7 @@ describe("MikroTik script", () => {
   it("uses L2TP with the server's IPsec key and the router's own secrets", () => {
     const script = generateActivationScript(server, "مدير", link, cred);
     expect(script).toContain("/interface l2tp-client add");
+    expect(script).toContain("allow=mschap2");
     expect(script).toContain('use-ipsec=yes ipsec-secret="shared-ipsec-key"');
     expect(script).toContain(`user="${cred.vpnUser}" password="${cred.vpnPassword}"`);
     expect(script).toContain(`secret="${cred.radiusSecret}"`);

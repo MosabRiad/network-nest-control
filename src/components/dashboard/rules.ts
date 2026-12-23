@@ -332,7 +332,7 @@ export function generateActivationScript(
 ): string {
   const tunnelLine =
     server.tunnel === "l2tp"
-      ? `/interface l2tp-client add name=${TUNNEL_NAME} connect-to=${link.vpnHost} user="${cred.vpnUser}" password="${cred.vpnPassword}" profile=${PROFILE} use-ipsec=yes ipsec-secret="${link.ipsecSecret}" disabled=no comment="${TAG}"`
+      ? `/interface l2tp-client add name=${TUNNEL_NAME} connect-to=${link.vpnHost} user="${cred.vpnUser}" password="${cred.vpnPassword}" profile=${PROFILE} allow=mschap2 use-ipsec=yes ipsec-secret="${link.ipsecSecret}" disabled=no comment="${TAG}"`
       : `/interface sstp-client add name=${TUNNEL_NAME} connect-to=${link.vpnHost}:${link.sstpPort} user="${cred.vpnUser}" password="${cred.vpnPassword}" profile=${PROFILE} disabled=no comment="${TAG}"`;
   return [
     `# --- Karty Online | ${managerName} | ${server.name} (#${server.id}) ---`,
@@ -464,7 +464,14 @@ export function subscriberState(s: Standing, today: string): SubscriberState {
 
 /** The six figures shown on top of a network's panel. */
 export function subscriberStats(list: Standing[], today: string) {
-  const stats = { total: list.length, online: 0, activeOffline: 0, active: 0, expired: 0, expiringToday: 0 };
+  const stats = {
+    total: list.length,
+    online: 0,
+    activeOffline: 0,
+    active: 0,
+    expired: 0,
+    expiringToday: 0,
+  };
   for (const s of list) {
     const state = subscriberState(s, today);
     if (state === "online") stats.online += 1;
@@ -502,7 +509,14 @@ export function renewedExpiry(expiresAt: string, days: number, today: string): s
 
 export type SubscriberDraft = Pick<
   Subscriber,
-  "username" | "password" | "firstName" | "sessions" | "mac" | "expiresAt" | "packageId" | "serverId"
+  | "username"
+  | "password"
+  | "firstName"
+  | "sessions"
+  | "mac"
+  | "expiresAt"
+  | "packageId"
+  | "serverId"
 >;
 
 /** Arabic reason a subscriber cannot be saved, or null. `taken` are the other usernames. */
@@ -581,10 +595,7 @@ export function radiusExpiration(lastDay: string): string {
  * subscriber never gets in through another network's router.
  */
 export function radiusRows(
-  sub: Pick<
-    Subscriber,
-    "password" | "sessions" | "mac" | "expiresAt" | "suspended" | "service"
-  >,
+  sub: Pick<Subscriber, "password" | "sessions" | "mac" | "expiresAt" | "suspended" | "service">,
   pkg: (Pick<Package, "downMbps" | "upMbps"> & Partial<Pick<Package, "hours">>) | undefined,
   network: Pick<Manager, "expiresAt" | "suspended">,
   routerIps: string[],
@@ -697,13 +708,15 @@ export function batchError(
   packages: Pick<Package, "id">[],
   servers: Pick<Server, "id">[],
 ): string | null {
-  const whole = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+  const whole = (n: number, min: number, max: number) =>
+    Number.isInteger(n) && n >= min && n <= max;
   if (!input.name.trim()) return "اكتب اسم الدفعة.";
   if (!packages.some((p) => p.id === input.packageId)) return "اختر باقة الكروت.";
   if (input.serverId !== null && !servers.some((s) => s.id === input.serverId)) {
     return "السيرفر المختار ليس من سيرفرات هذه الشبكة.";
   }
-  if (!whole(input.count, 1, MAX_BATCH_CARDS)) return `عدد الكروت من 1 إلى ${MAX_BATCH_CARDS} في الدفعة.`;
+  if (!whole(input.count, 1, MAX_BATCH_CARDS))
+    return `عدد الكروت من 1 إلى ${MAX_BATCH_CARDS} في الدفعة.`;
   if (!whole(input.sessions, 1, 50)) return "عدد الاتصالات من 1 إلى 50.";
   if (!(input.price >= 0)) return "السعر لا يكون سالباً.";
   if (!/^[A-Za-z0-9._-]{0,12}$/.test(input.prefix)) {
@@ -785,7 +798,14 @@ export function toCsv(rows: string[][]): string {
 // ---------------------------------------------------------------------------
 // Card designs: how a card looks on paper, and how many fit on a printed sheet.
 
-export const DESIGN_FIELDS = ["network", "package", "username", "password", "price", "time"] as const;
+export const DESIGN_FIELDS = [
+  "network",
+  "package",
+  "username",
+  "password",
+  "price",
+  "time",
+] as const;
 export type DesignField = (typeof DESIGN_FIELDS)[number];
 
 export const DESIGN_FIELD_LABEL: Record<DesignField, string> = {
@@ -881,7 +901,9 @@ export function defaultDesign(managerId: number): CardDesign {
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 /** Arabic reason a design cannot be saved, or null. */
-export function designError(design: Omit<CardDesign, "id" | "createdBy" | "createdAt">): string | null {
+export function designError(
+  design: Omit<CardDesign, "id" | "createdBy" | "createdAt">,
+): string | null {
   const name = design.name.trim();
   if (!name) return "اكتب اسم التصميم.";
   if (name.length > 60) return "اسم التصميم حتى 60 حرفاً.";
@@ -902,7 +924,8 @@ export function designError(design: Omit<CardDesign, "id" | "createdBy" | "creat
     const at = design.fields[field];
     const inside = (n: number) => Number.isFinite(n) && n >= 0 && n <= 100;
     if (!inside(at.x) || !inside(at.y)) return `موضع «${DESIGN_FIELD_LABEL[field]}» خارج الكرت.`;
-    if (!(at.size >= 3 && at.size <= 40)) return `حجم خط «${DESIGN_FIELD_LABEL[field]}» من 3 إلى 40.`;
+    if (!(at.size >= 3 && at.size <= 40))
+      return `حجم خط «${DESIGN_FIELD_LABEL[field]}» من 3 إلى 40.`;
     if (!HEX_COLOR.test(at.color)) return `اختر لون «${DESIGN_FIELD_LABEL[field]}».`;
   }
   return null;
@@ -943,4 +966,35 @@ export function cardFace(
     price: `${price.toLocaleString("en-US")} ${currency}`.trim(),
     time: !pkg ? "" : pkg.hours > 0 ? timeLabel(pkg.hours) : `${pkg.days} يوم`,
   };
+}
+
+/** One ICMP probe, never a guessed latency. Linux ping prints decimals in C locale. */
+export function pingReading(output: string): { ping: number | null; loss: number } {
+  const latency = output.match(/time[=<]([\d.]+)\s*ms/);
+  const lost = output.match(/([\d.]+)% packet loss/);
+  return {
+    ping: latency ? Math.round(Number(latency[1]) * 10) / 10 : null,
+    loss: lost ? Number(lost[1]) : latency ? 0 : 100,
+  };
+}
+
+/** HTTPS previews are embedded; main-domain VPS sessions remain same-site. */
+export function sessionCookiePolicy(host: string, forwardedProto: string | undefined) {
+  const preview = /(?:^|\.)lovable\.app(?::\d+)?$/.test(host);
+  return {
+    httpOnly: true,
+    secure: preview || forwardedProto === "https",
+    sameSite: preview ? ("none" as const) : ("lax" as const),
+    path: "/",
+  };
+}
+
+export const loginMinutes = (minutes: number, remember: boolean) =>
+  remember ? 7 * 24 * 60 : Math.max(5, minutes);
+
+/** Open RADIUS sessions include cards and expired accounts until their session closes. */
+export function connectedAccounts<T extends Pick<Subscriber, "id" | "onlineServerId">>(
+  list: T[],
+): T[] {
+  return [...new Map(list.filter((s) => s.onlineServerId !== null).map((s) => [s.id, s])).values()];
 }
