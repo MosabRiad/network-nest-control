@@ -4,6 +4,7 @@ import {
   allowedRouterIps,
   batchError,
   canAddServer,
+  serverLimitError,
   canAddSubscriber,
   cardFace,
   cardState,
@@ -129,6 +130,13 @@ describe("servers", () => {
     expect(canAddServer(manager, plan, others)).toBe(true);
   });
 
+  it("lets the administration pass the plan's server limit when it confirms", () => {
+    const full = [server, { ...server, id: 2 }];
+    expect(serverLimitError(manager, plan, full, false)).toContain("الحد الأقصى للسيرفرات");
+    expect(serverLimitError(manager, plan, full, true)).toBeNull();
+    expect(serverLimitError(manager, plan, [server], false)).toBeNull();
+  });
+
   it("gives each server its own tunnel address", () => {
     expect(nextServerIp([server])).toBe("10.143.11.3");
   });
@@ -145,6 +153,24 @@ describe("MikroTik script", () => {
     expect(script).toContain(`user="${cred.vpnUser}" password="${cred.vpnPassword}"`);
     expect(script).toContain(`secret="${cred.radiusSecret}"`);
     expect(script).toContain("src-address=10.143.11.2");
+  });
+
+  it("sets the 2048-bit IPsec group the server requires, for L2TP only", () => {
+    const l2tp = generateActivationScript(server, "مدير", link, cred);
+    expect(l2tp).toContain("/ip ipsec proposal set [find default=yes]");
+    expect(l2tp).toContain("pfs-group=modp2048");
+    expect(l2tp.indexOf("pfs-group=modp2048")).toBeLessThan(l2tp.indexOf("l2tp-client add"));
+    const sstp = generateActivationScript({ ...server, tunnel: "sstp" }, "مدير", link, cred);
+    expect(sstp).not.toContain("ipsec proposal");
+  });
+
+  it("shows the same keys in the router script and the VPS command", () => {
+    const script = generateActivationScript(server, "مدير", link, cred);
+    const commands = generateVpsCommands(server, cred);
+    for (const secret of [cred.vpnUser, cred.vpnPassword, cred.radiusSecret]) {
+      expect(script).toContain(secret);
+      expect(commands).toContain(secret);
+    }
   });
 
   it("uses SSTP on the configured port, away from the website's 443", () => {

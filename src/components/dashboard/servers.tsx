@@ -11,7 +11,6 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   generateActivationScript,
-  generateCredentials,
   generateRemovalScript,
   generateVpsCommands,
   tunnelLabel,
@@ -39,7 +38,8 @@ const n = (value: number) => value.toLocaleString("en-US");
 const stateTone = { مقبول: "success", "بانتظار الربط": "warning", موقوف: "danger" } as const;
 
 export function ServersPage() {
-  const { servers, managers, settings, addServer, updateServer, removeServer } = useDemo();
+  const { servers, managers, settings, addServer, serverCredentials, updateServer, removeServer } =
+    useDemo();
   const [q, setQ] = useState("");
   const [owner, setOwner] = useState("all");
   const [adding, setAdding] = useState(false);
@@ -51,7 +51,14 @@ export function ServersPage() {
     model: "",
   });
   const [error, setError] = useState("");
-  const [script, setScript] = useState<{ serverId: number; cred: Credentials } | null>(null);
+  // The plan's server limit was reached: the administration may confirm and add anyway.
+  const [overLimit, setOverLimit] = useState(false);
+  const [script, setScript] = useState<{
+    serverId: number;
+    cred: Credentials | null;
+    error: string;
+  } | null>(null);
+  const [renewAsk, setRenewAsk] = useState(false);
   const [mode, setMode] = useState<"activate" | "vps" | "remove">("activate");
   const [detailId, setDetailId] = useState<number | null>(null);
 
@@ -65,19 +72,21 @@ export function ServersPage() {
   );
   const scriptServer = script ? servers.find((s) => s.id === script.serverId) : undefined;
   const detail = detailId === null ? undefined : servers.find((s) => s.id === detailId);
-  const scriptText =
-    script && scriptServer
-      ? mode === "activate"
-        ? generateActivationScript(
-            scriptServer,
-            managerName(scriptServer.managerId),
-            settings,
-            script.cred,
-          )
-        : mode === "vps"
-          ? generateVpsCommands(scriptServer, script.cred)
-          : generateRemovalScript(scriptServer, managerName(scriptServer.managerId))
-      : "";
+  const cred = script?.cred ?? null;
+  const scriptText = !scriptServer
+    ? ""
+    : mode === "remove"
+      ? generateRemovalScript(scriptServer, managerName(scriptServer.managerId))
+      : !cred
+        ? ""
+        : mode === "activate"
+          ? generateActivationScript(
+              scriptServer,
+              managerName(scriptServer.managerId),
+              settings,
+              cred,
+            )
+          : generateVpsCommands(scriptServer, cred);
   const needsIpsecKey =
     mode === "activate" && scriptServer?.tunnel === "l2tp" && !settings.ipsecSecret;
   const copyLabel = {
@@ -85,9 +94,44 @@ export function ServersPage() {
     vps: "نسخ أوامر الخادم",
     remove: "نسخ سكريبت الإزالة",
   }[mode];
+  // A router keeps the same keys every time its script is opened; `renew` draws new ones.
+  const loadKeys = (serverId: number, renew: boolean) => {
+    setRenewAsk(false);
+    setScript((open) => ({
+      serverId,
+      cred: open?.serverId === serverId ? open.cred : null,
+      error: "",
+    }));
+    void serverCredentials(serverId, renew).then((result) =>
+      setScript((open) =>
+        open?.serverId !== serverId
+          ? open
+          : result.ok
+            ? { serverId, cred: result.cred, error: "" }
+            : { ...open, error: result.error },
+      ),
+    );
+  };
   const openScript = (server: Server) => {
     setMode("activate");
-    setScript({ serverId: server.id, cred: generateCredentials() });
+    loadKeys(server.id, false);
+  };
+  const submitServer = (pass: boolean) => {
+    const result = addServer({
+      managerId: Number(form.managerId),
+      name: form.name.trim(),
+      routeros: form.routeros,
+      tunnel: form.tunnel,
+      model: form.model.trim() || "MikroTik",
+      overLimit: pass,
+    });
+    if (!result.ok) {
+      setError(result.error);
+      setOverLimit(result.limit);
+      return;
+    }
+    setAdding(false);
+    openScript(result.server);
   };
   const openForm = () => {
     setForm({
@@ -98,6 +142,7 @@ export function ServersPage() {
       model: "",
     });
     setError("");
+    setOverLimit(false);
     setAdding(true);
   };
 
@@ -247,19 +292,7 @@ export function ServersPage() {
             className="edit-form"
             onSubmit={(e) => {
               e.preventDefault();
-              const result = addServer({
-                managerId: Number(form.managerId),
-                name: form.name.trim(),
-                routeros: form.routeros,
-                tunnel: form.tunnel,
-                model: form.model.trim() || "MikroTik",
-              });
-              if (!result.ok) {
-                setError(result.error);
-                return;
-              }
-              setAdding(false);
-              openScript(result.server);
+              submitServer(false);
             }}
           >
             <FormSelect
@@ -268,6 +301,7 @@ export function ServersPage() {
               onChange={(managerId) => {
                 setForm({ ...form, managerId });
                 setError("");
+                setOverLimit(false);
               }}
               options={managers.map((m) => ({
                 value: String(m.id),
@@ -318,15 +352,39 @@ export function ServersPage() {
               />
             </div>
             {error && <p className="form-error">{error}</p>}
-            <button className="primary-button" type="submit">
-              <Plus size={17} />
-              إضافة وإظهار السكريبت
-            </button>
+            {overLimit ? (
+              <>
+                <div className="info-box">
+                  حد الخطة للتنبيه فقط؛ الإدارة تستطيع إضافة السيرفر فوق الحد. لرفع الحد نهائياً
+                  عدّل «عدد السيرفرات» من صفحة الخطط (0 = بلا حد).
+                </div>
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={(e) => {
+                    if (e.currentTarget.form?.reportValidity()) submitServer(true);
+                  }}
+                >
+                  <Plus size={17} />
+                  إضافة السيرفر متجاوزاً حد الخطة
+                </button>
+              </>
+            ) : (
+              <button className="primary-button" type="submit">
+                <Plus size={17} />
+                إضافة وإظهار السكريبت
+              </button>
+            )}
           </form>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!script && !!scriptServer} onOpenChange={(o) => !o && setScript(null)}>
+      <Dialog open={!!script && !!scriptServer} onOpenChange={(o) => {
+          if (o) return;
+          setScript(null);
+          setRenewAsk(false);
+        }}
+      >
         <DialogContent dir="rtl" className="wide-dialog">
           <DialogTitle>
             سكريبت <span dir="ltr">{scriptServer?.name}</span>
@@ -349,17 +407,35 @@ export function ServersPage() {
                 سكريبت الإزالة
               </button>
             </div>
-            {mode !== "remove" && (
-              <button
-                className="secondary-button small-button"
-                onClick={() => script && setScript({ ...script, cred: generateCredentials() })}
-              >
+            {mode !== "remove" && cred && !renewAsk && (
+              <button className="secondary-button small-button" onClick={() => setRenewAsk(true)}>
                 <KeyRound size={14} />
                 توليد مفاتيح جديدة
               </button>
             )}
           </div>
-          {needsIpsecKey ? (
+          {mode !== "remove" && renewAsk && script && (
+            <div className="info-box" data-testid="renew-ask">
+              المفاتيح الجديدة تُلغي الحالية: الراوتر المتصل سيتوقف حتى تنفّذ أوامر الخادم ثم سكريبت
+              التفعيل من جديد.
+              <div className="button-row" style={{ marginTop: 10 }}>
+                <button
+                  className="secondary-button small-button danger-button"
+                  onClick={() => loadKeys(script.serverId, true)}
+                >
+                  نعم، ولّد مفاتيح جديدة
+                </button>
+                <button className="secondary-button small-button" onClick={() => setRenewAsk(false)}>
+                  تراجع
+                </button>
+              </div>
+            </div>
+          )}
+          {script?.error ? (
+            <p className="form-error">{script.error}</p>
+          ) : mode !== "remove" && !cred ? (
+            <p className="table-count">جارٍ تجهيز مفاتيح السيرفر…</p>
+          ) : needsIpsecKey ? (
             <p className="form-error" data-testid="ipsec-missing">
               أدخل مفتاح IPsec لخادم النفق من «إعدادات النظام ← ربط MikroTik والريديس» ليظهر سكريبت
               L2TP/IPsec.
@@ -376,8 +452,9 @@ export function ServersPage() {
           )}
           {mode !== "remove" && (
             <div className="info-box">
-              سكريبت التفعيل وأوامر الخادم يستخدمان نفس المفاتيح المعروضة الآن. انسخ الاثنين قبل
-              إغلاق هذه النافذة أو توليد مفاتيح جديدة.
+              مفاتيح هذا السيرفر محفوظة: سكريبت التفعيل وأوامر الخادم يعرضان المفاتيح نفسها في كل
+              مرة تفتح هذه النافذة، ولا تتغير إلا إذا ضغطت «توليد مفاتيح جديدة». نفّذ أوامر الخادم
+              أولاً ثم الصق سكريبت التفعيل في المايكروتيك.
             </div>
           )}
           <div className="info-box">

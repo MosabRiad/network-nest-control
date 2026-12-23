@@ -33,3 +33,10 @@
 - [x] L2TP kernel auto-load, MS-CHAPv2 and MODP_2048 deployment configuration.
 - [x] 61 tests pass, five browser checks cover panels, dialogs, refresh and phone layout; latest build OK.
 - [ ] User updates VPS via install.sh/update.sh and verifies real Ping, disable/enable, subscriber Accounting and session refresh there. No access to user's VPS from this workspace.
+
+## Current request: stable router keys
+- [x] Each server keeps its keys across openings of the script dialog; new keys only after a confirmed «توليد مفاتيح جديدة».
+- [x] MikroTik script sets `pfs-group=modp2048` and `add-default-route=no` for L2TP.
+- [x] `karty-add-router` can be run again: it replaces the address's old tunnel account.
+- [x] The administration can add a server past the plan's limit after confirming.
+- [ ] User updates the VPS (`git pull`, `install.sh` adds `server_credentials`, `update.sh`), then runs the VPS command and pastes the script once more so the running router uses the saved keys: waits on the user.

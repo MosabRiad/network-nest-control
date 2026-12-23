@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Registers one MikroTik router on the VPS: its tunnel account with a fixed
 # address, and its own RADIUS secret. Copy the full command from the panel
-# (Servers -> Script -> "أوامر الخادم").
+# (Servers -> Script -> "أوامر الخادم"). Run it again after "توليد مفاتيح جديدة":
+# it replaces the account that address had.
 set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
@@ -19,10 +20,17 @@ CHAP=/etc/ppp/chap-secrets
 
 [[ ! -s /etc/karty/disabled-routers/$IP ]] || { echo "This router is disabled. Enable it from the panel first." >&2; exit 1; }
 touch "$CHAP"; chmod 600 "$CHAP"
-if grep -Eq "^\"?${VPN_USER}\"?[[:space:]]" "$CHAP"; then echo "Tunnel user $VPN_USER already exists." >&2; exit 1; fi
-if grep -Eq "[[:space:]]${IP//./\\.}[[:space:]]*(#.*)?$" "$CHAP"; then echo "Address $IP is already used by another router." >&2; exit 1; fi
+# A tunnel user belongs to one address; the same name on another address is a mistake.
+if awk -v user="$VPN_USER" -v ip="$IP" '{ name = $1; gsub(/"/, "", name); if (name == user && $4 != ip) found = 1 } END { exit !found }' "$CHAP"; then
+  echo "Tunnel user $VPN_USER already belongs to another router." >&2; exit 1
+fi
 
-printf '"%s" * "%s" %s\n' "$VPN_USER" "$VPN_PASS" "$IP" >> "$CHAP"
+# Running the command again is safe: this address's old account is replaced, so the
+# router's script and the server can never be left with two different accounts.
+NEXT=$(mktemp "$CHAP.XXXXXX"); chmod 600 "$NEXT"
+awk -v ip="$IP" '$4 != ip' "$CHAP" > "$NEXT"
+printf '"%s" * "%s" %s\n' "$VPN_USER" "$VPN_PASS" "$IP" >> "$NEXT"
+mv "$NEXT" "$CHAP"
 
 sudo -u postgres psql -q -v ON_ERROR_STOP=1 -d radius_db -v ip="$IP" -v name="$NAME" -v secret="$SECRET" <<'SQL'
 DELETE FROM nas WHERE nasname = :'ip';
