@@ -2,7 +2,7 @@ import { useState } from "react";
 import { DatabaseBackup, Download, FileUp, ShieldAlert, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { DashboardShell, PageHeading } from "./shell";
-import { ExpiryInput, FormSelect } from "./ui";
+import { ExpiryInput, FormSelect, saveFile } from "./ui";
 import { useDemo } from "./store";
 import {
   addMinutes,
@@ -149,14 +149,10 @@ export function BackupPage() {
                     setError(result.error);
                     return;
                   }
-                  const url = URL.createObjectURL(
+                  saveFile(
+                    `karty-backup-${new Date().toISOString().slice(0, 10)}.json`,
                     new Blob([result.json], { type: "application/json" }),
                   );
-                  const link = document.createElement("a");
-                  link.href = url;
-                  link.download = `karty-backup-${new Date().toISOString().slice(0, 10)}.json`;
-                  link.click();
-                  URL.revokeObjectURL(url);
                   setMessage("تم تجهيز النسخة وتنزيلها.");
                 })
               }

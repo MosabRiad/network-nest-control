@@ -26,4 +26,4 @@ INSERT INTO admins (username, password_hash) VALUES (:'name', :'hash')
 ON CONFLICT (username) DO UPDATE SET password_hash = EXCLUDED.password_hash;
 DELETE FROM audit_log WHERE action = 'login_failed' AND target = :'target';
 SQL
-echo "Administration account \"$NAME\" is ready. Sign in at the main address /login."
+echo "Administration account \"$NAME\" is ready. Sign in at https://admin.<your domain>/login (the main domain has no sign-in)."

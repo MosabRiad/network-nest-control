@@ -5,6 +5,8 @@ import {
   updateSession,
 } from "@tanstack/react-start/server";
 import {
+  SESSION_IDLE_MINUTES,
+  isAdminHost,
   subdomainFromHost,
   sessionCookiePolicy,
   type SessionUser,
@@ -34,6 +36,10 @@ function sessionConfig() {
 export const requestLabel = () =>
   subdomainFromHost(getRequestHeader("host") ?? "", process.env["PLATFORM_DOMAIN"] ?? "karty.tech");
 
+/** True when the request came to the administration's own address. */
+export const requestIsAdmin = () =>
+  isAdminHost(getRequestHeader("host") ?? "", process.env["PLATFORM_DOMAIN"] ?? "karty.tech");
+
 /** The signed-in account, or null. The cookie is encrypted, so its content is the server's own. */
 export async function readUser(): Promise<SessionUser | null> {
   const config = sessionConfig();
@@ -44,16 +50,17 @@ export async function readUser(): Promise<SessionUser | null> {
     await clearSession(config);
     return null;
   }
-  // The administration signs in on the main address, a manager only on his network's address.
-  const label = requestLabel();
-  if (user.role === "admin" ? label !== null : label !== user.subdomain) return null;
-  // Keep an active session alive: extend it once half of its time has passed.
-  if (exp - now < ttl / 2) await updateSession<SessionData>(config, { user, ttl, exp: now + ttl });
+  // The administration signs in on its own address, a manager only on his network's address.
+  if (user.role === "admin" ? !requestIsAdmin() : requestLabel() !== user.subdomain) return null;
+  // Every request of an active account pushes the idle limit forward (at most once a minute).
+  if (ttl - (exp - now) > 60_000) {
+    await updateSession<SessionData>(config, { user, ttl, exp: now + ttl });
+  }
   return user;
 }
 
-export async function startSession(user: SessionUser, minutes: number): Promise<void> {
-  const ttl = Math.max(1, minutes) * 60_000;
+export async function startSession(user: SessionUser): Promise<void> {
+  const ttl = SESSION_IDLE_MINUTES * 60_000;
   await updateSession<SessionData>(sessionConfig(), { user, ttl, exp: Date.now() + ttl });
 }
 

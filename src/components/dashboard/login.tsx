@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -18,12 +18,14 @@ import { bootQuery } from "@/lib/boot";
 import { lookupUsage, signIn } from "@/lib/platform.functions";
 import type { UsageResult } from "@/lib/platform.types";
 import {
+  IDLE_SIGNED_OUT,
   SUBSCRIBER_STATE_LABEL,
   formatBytes,
   isoToday,
   speedLabel,
   subscriberState,
 } from "./rules";
+import { ACTIVITY_KEY, SIGNED_OUT_KEY } from "./shell";
 import { useDemo } from "./store";
 import { Badge } from "./ui";
 
@@ -37,6 +39,12 @@ export function LoginPage() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  // Set by the panel when it signs an idle account out.
+  useEffect(() => {
+    if (sessionStorage.getItem(SIGNED_OUT_KEY) === "idle") setNotice(IDLE_SIGNED_OUT);
+    sessionStorage.removeItem(SIGNED_OUT_KEY);
+  }, []);
   const networkLabel = session.label;
   const networkName = !networkLabel
     ? null
@@ -44,7 +52,8 @@ export function LoginPage() {
       ? session.network
       : (managers.find((m) => m.subdomain === networkLabel)?.network ?? null);
   const network = networkName ? { network: networkName } : undefined;
-  const submit = async (username: string, password: string, remember: boolean) => {
+  const submit = async (username: string, password: string) => {
+    localStorage.setItem(ACTIVITY_KEY, String(Date.now()));
     if (!session.live) {
       await navigate({ to: network ? "/customers" : "/dashboard" });
       return;
@@ -52,7 +61,7 @@ export function LoginPage() {
     setBusy(true);
     setError("");
     try {
-      const result = await send({ data: { username, password, remember } });
+      const result = await send({ data: { username, password } });
       if (!result.ok) {
         setError(result.error);
         return;
@@ -95,22 +104,23 @@ export function LoginPage() {
             {network ? network.network : "كرتي اونلاين"}
           </div>
           <h1>تسجيل الدخول</h1>
+          {notice && (
+            <p className="login-notice" role="status">
+              {notice}
+            </p>
+          )}
           <p>
             {network
               ? `لوحة ${network.network} على كرتي اونلاين: مشتركوك وسيرفراتك.`
               : "ادخل إلى لوحة إدارة الريديس وسيرفرات MikroTik."}
           </p>
-          <div className="login-audience">{network ? "هذه الصفحة لمدير الشبكة فقط." : "هذه الصفحة لحساب إدارة المنصة فقط. مدير الشبكة يدخل من رابط شبكته."} لديك كرت أو حساب مشترك؟ استخدم متابعة الاستهلاك أدناه.</div>
+          <div className="login-audience">{network ? "هذه الصفحة لمدير الشبكة فقط." : "هذه الصفحة لحساب إدارة المنصة فقط، على رابط الإدارة الخاص. مدير الشبكة يدخل من رابط شبكته."} لديك كرت أو حساب مشترك؟ استخدم متابعة الاستهلاك أدناه.</div>
           <form
             className="edit-form"
             onSubmit={(e) => {
               e.preventDefault();
               const form = new FormData(e.currentTarget);
-              void submit(
-                String(form.get("username") ?? ""),
-                String(form.get("password") ?? ""),
-                form.get("remember") === "on",
-              );
+              void submit(String(form.get("username") ?? ""), String(form.get("password") ?? ""));
             }}
           >
             <label>
@@ -140,13 +150,9 @@ export function LoginPage() {
                 </button>
               </span>
             </label>
-            <div className="login-options">
-              <label>
-                <input type="checkbox" name="remember" />
-                تذكرني
-              </label>
-              <span>اللغة: العربية</span>
-            </div>
+            <p className="login-keep">
+              تبقى مسجّلاً بعد تحديث الصفحة، ويُسجَّل خروجك تلقائياً بعد ساعة من عدم النشاط.
+            </p>
             {error && (
               <p className="form-error" role="alert">
                 {error}
@@ -287,9 +293,15 @@ export function UsagePage() {
             <dd dir="ltr">{result.expiresAt}</dd>
           </dl>
         )}
-        <Link to="/login" className="text-link" style={{ marginTop: 16 }}>
-          العودة إلى تسجيل الدخول
-        </Link>
+        {session.label || session.adminHost ? (
+          <Link to="/login" className="text-link" style={{ marginTop: 16 }}>
+            العودة إلى تسجيل الدخول
+          </Link>
+        ) : (
+          <Link to="/" className="text-link" style={{ marginTop: 16 }}>
+            العودة إلى الرئيسية
+          </Link>
+        )}
       </section>
     </div>
   );

@@ -11,7 +11,8 @@
 	reverse_proxy 127.0.0.1:3000
 }
 
-karty.tech, www.karty.tech {
+# admin.karty.tech is the administration's own sign-in address; the main domain has none.
+karty.tech, www.karty.tech, admin.karty.tech {
 	import karty_app
 }
 

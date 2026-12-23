@@ -122,6 +122,20 @@ export function subdomainFromHost(host: string, domain: string): string | null {
   return label;
 }
 
+/** The label of the administration's own login address: admin.karty.tech. */
+export const ADMIN_LABEL = "admin";
+
+/**
+ * True on the administration's address. A local address counts too, so the site can be
+ * opened on the server itself; the public main domain never does.
+ */
+export function isAdminHost(host: string, domain: string): boolean {
+  const name = (host.split(":")[0] ?? "").toLowerCase();
+  return (
+    name === `${ADMIN_LABEL}.${domain.toLowerCase()}` || name === "localhost" || name === "127.0.0.1"
+  );
+}
+
 /** Run on the VPS so Caddy serves the network's address with its own certificate. */
 export const subdomainCommand = (label: string) => `sudo karty-add-subdomain ${label}`;
 
@@ -130,7 +144,7 @@ export type SessionUser =
   | { role: "admin"; username: string }
   | { role: "manager"; username: string; managerId: number; subdomain: string };
 
-export type AppPath = "/login" | "/dashboard" | "/customers";
+export type AppPath = "/" | "/login" | "/dashboard" | "/customers";
 
 /** Pages only the administration opens, besides the ones a manager shares. */
 export const ADMIN_PATHS = ["/backup", "/log"] as const;
@@ -155,6 +169,8 @@ export function accessRedirect(visit: {
   guarded: boolean;
   user: SessionUser | null;
   label: string | null;
+  /** True on the administration's own address (admin.karty.tech). */
+  admin: boolean;
   path: string;
 }): AppPath | null {
   const path = visit.path.length > 1 ? visit.path.replace(/\/+$/, "") : visit.path;
@@ -163,9 +179,11 @@ export function accessRedirect(visit: {
     : visit.user.role === "admin"
       ? "/dashboard"
       : "/customers";
-  // A network's own address never shows the platform's home page.
-  if (path === "/") return visit.label ? (home ?? "/login") : null;
+  // A network's or the administration's address never shows the platform's home page.
+  if (path === "/") return visit.label || visit.admin ? (home ?? "/login") : null;
   if (!visit.guarded) return null;
+  // The main domain is public: the introduction and the usage page, no sign-in at all.
+  if (!visit.label && !visit.admin) return path === "/usage" ? null : "/";
   if (path === "/login") return home;
   if (PUBLIC_PATHS.includes(path)) return null;
   if (!visit.user) return "/login";
@@ -1403,9 +1421,14 @@ export function sessionCookiePolicy(host: string, forwardedProto: string | undef
   };
 }
 
-/** Minutes an idle session lasts; the administration may set as little as one. */
-export const loginMinutes = (minutes: number, remember: boolean) =>
-  remember ? 7 * 24 * 60 : Math.max(1, minutes);
+/** A signed-in account is signed out after this much time without any activity. */
+export const SESSION_IDLE_MINUTES = 60;
+
+/** True once the last activity (ms) is older than the idle limit. */
+export const idleExpired = (lastActivityMs: number, nowMs: number) =>
+  nowMs - lastActivityMs >= SESSION_IDLE_MINUTES * 60_000;
+
+export const IDLE_SIGNED_OUT = "تم تسجيل خروجك بسبب عدم النشاط لأكثر من ساعة. يرجى تسجيل الدخول مرة أخرى.";
 
 /** Open RADIUS sessions include cards and expired accounts until their session closes. */
 export function connectedAccounts<T extends Pick<Subscriber, "id" | "onlineServerId">>(

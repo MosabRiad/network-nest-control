@@ -182,17 +182,10 @@ export function SettingsPage() {
           {tab === "security" && (
             <>
               <div className="form-grid">
-                <label>
-                  إغلاق الجلسة بعد الخمول (دقيقة، من 1)
-                  <NumberInput
-                    required
-                    min={1}
-                    max={1440}
-                    dir="ltr"
-                    value={draft.sessionMinutes}
-                    onChange={(v) => set({ sessionMinutes: v })}
-                  />
-                </label>
+                <div className="info-box" role="note">
+                  تبقى الجلسة محفوظة بعد تحديث الصفحة، ويُسجَّل الخروج تلقائياً بعد ساعة كاملة من عدم
+                  النشاط.
+                </div>
                 <label>
                   قفل الحساب بعد محاولات خاطئة
                   <NumberInput

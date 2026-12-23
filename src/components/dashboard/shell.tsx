@@ -1,22 +1,25 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   Activity,
   DatabaseBackup,
   History,
   ArrowUpLeft,
   Bell,
+  ChartPie,
   ChevronLeft,
   CircleHelp,
   FileChartColumn,
   Gauge,
   Layers,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Menu,
   Palette,
+  RadioTower,
   Search,
   Server,
   Settings2,
@@ -26,37 +29,39 @@ import {
   Users,
   Wifi,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { bootQuery } from "@/lib/boot";
 import { signOut } from "@/lib/platform.functions";
-import { daysLeft, isoToday, managerSummary } from "./rules";
+import { daysLeft, idleExpired, isoToday, managerSummary, type PlanPermission } from "./rules";
 import { useDemo } from "./store";
+import { DoneCard } from "./ui";
 
-const nav = [
-  { to: "/dashboard", label: "الرئيسية", icon: LayoutDashboard },
-  { to: "/managers", label: "المدراء", icon: UserCog },
-  { to: "/servers", label: "السيرفرات", icon: Server },
-  { to: "/subscribers", label: "المشتركون", icon: Users },
-  { to: "/cards", label: "الكروت", icon: Ticket },
-  { to: "/designs", label: "التصميمات", icon: Palette },
-  { to: "/packages", label: "باقات المشتركين", icon: Gauge },
-  { to: "/plans", label: "الخطط وحدود المشتركين", icon: Layers },
-  { to: "/monitor", label: "المراقبة والخدمات", icon: Activity },
-  { to: "/reports", label: "التقارير", icon: FileChartColumn },
-  { to: "/backup", label: "النسخ الاحتياطي والاستيراد", icon: DatabaseBackup },
-  { to: "/log", label: "سجل العمليات", icon: History },
-] as const;
+/** Browser keys: when the account was last active, and why the panel signed it out. */
+export const ACTIVITY_KEY = "karty-activity";
+export const SIGNED_OUT_KEY = "karty-signed-out";
 
-/** What a network's own manager sees: his panel, his subscribers and his packages. */
-const ownerNav = [
-  { to: "/customers", label: "لوحة الشبكة", icon: ShieldCheck },
-  { to: "/subscribers", label: "المشتركون", icon: Users },
-  { to: "/cards", label: "الكروت", icon: Ticket },
-  { to: "/designs", label: "التصميمات", icon: Palette },
-  { to: "/packages", label: "الباقات", icon: Gauge },
-  { to: "/nas", label: "سيرفرات NAS", icon: Server },
-] as const;
+type PlainPath =
+  | "/managers"
+  | "/servers"
+  | "/designs"
+  | "/packages"
+  | "/plans"
+  | "/monitor"
+  | "/reports"
+  | "/backup"
+  | "/log"
+  | "/customers"
+  | "/settings"
+  | "/nas";
+type NavItem = {
+  label: string;
+  icon: LucideIcon;
+  count?: number;
+  permission?: PlanPermission;
+} & ({ to: PlainPath } | { to: "/subscribers" | "/cards"; tab?: "overview" | "online" });
+type NavGroup = { caption: string; hint: string; items: NavItem[] };
 
 export function DashboardShell({
   children,
@@ -66,6 +71,12 @@ export function DashboardShell({
   title?: string;
 }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const openTab = useRouterState({
+    select: (s) => {
+      const tab = (s.location.search as Record<string, unknown>)["tab"];
+      return typeof tab === "string" ? tab : "";
+    },
+  });
   const {
     managers,
     can,
@@ -87,14 +98,51 @@ export function DashboardShell({
   const account = ownerView
     ? { name: managers[0]?.name ?? "صاحب الشبكة", role: managers[0]?.network ?? "لوحة الشبكة" }
     : { name: "إدارة المنصة", role: session.user?.username ?? "مدير النظام" };
-  const leave = async () => {
-    if (session.live) {
-      await sendSignOut();
-      await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
-      await router.invalidate();
+  const live = session.live;
+  const leave = useCallback(
+    async (idle: boolean) => {
+      localStorage.removeItem(ACTIVITY_KEY);
+      if (idle) sessionStorage.setItem(SIGNED_OUT_KEY, "idle");
+      if (live) {
+        await sendSignOut();
+        await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
+        await router.invalidate();
+      }
+      await navigate({ to: "/login" });
+    },
+    [live, sendSignOut, queryClient, router, navigate],
+  );
+  // The account stays signed in across reloads; an hour without any activity signs it out.
+  useEffect(() => {
+    const saved = Number(localStorage.getItem(ACTIVITY_KEY));
+    if (saved > 0 && idleExpired(saved, Date.now())) {
+      void leave(true);
+      return;
     }
-    await navigate({ to: "/login" });
-  };
+    let last = Date.now();
+    localStorage.setItem(ACTIVITY_KEY, String(last));
+    const mark = () => {
+      const now = Date.now();
+      if (now - last < 5000) return;
+      last = now;
+      localStorage.setItem(ACTIVITY_KEY, String(now));
+    };
+    const events = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
+    for (const name of events) window.addEventListener(name, mark, { passive: true });
+    const check = setInterval(() => {
+      // Another open tab of the panel counts as activity too.
+      const seen = Number(localStorage.getItem(ACTIVITY_KEY)) || last;
+      if (idleExpired(seen, Date.now())) void leave(true);
+    }, 20_000);
+    return () => {
+      for (const name of events) window.removeEventListener(name, mark);
+      clearInterval(check);
+    };
+  }, [leave]);
+  const expired = session.expired;
+  useEffect(() => {
+    if (expired) void leave(true);
+  }, [expired, leave]);
   const [mobile, setMobile] = useState(false);
   const [notice, setNotice] = useState(false);
   const [help, setHelp] = useState(false);
@@ -109,16 +157,128 @@ export function DashboardShell({
       return [{ id: m.id, title: m.network, text: `ينتهي اشتراك ${m.name} خلال ${left} يوم.` }];
     return [];
   });
-  const counts: Record<string, number> = ownerView
-    ? { "/subscribers": subscribers.length, "/cards": cards.length, "/nas": servers.length }
-    : { "/managers": managers.length, "/servers": servers.length };
-  const isActive = (to: string) => path.startsWith(to);
   const home = ownerView ? "/customers" : "/dashboard";
+  const online = (list: { onlineServerId: number | null }[]) =>
+    list.filter((s) => s.onlineServerId !== null).length;
+  const groups: NavGroup[] = [
+    {
+      caption: "المشتركون",
+      hint: "حسابات Hotspot و PPPoE الدائمة",
+      items: [
+        { to: "/subscribers", tab: "overview", label: "نظرة سريعة", icon: ChartPie },
+        { to: "/subscribers", label: "قائمة المشتركين", icon: Users, count: subscribers.length },
+        {
+          to: "/subscribers",
+          tab: "online",
+          label: "المتصلون الآن",
+          icon: Wifi,
+          count: online(subscribers),
+        },
+        { to: "/packages", label: "الباقات", icon: Gauge },
+      ],
+    },
+    {
+      caption: "البطاقات اليومية",
+      hint: "كروت دخول مؤقتة تُولَّد على دفعات",
+      items: [
+        { to: "/cards", label: "البطاقات", icon: Ticket, count: cards.length },
+        {
+          to: "/cards",
+          tab: "online",
+          label: "متصلو الكروت",
+          icon: RadioTower,
+          count: online(cards),
+        },
+        { to: "/designs", label: "التصميمات", icon: Palette, permission: "designs" },
+      ],
+    },
+    ...(ownerView
+      ? [
+          {
+            caption: "الشبكة",
+            hint: "الراوترات المربوطة بشبكتك",
+            items: [
+              {
+                to: "/nas" as const,
+                label: "سيرفرات NAS",
+                icon: Server,
+                count: servers.length,
+                permission: "nas" as const,
+              },
+            ],
+          },
+        ]
+      : [
+          {
+            caption: "الشبكات والسيرفرات",
+            hint: "أصحاب الشبكات وراوتراتهم وخططهم",
+            items: [
+              { to: "/managers" as const, label: "المدراء", icon: UserCog, count: managers.length },
+              { to: "/servers" as const, label: "السيرفرات", icon: Server, count: servers.length },
+              { to: "/plans" as const, label: "الخطط والحدود", icon: Layers },
+              { to: "/customers" as const, label: "لوحة صاحب الشبكة", icon: ShieldCheck },
+            ],
+          },
+          {
+            caption: "المتابعة",
+            hint: "حالة الخادم والتقارير والسجل",
+            items: [
+              { to: "/monitor" as const, label: "المراقبة والخدمات", icon: Activity },
+              { to: "/reports" as const, label: "التقارير", icon: FileChartColumn },
+              { to: "/log" as const, label: "سجل العمليات", icon: History },
+            ],
+          },
+          {
+            caption: "المنصة",
+            hint: "النسخ الاحتياطي والإعدادات",
+            items: [
+              { to: "/backup" as const, label: "النسخ والاستيراد", icon: DatabaseBackup },
+              { to: "/settings" as const, label: "إعدادات النظام", icon: Settings2 },
+            ],
+          },
+        ]),
+  ];
+  const isActive = (item: NavItem) => {
+    if (!path.startsWith(item.to)) return false;
+    if (item.to !== "/subscribers" && item.to !== "/cards") return true;
+    const special = openTab === "overview" || openTab === "online" ? openTab : "";
+    return (item.tab ?? "") === (item.to === "/cards" && openTab === "overview" ? "" : special);
+  };
+  const close = () => setMobile(false);
+  const inner = (item: NavItem) => (
+    <>
+      <item.icon size={19} />
+      <span>{item.label}</span>
+      {item.count !== undefined && <b dir="ltr">{item.count.toLocaleString("en-US")}</b>}
+    </>
+  );
+  const link = (item: NavItem) => {
+    const className = `nav-item ${isActive(item) ? "active" : ""}`;
+    const key = `${item.to}:${"tab" in item ? (item.tab ?? "") : ""}`;
+    if (item.to === "/subscribers" || item.to === "/cards") {
+      return (
+        <Link
+          key={key}
+          to={item.to}
+          search={item.tab ? { tab: item.tab } : {}}
+          onClick={close}
+          className={className}
+        >
+          {inner(item)}
+        </Link>
+      );
+    }
+    return (
+      <Link key={key} to={item.to} onClick={close} className={className}>
+        {inner(item)}
+      </Link>
+    );
+  };
   return (
     <div className="app-shell" dir="rtl">
       <aside className={`sidebar ${mobile ? "is-open" : ""}`}>
         <div className="brand">
-          <Link to={home} className="brand-link" onClick={() => setMobile(false)}>
+          <Link to={home} className="brand-link" onClick={close}>
             <span className="brand-symbol">
               <Wifi size={22} />
             </span>
@@ -126,63 +286,44 @@ export function DashboardShell({
               كرتي اونلاين<span className="brand-en">KARTY ONLINE</span>
             </span>
           </Link>
-          <button
-            className="mobile-close"
-            aria-label="إغلاق القائمة"
-            onClick={() => setMobile(false)}
-          >
+          <button className="mobile-close" aria-label="إغلاق القائمة" onClick={close}>
             <X size={18} />
           </button>
         </div>
-        <p className="nav-caption">{ownerView ? "شبكتي" : "إدارة الريديس"}</p>
         <nav aria-label="القائمة الرئيسية">
-          {(ownerView
-            ? ownerNav.filter((item) => {
-                const permission =
-                  item.to === "/nas" ? "nas" : item.to === "/designs" ? "designs" : null;
-                return !permission || can(permission);
-              })
-            : nav
-          ).map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              onClick={() => setMobile(false)}
-              className={`nav-item ${isActive(item.to) ? "active" : ""}`}
-            >
-              <item.icon size={19} />
-              <span>{item.label}</span>
-              {counts[item.to] !== undefined && <b>{counts[item.to]}</b>}
-            </Link>
-          ))}
-        </nav>
-        {!ownerView && (
-          <>
-            <div className="sidebar-divider" />
-            <p className="nav-caption">المنصة</p>
-            <Link
-              to="/customers"
-              onClick={() => setMobile(false)}
-              className={`nav-item ${isActive("/customers") ? "active" : ""}`}
-            >
-              <ShieldCheck size={19} />
-              <span>لوحة صاحب الشبكة</span>
-              <ArrowUpLeft size={15} />
-            </Link>
-            <Link
-              to="/settings"
-              onClick={() => setMobile(false)}
-              className={`nav-item ${isActive("/settings") ? "active" : ""}`}
-            >
-              <Settings2 size={19} />
-              <span>إعدادات النظام</span>
-            </Link>
-            <button className="nav-item" onClick={() => setHelp(true)}>
+          <Link
+            to={home}
+            onClick={close}
+            className={`nav-home ${path.startsWith(home) ? "active" : ""}`}
+          >
+            <span className="nav-home-icon">
+              <LayoutGrid size={20} />
+            </span>
+            <span>
+              <strong>لوحة التحكم</strong>
+              <small>{ownerView ? "ملخّص شبكتك الآن" : "ملخّص المنصة الآن"}</small>
+            </span>
+          </Link>
+          {groups.map((group) => {
+            const items = group.items.filter((item) => !item.permission || can(item.permission));
+            if (items.length === 0) return null;
+            return (
+              <section className="nav-group" key={group.caption} aria-label={group.caption}>
+                <p className="nav-caption">
+                  {group.caption}
+                  <small>{group.hint}</small>
+                </p>
+                {items.map(link)}
+              </section>
+            );
+          })}
+          {!ownerView && (
+            <button className="nav-item nav-help" onClick={() => setHelp(true)}>
               <CircleHelp size={19} />
               <span>المساعدة</span>
             </button>
-          </>
-        )}
+          )}
+        </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-account">
             <span className="profile-avatar">{account.name.charAt(0)}</span>
@@ -193,7 +334,7 @@ export function DashboardShell({
             <button
               className="logout-button"
               aria-label="تسجيل الخروج"
-              onClick={() => void leave()}
+              onClick={() => void leave(false)}
             >
               <LogOut size={17} />
             </button>
@@ -248,6 +389,7 @@ export function DashboardShell({
           </span>
         </footer>
       </div>
+      <DoneCard />
       <Dialog open={notice} onOpenChange={setNotice}>
         <DialogContent dir="rtl">
           <DialogTitle>الإشعارات</DialogTitle>

@@ -9,7 +9,6 @@ import {
   generateCommunity,
   generateCredentials,
   isoToday,
-  loginMinutes,
   planAllows,
   routerSyncReason,
   serverLimitError,
@@ -25,7 +24,7 @@ import {
   type ServerState,
   type SessionUser,
 } from "@/components/dashboard/rules";
-import { endSession, readUser, requestLabel, startSession } from "./auth.server";
+import { endSession, readUser, requestIsAdmin, requestLabel, startSession } from "./auth.server";
 import { db, hasRadius, radiusDb } from "./db.server";
 import { loadDesigns } from "./designs.server";
 import { hashPassword, verifyPassword } from "./password.server";
@@ -197,13 +196,13 @@ async function audit(actor: string, action: string, target: string): Promise<voi
 
 const BAD_LOGIN = "اسم المستخدم أو كلمة المرور غير صحيحة.";
 
-export async function signIn(
-  username: string,
-  password: string,
-  remember = false,
-): Promise<SignInResult> {
+export async function signIn(username: string, password: string): Promise<SignInResult> {
   const sql = db();
   const label = requestLabel();
+  // The public main domain has no sign-in: the administration has its own address.
+  if (!label && !requestIsAdmin()) {
+    return { ok: false, error: "تسجيل الدخول غير متاح من هذا العنوان. افتح رابط الإدارة أو رابط شبكتك." };
+  }
   const name = username.trim().toLowerCase();
   const key = `${label ?? "@"}:${name}`;
   const settings = await loadSettings();
@@ -237,7 +236,7 @@ export async function signIn(
     await audit(name, "login_failed", key);
     return { ok: false, error: BAD_LOGIN };
   }
-  await startSession(user, loginMinutes(settings.sessionMinutes, remember));
+  await startSession(user);
   await audit(name, "login", key);
   return { ok: true, role: user.role };
 }

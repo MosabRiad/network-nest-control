@@ -35,6 +35,8 @@ export type Boot = {
   mode: "local" | "database";
   /** Network label of the address that was opened (riyadh.karty.tech -> "riyadh"). */
   label: string | null;
+  /** True on the administration's own address (admin.karty.tech). */
+  admin: boolean;
   /** Name of that network, when the label belongs to one. */
   network: string | null;
   user: SessionUser | null;

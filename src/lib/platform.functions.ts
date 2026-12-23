@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
-import { readUser, requestLabel } from "./auth.server";
+import { readUser, requestIsAdmin, requestLabel } from "./auth.server";
 import { hasDatabase } from "./db.server";
 import { readHostStatus } from "./host.server";
 import * as platform from "./platform.server";
@@ -36,7 +36,15 @@ export const getBoot = createServerFn({ method: "GET" }).handler(async (): Promi
   setResponseHeader("Cache-Control", "no-store");
   const network = requestLabel();
   if (!hasDatabase()) {
-    return { mode: "local", label: network, network: null, user: null, data: null, stamp: 0 };
+    return {
+      mode: "local",
+      label: network,
+      admin: false,
+      network: null,
+      user: null,
+      data: null,
+      stamp: 0,
+    };
   }
   let user = await readUser();
   const data = user ? await platform.loadData(user) : null;
@@ -47,6 +55,7 @@ export const getBoot = createServerFn({ method: "GET" }).handler(async (): Promi
   return {
     mode: "database",
     label: network,
+    admin: requestIsAdmin(),
     network: network ? await platform.networkName(network) : null,
     user,
     data,
@@ -60,13 +69,12 @@ export const signIn = createServerFn({ method: "POST" })
       .object({
         username: z.string().trim().min(1).max(64),
         password: z.string().min(1).max(128),
-        remember: z.boolean().optional(),
       })
       .parse(d),
   )
   .handler(async ({ data }): Promise<SignInResult> => {
     if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
-    return platform.signIn(data.username, data.password, data.remember ?? false);
+    return platform.signIn(data.username, data.password);
   });
 
 export const signOut = createServerFn({ method: "POST" }).handler(async () => {

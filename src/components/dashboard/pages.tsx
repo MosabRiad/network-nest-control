@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Gauge, Server, ShieldCheck, Ticket, UserCog, Users } from "lucide-react";
-import { CardInsights, LatestSubscribers, NewSubscribersChart, QuickSetup } from "./insights";
+import { CardInsights, LatestSubscribers, NewSubscribersChart } from "./insights";
 import { isoToday, managerSummary } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
@@ -73,7 +73,6 @@ export function CustomerPage() {
           />
         </div>
       )}
-      <QuickSetup scope={manager.id} />
       <div className="status-box">
         <RadiusBadge status={status} />
         <div>
@@ -99,7 +98,7 @@ export function CustomerPage() {
         className="secondary-button"
         style={{ marginBottom: 18 }}
       >
-        المتصلون الآن (Active)
+        المشتركون المتصلون الآن
       </Link>
       {networkLabel && (
         <div className="button-row" style={{ marginBottom: 22 }}>

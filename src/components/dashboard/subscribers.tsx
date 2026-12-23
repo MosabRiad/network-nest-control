@@ -1,12 +1,18 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
+  ChartLine,
+  ChevronDown,
   Clock,
   FileSpreadsheet,
+  Lock,
+  LockOpen,
   Network,
   Pencil,
   PlugZap,
   RefreshCw,
+  Repeat,
+  Smartphone,
   Timer,
   Trash2,
   UserCheck,
@@ -17,10 +23,17 @@ import {
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import {
   SERVICE_LABEL,
-  connectedAccounts,
+  momentLabel,
   SUBSCRIBER_STATE_LABEL,
   addMinutes,
   clockLabel,
@@ -54,8 +67,10 @@ import {
   NumberInput,
   RouterRefresh,
   Tabs,
+  saveFile,
   type Tone,
 } from "./ui";
+import { LatestSubscribers, NewSubscribersChart } from "./insights";
 
 const n = (value: number) => value.toLocaleString("en-US");
 
@@ -101,21 +116,37 @@ export function SubscriberKpis({ list }: { list: Subscriber[] }) {
   );
 }
 
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  URL.revokeObjectURL(url);
+const download = (name: string, text: string) =>
+  saveFile(name, new Blob([text], { type: "text/csv;charset=utf-8" }));
+
+/** The fields of an account the form edits; readings of the router stay out. */
+function asInput(s: Subscriber): SubscriberInput {
+  const {
+    onlineServerId: _o,
+    ip: _i,
+    usedBytes: _u,
+    batchId: _b,
+    lockMac: _l,
+    usedSeconds: _s,
+    firstUsedAt: _f,
+    createdAt: _c,
+    firstUse: _fu,
+    startedAt: _st,
+    ...rest
+  } = s;
+  return rest;
 }
+
+type QuickKind = "expiry" | "mac" | "package" | "usage";
 
 export function SubscribersPage() {
   const store = useDemo();
-  const { managers, servers, packages, subscribers, cards, session, settings } = store;
+  const { managers, servers, packages, subscribers, session, settings } = store;
   const { tab: asked } = useSearch({ from: "/subscribers" });
   const navigate = useNavigate({ from: "/subscribers" });
   const tab = SUBSCRIBER_TABS.find((t) => t === asked) ?? "all";
+  const overview = asked === "overview";
+  const [quick, setQuick] = useState<{ kind: QuickKind; id: number } | null>(null);
   const ownerView = session.user?.role === "manager" || session.label !== null;
   const own = ownerView ? managers[0] : undefined;
   const [network, setNetwork] = useState("all");
@@ -146,12 +177,12 @@ export function SubscribersPage() {
   };
 
   const scope = own?.id ?? (network === "all" ? undefined : Number(network));
-  const source = tab === "online" ? connectedAccounts([...subscribers, ...cards]) : subscribers;
-  const scoped = source.filter((s) => scope === undefined || s.managerId === scope);
+  // Cards have their own pages; this one is for the permanent Hotspot and PPPoE accounts.
+  const scoped = subscribers.filter((s) => scope === undefined || s.managerId === scope);
   const word = q.trim().toLowerCase();
   const rows = scoped.filter(
     (s) =>
-      (tab === "online" ? s.onlineServerId !== null : inTab(tab, subscriberState(s, today))) &&
+      inTab(tab, subscriberState(s, today)) &&
       `${s.firstName} ${s.lastName} ${s.username} ${s.mobile}`.toLowerCase().includes(word) &&
       macMatches(s.mac, mac, macMode),
   );
@@ -223,23 +254,46 @@ export function SubscribersPage() {
       ]),
     );
 
+  const quickSub = quick ? subscribers.find((s) => s.id === quick.id) : undefined;
+  const heading = overview
+    ? "نظرة سريعة على المشتركين"
+    : tab === "online"
+      ? "المشتركون المتصلون الآن"
+      : "قائمة المشتركين";
   return (
-    <DashboardShell title="المشتركون">
+    <DashboardShell title={heading}>
       <PageHeading
-        title="المشتركون"
+        title={heading}
         description={
-          ownerView
-            ? "مشتركو شبكتك على Hotspot و PPPoE: إضافة وتجديد وإيقاف."
-            : "مشتركو كل الشبكات على Hotspot و PPPoE، مع حالة الاتصال والاستهلاك."
+          overview
+            ? "أرقام حسابات Hotspot و PPPoE الدائمة. البطاقات اليومية لها قسمها الخاص."
+            : ownerView
+              ? "مشتركو شبكتك على Hotspot و PPPoE: إضافة وتجديد وإيقاف."
+              : "مشتركو كل الشبكات على Hotspot و PPPoE، مع حالة الاتصال والاستهلاك."
         }
       >
+        {overview && (
+          <Link to="/subscribers" className="secondary-button">
+            <Users size={17} />
+            قائمة المشتركين
+          </Link>
+        )}
         <button className="primary-button" onClick={startNew} disabled={managers.length === 0}>
           <UserPlus size={17} />
           إضافة مشترك
         </button>
       </PageHeading>
-      <SubscriberKpis list={scoped} />
+      {overview && (
+        <>
+          <SubscriberKpis list={scoped} />
+          <div className="two-col">
+            <NewSubscribersChart list={scoped} />
+            <LatestSubscribers list={scoped} packages={packages} />
+          </div>
+        </>
+      )}
       <RouterRefresh />
+      {!overview && (
       <section className="panel">
         <Tabs
           className="panel-tabs"
@@ -351,6 +405,7 @@ export function SubscribersPage() {
                     onCheckedChange={(on) => setPicked(on === true ? rows.map((s) => s.id) : [])}
                   />
                 </th>
+                <th>إجراءات</th>
                 <th>المشترك</th>
                 {!ownerView && <th>الشبكة</th>}
                 <th>الباقة</th>
@@ -360,7 +415,6 @@ export function SubscribersPage() {
                 <th>الاستهلاك</th>
                 <th>الوقت</th>
                 <th>انتهاء الاشتراك</th>
-                <th>إجراءات</th>
               </tr>
             </thead>
             <tbody>
@@ -381,6 +435,77 @@ export function SubscribersPage() {
                           )
                         }
                       />
+                    </td>
+                    <td>
+                      <DropdownMenu dir="rtl">
+                        <DropdownMenuTrigger asChild>
+                          <button className="action-trigger" aria-label={`إجراءات ${s.username}`}>
+                            إجراءات
+                            <ChevronDown size={15} />
+                          </button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="action-menu">
+                          <DropdownMenuItem
+                            disabled={!pkg}
+                            onSelect={() =>
+                              store.patchSubscribers([s.id], {
+                                expiresAt: renewedExpiry(
+                                  s.expiresAt,
+                                  pkg?.validMinutes ?? 43_200,
+                                  today,
+                                ),
+                              })
+                            }
+                          >
+                            <RefreshCw size={16} />
+                            تجديد الباقة
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setQuick({ kind: "expiry", id: s.id })}>
+                            <Clock size={16} />
+                            تعديل تاريخ الانتهاء
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onSelect={() =>
+                              store.patchSubscribers([s.id], { suspended: !s.suspended })
+                            }
+                          >
+                            {s.suspended ? <LockOpen size={16} /> : <Lock size={16} />}
+                            {s.suspended ? "تشغيل الحساب" : "إيقاف التشغيل"}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setForm(asInput(s))}>
+                            <Pencil size={16} />
+                            تعديل
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setQuick({ kind: "mac", id: s.id })}>
+                            <Smartphone size={16} />
+                            تعديل الماك
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setQuick({ kind: "package", id: s.id })}>
+                            <Repeat size={16} />
+                            تغيير الباقة
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setQuick({ kind: "usage", id: s.id })}>
+                            <ChartLine size={16} />
+                            سجل ومراقبة الاستهلاك
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            disabled={s.onlineServerId === null || !store.can("disconnect")}
+                            onSelect={() => void kick([s.id])}
+                          >
+                            <PlugZap size={16} />
+                            فصل الجلسة
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="danger-item"
+                            disabled={!store.can("deleteAccounts")}
+                            onSelect={() => setRemoving([s.id])}
+                          >
+                            <Trash2 size={16} />
+                            حذف
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
                     <td>
                       <div className="owner-cell">
@@ -417,76 +542,6 @@ export function SubscribersPage() {
                     <td className="date-cell" dir="ltr">
                       {expiryLabel(s.expiresAt, settings.timezone)}
                     </td>
-                    <td>
-                      <div className="row-actions">
-                        <button
-                          className="text-link"
-                          aria-label={`تعديل ${s.username}`}
-                          onClick={() => {
-                            const {
-                              onlineServerId: _o,
-                              ip: _i,
-                              usedBytes: _u,
-                              batchId: _b,
-                              lockMac: _l,
-                              usedSeconds: _s,
-                              firstUsedAt: _f,
-                              createdAt: _c,
-                              ...rest
-                            } = s;
-                            setForm(rest);
-                          }}
-                        >
-                          <Pencil size={14} />
-                          تعديل
-                        </button>
-                        <button
-                          className="text-link"
-                          aria-label={`تجديد ${s.username}`}
-                          disabled={!pkg}
-                          onClick={() =>
-                            store.patchSubscribers([s.id], {
-                              expiresAt: renewedExpiry(
-                                s.expiresAt,
-                                pkg?.validMinutes ?? 43_200,
-                                today,
-                              ),
-                            })
-                          }
-                        >
-                          <RefreshCw size={14} />
-                          تجديد
-                        </button>
-                        <button
-                          className="text-link"
-                          aria-label={`${s.suspended ? "تفعيل" : "إيقاف"} ${s.username}`}
-                          onClick={() =>
-                            store.patchSubscribers([s.id], { suspended: !s.suspended })
-                          }
-                        >
-                          {s.suspended ? "تفعيل" : "إيقاف"}
-                        </button>
-                        {s.onlineServerId !== null && (
-                          <button
-                            className="text-link"
-                            disabled={!store.can("disconnect")}
-                            aria-label={`فصل ${s.username}`}
-                            onClick={() => void kick([s.id])}
-                          >
-                            <PlugZap size={14} />
-                            فصل
-                          </button>
-                        )}
-                        <button
-                          className="text-link text-danger"
-                          disabled={!store.can("deleteAccounts")}
-                          aria-label={`حذف ${s.username}`}
-                          onClick={() => setRemoving([s.id])}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
                   </tr>
                 );
               })}
@@ -513,6 +568,15 @@ export function SubscribersPage() {
             ))}
         </div>
       </section>
+      )}
+      {quick && quickSub && (
+        <QuickEdit
+          key={`${quick.kind}-${quick.id}`}
+          kind={quick.kind}
+          sub={quickSub}
+          onClose={() => setQuick(null)}
+        />
+      )}
       {form && <SubscriberForm key={form.id ?? "new"} start={form} onClose={() => setForm(null)} />}
       <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <DialogContent dir="rtl">
@@ -544,6 +608,145 @@ export function SubscribersPage() {
 }
 
 const services: ServiceType[] = ["any", "hotspot", "pppoe"];
+
+const QUICK_TITLE: Record<QuickKind, string> = {
+  expiry: "تعديل تاريخ الانتهاء",
+  mac: "تعديل الماك",
+  package: "تغيير الباقة",
+  usage: "سجل ومراقبة الاستهلاك",
+};
+
+/** One small window per quick action of the row menu. */
+function QuickEdit({
+  kind,
+  sub,
+  onClose,
+}: {
+  kind: QuickKind;
+  sub: Subscriber;
+  onClose: () => void;
+}) {
+  const store = useDemo();
+  const { packages, servers, settings } = store;
+  const [expiresAt, setExpiresAt] = useState(sub.expiresAt);
+  const [mac, setMac] = useState(sub.mac);
+  const [packageId, setPackageId] = useState(sub.packageId);
+  const [error, setError] = useState<string | null>(null);
+  const own = packages.filter((p) => p.managerId === sub.managerId);
+  const pkg = packages.find((p) => p.id === sub.packageId);
+  const state = subscriberState(sub, isoNow());
+  const left = timeLeft(pkg, sub.usedSeconds);
+  const save = () => {
+    if (kind === "expiry") {
+      store.patchSubscribers([sub.id], { expiresAt });
+      return onClose();
+    }
+    const clean = mac.trim() === "" ? "" : normalizeMac(mac);
+    if (kind === "mac" && mac.trim() !== "" && clean === "") {
+      return setError("الماك أدرس غير صحيح. مثال: AA:BB:CC:DD:EE:FF");
+    }
+    const problem = store.saveSubscriber({
+      ...asInput(sub),
+      ...(kind === "mac" ? { mac: clean } : { packageId }),
+    });
+    if (problem) setError(problem);
+    else onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent dir="rtl">
+        <DialogTitle>{QUICK_TITLE[kind]}</DialogTitle>
+        <DialogDescription>
+          {`${sub.firstName} ${sub.lastName}`.trim()} · <span dir="ltr">{sub.username}</span>
+        </DialogDescription>
+        {kind === "usage" ? (
+          <>
+            <dl className="detail-grid">
+              <dt>الحالة</dt>
+              <dd>
+                <Badge tone={stateTone[state]}>{SUBSCRIBER_STATE_LABEL[state]}</Badge>
+              </dd>
+              <dt>الباقة</dt>
+              <dd>{pkg ? `${pkg.name} — ${speedLabel(pkg)}` : "—"}</dd>
+              <dt>البيانات المستهلكة</dt>
+              <dd dir="ltr">{formatBytes(sub.usedBytes)}</dd>
+              <dt>وقت الاتصال المستخدم</dt>
+              <dd dir="ltr">{clockLabel(sub.usedSeconds)}</dd>
+              <dt>المتبقي من الوقت</dt>
+              <dd dir="ltr">{left === null ? "بلا حد" : clockLabel(left)}</dd>
+              <dt>أُضيف في</dt>
+              <dd dir="ltr">{sub.createdAt}</dd>
+              <dt>أول دخول</dt>
+              <dd dir="ltr">
+                {sub.startedAt ? momentLabel(sub.startedAt, settings.timezone) : "لم يدخل بعد"}
+              </dd>
+              <dt>انتهاء الاشتراك</dt>
+              <dd dir="ltr">{expiryLabel(sub.expiresAt, settings.timezone)}</dd>
+              <dt>الجلسة الحالية</dt>
+              <dd dir="ltr">
+                {sub.onlineServerId === null
+                  ? "غير متصل"
+                  : `${servers.find((s) => s.id === sub.onlineServerId)?.name ?? "—"} · ${sub.ip || "—"}`}
+              </dd>
+              <dt>الماك</dt>
+              <dd dir="ltr">{sub.mac || "—"}</dd>
+            </dl>
+            <button className="secondary-button" onClick={onClose}>
+              تم
+            </button>
+          </>
+        ) : (
+          <form
+            className="edit-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              save();
+            }}
+          >
+            {kind === "expiry" && (
+              <ExpiryInput label="تاريخ الانتهاء" value={expiresAt} onChange={setExpiresAt} />
+            )}
+            {kind === "mac" && (
+              <label>
+                الماك أدرس (اتركه فارغاً لإلغاء القفل)
+                <input
+                  dir="ltr"
+                  placeholder="AA:BB:CC:DD:EE:FF"
+                  value={mac}
+                  onChange={(e) => setMac(e.target.value)}
+                />
+              </label>
+            )}
+            {kind === "package" && (
+              <FormSelect
+                label="الباقة الجديدة"
+                value={String(packageId)}
+                onChange={(v) => setPackageId(Number(v))}
+                options={own.map((p) => ({
+                  value: String(p.id),
+                  label: `${p.name} — ${speedLabel(p)} — ${durationLabel(p.validMinutes)}`,
+                }))}
+              />
+            )}
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="button-row form-actions">
+              <button className="primary-button" type="submit">
+                حفظ
+              </button>
+              <button className="secondary-button" type="button" onClick={onClose}>
+                إلغاء
+              </button>
+            </div>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: () => void }) {
   const { managers, servers, packages, session, saveSubscriber } = useDemo();
@@ -775,9 +978,14 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
               {error}
             </p>
           )}
-          <button className="primary-button" type="submit" disabled={own.length === 0}>
-            {isNew ? "حفظ المشترك" : "حفظ التعديل"}
-          </button>
+          <div className="button-row form-actions">
+            <button className="primary-button" type="submit" disabled={own.length === 0}>
+              {isNew ? "حفظ المشترك" : "حفظ التعديل"}
+            </button>
+            <button className="secondary-button" type="button" onClick={onClose}>
+              إلغاء
+            </button>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

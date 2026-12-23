@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   accessRedirect,
+  idleExpired,
+  isAdminHost,
   allowedRouterIps,
   batchError,
   canAddServer,
@@ -254,7 +256,7 @@ describe("network subdomain", () => {
 describe("accessRedirect", () => {
   it("opens the subscribers and packages pages of his network to a manager, nothing of the administration", () => {
     const m = { role: "manager", username: "mosab", managerId: 1, subdomain: "riyadh" } as const;
-    const go = (path: string) => accessRedirect({ guarded: true, user: m, label: "riyadh", path });
+    const go = (path: string) => accessRedirect({ guarded: true, user: m, label: "riyadh", admin: false, path });
     expect(go("/subscribers")).toBeNull();
     expect(go("/packages")).toBeNull();
     expect(go("/managers")).toBe("/customers");
@@ -268,12 +270,40 @@ describe("accessRedirect", () => {
     managerId: 1,
     subdomain: "riyadh",
   } as const;
-  const visit = (path: string, user: typeof admin | typeof manager | null, label: string | null) =>
-    accessRedirect({ guarded: true, user, label, path });
+  // Without a network label the visit is to the administration's address, unless `onAdmin` is false.
+  const visit = (
+    path: string,
+    user: typeof admin | typeof manager | null,
+    label: string | null,
+    onAdmin = label === null,
+  ) => accessRedirect({ guarded: true, user, label, admin: onAdmin, path });
 
   it("shows the introduction page on the main domain to everyone", () => {
-    expect(visit("/", null, null)).toBeNull();
-    expect(visit("/", admin, null)).toBeNull();
+    expect(visit("/", null, null, false)).toBeNull();
+    expect(visit("/usage", null, null, false)).toBeNull();
+  });
+
+  it("has no sign-in on the main domain: every other page goes back to the introduction", () => {
+    for (const path of ["/login", "/dashboard", "/managers", "/customers", "/settings"]) {
+      expect(visit(path, null, null, false)).toBe("/");
+    }
+  });
+
+  it("opens the administration's own address on its login page or its panel", () => {
+    expect(visit("/", null, null)).toBe("/login");
+    expect(visit("/", admin, null)).toBe("/dashboard");
+    expect(visit("/login", null, null)).toBeNull();
+    expect(visit("/login", admin, null)).toBe("/dashboard");
+    expect(isAdminHost("admin.karty.tech", "karty.tech")).toBe(true);
+    expect(isAdminHost("karty.tech", "karty.tech")).toBe(false);
+    expect(isAdminHost("riyadh.karty.tech", "karty.tech")).toBe(false);
+    expect(subdomainFromHost("admin.karty.tech", "karty.tech")).toBeNull();
+  });
+
+  it("signs an account out after one hour without activity, not before", () => {
+    const start = 1_800_000_000_000;
+    expect(idleExpired(start, start + 59 * 60_000)).toBe(false);
+    expect(idleExpired(start, start + 60 * 60_000)).toBe(true);
   });
 
   it("opens a network's own address on its login page, never the introduction", () => {
@@ -572,8 +602,8 @@ describe("card batches", () => {
   it("lets a network's manager open his cards and NAS pages", () => {
     const manager = { role: "manager" as const, username: "m", managerId: 1, subdomain: "riyadh" };
     for (const path of ["/cards", "/nas"]) {
-      expect(accessRedirect({ guarded: true, user: manager, label: "riyadh", path })).toBeNull();
-      expect(accessRedirect({ guarded: true, user: null, label: "riyadh", path })).toBe("/login");
+      expect(accessRedirect({ guarded: true, user: manager, label: "riyadh", admin: false, path })).toBeNull();
+      expect(accessRedirect({ guarded: true, user: null, label: "riyadh", admin: false, path })).toBe("/login");
     }
   });
 });
@@ -631,8 +661,8 @@ describe("card designs and printing", () => {
   it("lets a network's manager open his designs and the print page", () => {
     const manager = { role: "manager" as const, username: "m", managerId: 1, subdomain: "riyadh" };
     for (const path of ["/designs", "/print"]) {
-      expect(accessRedirect({ guarded: true, user: manager, label: "riyadh", path })).toBeNull();
-      expect(accessRedirect({ guarded: true, user: null, label: "riyadh", path })).toBe("/login");
+      expect(accessRedirect({ guarded: true, user: manager, label: "riyadh", admin: false, path })).toBeNull();
+      expect(accessRedirect({ guarded: true, user: null, label: "riyadh", admin: false, path })).toBe("/login");
     }
   });
 });

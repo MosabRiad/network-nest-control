@@ -15,7 +15,6 @@ import {
   HostResources,
   LatestSubscribers,
   NewSubscribersChart,
-  QuickSetup,
 } from "./insights";
 import { daysLeft, isoNow, isoToday, managerSummary, subscriberStats } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
@@ -79,7 +78,6 @@ export function Overview() {
           توليد كروت
         </Link>
       </PageHeading>
-      <QuickSetup scope={null} />
       <RouterRefresh />
       <div className="kpi-grid">
         <Kpi

@@ -355,6 +355,7 @@ export function ManagersPage() {
                   <input
                     required
                     type="date"
+                    lang="en-GB"
                     min={today}
                     value={form.expiresAt}
                     onChange={(e) => setForm({ ...form, expiresAt: e.target.value })}
@@ -499,6 +500,7 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
               <CalendarDays size={17} />
               <input
                 type="date"
+                lang="en-GB"
                 value={manager.expiresAt}
                 onChange={(e) =>
                   e.target.value && updateManager(manager.id, { expiresAt: e.target.value })

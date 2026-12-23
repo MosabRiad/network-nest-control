@@ -7,7 +7,6 @@ import {
   Globe,
   KeyRound,
   Layers,
-  LogIn,
   Router,
   Server,
   ShieldCheck,
@@ -95,8 +94,7 @@ const steps = [
 
 /** The public page of the main domain: what RADIUS is and what the platform does with it. */
 export function LandingPage() {
-  const { session, settings } = useDemo();
-  const signedIn = session.user !== null;
+  const { settings } = useDemo();
   return (
     <div className="lp" dir="rtl">
       <header className="lp-header">
@@ -111,9 +109,9 @@ export function LandingPage() {
           <a href="#features">المزايا</a>
           <a href="#how">طريقة العمل</a>
         </nav>
-        <Link to={signedIn ? "/dashboard" : "/login"} className="primary-button">
-          <LogIn size={17} />
-          {signedIn ? "لوحة الإدارة" : "تسجيل الدخول"}
+        <Link to="/usage" className="primary-button">
+          <Gauge size={17} />
+          متابعة الاستهلاك
         </Link>
       </header>
 
@@ -127,14 +125,13 @@ export function LandingPage() {
               المشتركين، السرعات، الاستهلاك وتواريخ الانتهاء لكل شبكة من لوحة واحدة.
             </p>
             <div className="lp-actions">
-              <Link to={signedIn ? "/dashboard" : "/login"} className="primary-button">
-                <LogIn size={17} />
-                {signedIn ? "افتح لوحة الإدارة" : "دخول الإدارة"}
-              </Link>
-              <Link to="/usage" className="secondary-button">
+              <Link to="/usage" className="primary-button">
                 <Gauge size={17} />
-                متابعة استهلاك المشتركين
+                متابعة استهلاك المشتركين والكروت
               </Link>
+              <a href="#features" className="secondary-button">
+                تعرّف على المزايا
+              </a>
             </div>
           </div>
           <div className="lp-diagram" aria-hidden="true">

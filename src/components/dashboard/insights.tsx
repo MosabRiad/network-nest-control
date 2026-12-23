@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import {
   CalendarClock,
-  Check,
   CircleCheck,
   Clock,
   Cpu,
@@ -117,6 +116,7 @@ export function CardInsights({
             من
             <input
               type="date"
+              lang="en-GB"
               dir="ltr"
               value={days.from}
               max={days.to}
@@ -127,6 +127,7 @@ export function CardInsights({
             إلى
             <input
               type="date"
+              lang="en-GB"
               dir="ltr"
               value={days.to}
               min={days.from}
@@ -319,49 +320,6 @@ export function HostResources() {
           </li>
         ))}
       </ul>
-    </section>
-  );
-}
-
-/** The first steps of a new platform or network, ticked as they are done. */
-export function QuickSetup({ scope }: { scope: number | null }) {
-  const { managers, servers, packages, designs, subscribers, cards } = useDemo();
-  const mine = <T extends { managerId: number }>(list: T[]) =>
-    list.filter((item) => scope === null || item.managerId === scope);
-  const steps: { label: string; done: boolean; to: "/managers" | "/servers" | "/nas" | "/packages" | "/designs" | "/cards" }[] = [
-    ...(scope === null
-      ? [{ label: "أضف أول شبكة", done: managers.length > 0, to: "/managers" as const }]
-      : []),
-    { label: "اربط الراوتر", done: mine(servers).length > 0, to: scope === null ? "/servers" : "/nas" },
-    { label: "أضف باقة", done: mine(packages).length > 0, to: "/packages" },
-    { label: "قالب الطباعة", done: mine(designs).length > 0, to: "/designs" },
-    {
-      label: "ولّد كروتاً أو أضف مشتركاً",
-      done: mine(cards).length + mine(subscribers).length > 0,
-      to: "/cards",
-    },
-  ];
-  const left = steps.filter((s) => !s.done).length;
-  return (
-    <section className="quick-setup" aria-label="الإعداد السريع">
-      <div className="quick-setup-title">
-        <strong>الإعداد السريع</strong>
-        <small>{left === 0 ? "كل الخطوات مكتملة" : `بقي ${left} من ${steps.length}`}</small>
-      </div>
-      <ol>
-        {steps.map((step, i) => (
-          <li key={step.label} className={step.done ? "is-done" : ""}>
-            <Link to={step.to}>
-              <span className="quick-step">{step.done ? <Check size={13} /> : i + 1}</span>
-              {step.label}
-            </Link>
-          </li>
-        ))}
-      </ol>
-      <Link to="/subscribers" className="primary-button">
-        <UserPlus size={17} />
-        إضافة مشترك
-      </Link>
     </section>
   );
 }

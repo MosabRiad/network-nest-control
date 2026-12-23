@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Layers, Pencil, Plus } from "lucide-react";
+import { Layers, Pencil, Plus, Server, Users } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { PERMISSION_LABEL, PLAN_PERMISSIONS, type Plan } from "./rules";
@@ -39,19 +39,32 @@ export function PlansPage() {
       </PageHeading>
       <div className="pricing-grid">
         {plans.map((p) => (
-          <section className="panel pricing-card" key={p.id}>
-            <span className="icon-tile teal">
-              <Layers size={22} />
-            </span>
-            <h2>{p.name}</h2>
-            <p>{managers.filter((m) => m.planId === p.id).length} مدير على هذه الخطة</p>
+          <section className="plan-box" key={p.id}>
+            <header className="plan-box-head">
+              <span className="plan-box-icon">
+                <Layers size={22} />
+              </span>
+              <div>
+                <h2>{p.name}</h2>
+                <p>
+                  <b dir="ltr">{managers.filter((m) => m.planId === p.id).length}</b> مدير على هذه
+                  الخطة
+                </p>
+              </div>
+            </header>
+            <div className="plan-box-figures">
+              <div>
+                <Users size={18} />
+                <strong dir="ltr">{shown(p.maxActiveSubscribers)}</strong>
+                <span>مشترك نشط كحد أقصى</span>
+              </div>
+              <div>
+                <Server size={18} />
+                <strong dir="ltr">{shown(p.maxServers)}</strong>
+                <span>سيرفر</span>
+              </div>
+            </div>
             <ul className="plan-limits">
-              <li>
-                حد المشتركين النشطين <b>{shown(p.maxActiveSubscribers)}</b>
-              </li>
-              <li>
-                عدد السيرفرات <b>{shown(p.maxServers)}</b>
-              </li>
               <li>
                 عند بلوغ الحد <b>{p.blockNewAtLimit ? "منع مشتركين جدد" : "لا إجراء"}</b>
               </li>

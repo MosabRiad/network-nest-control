@@ -159,6 +159,10 @@ export type Session = {
   label: string | null;
   /** Name of the network that owns the opened address. */
   network: string | null;
+  /** True on the administration's own address. */
+  adminHost: boolean;
+  /** True when the server no longer knows the account this page was opened with. */
+  expired: boolean;
 };
 
 type DemoStore = {
@@ -702,7 +706,14 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
 
   const value = useMemo<DemoStore>(
     () => ({
-      session: { live, user: boot.user, label: boot.label, network: boot.network },
+      session: {
+        live,
+        user: boot.user,
+        label: boot.label,
+        network: boot.network,
+        adminHost: boot.admin,
+        expired: live && boot.user !== null && readings.data?.user === null,
+      },
       plans,
       managers,
       servers,

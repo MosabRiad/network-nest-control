@@ -9,7 +9,6 @@ import {
   csvAccounts,
   importPlan,
   isExpired,
-  loginMinutes,
   nextServerIp,
   parseCsv,
   pendingValidity,
@@ -81,10 +80,6 @@ describe("phase three safety rules", () => {
     value.tables["plans"] = [null];
     expect(backupError(value, "database")).toBe("النسخة تالفة.");
     expect(backupError(file(), "panel")).not.toBeNull();
-  });
-  it("allows one-minute idle expiry", () => {
-    expect(loginMinutes(1, false)).toBe(1);
-    expect(loginMinutes(4, false)).toBe(4);
   });
   it("applies plan permissions to managers without restricting administration", () => {
     const plan = { permissions: { disconnect: false, cards: false, nas: false } };

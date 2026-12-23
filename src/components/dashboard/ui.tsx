@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { CalendarDays, Check, Clock, Copy, RefreshCw, type LucideIcon } from "lucide-react";
+import { createPortal } from "react-dom";
 import {
   Select,
   SelectContent,
@@ -461,6 +462,7 @@ export function ExpiryInput({
           <input
             required
             type="date"
+            lang="en-GB"
             dir="ltr"
             aria-label={`${label} — اليوم`}
             value={day}
@@ -472,6 +474,7 @@ export function ExpiryInput({
           <input
             required
             type="time"
+            lang="en-GB"
             dir="ltr"
             aria-label={`${label} — الساعة`}
             value={clock}
@@ -502,5 +505,56 @@ export function ExpiryInput({
         <span dir="ltr">{settings.timezone}</span>
       </small>
     </div>
+  );
+}
+
+const DONE_EVENT = "karty-done";
+type Done = { title: string; text: string };
+
+/** Shows the "done" card: a file was saved, or another long action finished. */
+export function notifyDone(title: string, text: string) {
+  window.dispatchEvent(new CustomEvent<Done>(DONE_EVENT, { detail: { title, text } }));
+}
+
+/** Hands a file to the browser and confirms it with the "done" card. */
+export function saveFile(name: string, file: Blob) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  // The browser starts the download first; freeing the address at once can cancel it.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  notifyDone("تم التنزيل بنجاح", name);
+}
+
+/** The card `notifyDone` opens; it closes by itself or on a click. Rendered once by the shell. */
+export function DoneCard() {
+  const [done, setDone] = useState<Done | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = (event: Event) => {
+      setDone((event as CustomEvent<Done>).detail);
+      clearTimeout(timer);
+      timer = setTimeout(() => setDone(null), 3200);
+    };
+    window.addEventListener(DONE_EVENT, show);
+    return () => {
+      window.removeEventListener(DONE_EVENT, show);
+      clearTimeout(timer);
+    };
+  }, []);
+  if (!done) return null;
+  return createPortal(
+    <div className="done-layer" dir="rtl">
+      <button type="button" className="done-card" role="status" onClick={() => setDone(null)}>
+        <span className="done-check" aria-hidden="true">
+          <Check size={34} strokeWidth={3} />
+        </span>
+        <strong>{done.title}</strong>
+        <span dir="auto">{done.text}</span>
+      </button>
+    </div>,
+    document.body,
   );
 }

@@ -61,7 +61,9 @@ import {
   Kpi,
   Meter,
   NumberInput,
+  RouterRefresh,
   Tabs,
+  saveFile,
   type Tone,
 } from "./ui";
 
@@ -110,15 +112,7 @@ export const CARD_TABS = ["all", "new", "used", "expired", "suspended"] as const
 export type CardTab = (typeof CARD_TABS)[number];
 const tabLabel: Record<CardTab, string> = { all: "كل الكروت", ...CARD_STATE_LABEL };
 
-function download(name: string, file: Blob) {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // The browser starts the download first; freeing the address at once can cancel it.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
+const download = saveFile;
 
 /**
  * Downloads a batch's cards in one of three forms: a printable PDF drawn with a chosen
@@ -361,6 +355,14 @@ export function CardsPage() {
       </DialogContent>
     </Dialog>
   );
+
+  if (!opened && askedTab === "online") {
+    return (
+      <DashboardShell title="متصلو الكروت">
+        <OnlineCards list={scoped.filter((c) => c.onlineServerId !== null)} />
+      </DashboardShell>
+    );
+  }
 
   if (opened) {
     return (
@@ -805,6 +807,142 @@ function BatchCards({
   );
 }
 
+/** The cards that have a session open on a router right now. */
+function OnlineCards({ list }: { list: Subscriber[] }) {
+  const store = useDemo();
+  const { packages, servers, batches, managers, session } = store;
+  const ownerView = session.user?.role === "manager" || session.label !== null;
+  const [q, setQ] = useState("");
+  const [kicked, setKicked] = useState<{ ok: boolean; text: string } | null>(null);
+  const word = q.trim().toLowerCase();
+  const rows = list.filter((c) => `${c.username} ${c.ip} ${c.mac}`.toLowerCase().includes(word));
+  const kick = async (ids: number[]) => {
+    setKicked(null);
+    const result = await store.disconnectSubscribers(ids);
+    setKicked(
+      result.ok
+        ? { ok: true, text: `تم فصل ${n(result.done)} جلسة.` }
+        : { ok: false, text: result.error },
+    );
+  };
+  return (
+    <>
+      <PageHeading
+        title="متصلو الكروت"
+        description="البطاقات التي لها جلسة مفتوحة الآن على راوترات الشبكة."
+      >
+        <Link to="/cards" search={{}} className="secondary-button">
+          <Ticket size={16} />
+          كل الدفعات
+        </Link>
+        {store.can("disconnect") && (
+          <button
+            className="danger-button secondary-button"
+            disabled={rows.length === 0}
+            onClick={() => void kick(rows.map((c) => c.id))}
+          >
+            <PlugZap size={16} />
+            فصل الكل
+          </button>
+        )}
+      </PageHeading>
+      <RouterRefresh />
+      <section className="panel">
+        <div className="table-toolbar">
+          <SearchField value={q} onChange={setQ} placeholder="ابحث برقم الكرت أو IP أو الماك" />
+        </div>
+        {kicked && (
+          <p
+            className={kicked.ok ? "form-success" : "form-error"}
+            role="status"
+            style={{ margin: "0 18px 12px" }}
+          >
+            {kicked.text}
+          </p>
+        )}
+        <p className="table-count">اجمالي النتائج ({n(rows.length)}) صف</p>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>الكرت</th>
+                <th>الدفعة</th>
+                {!ownerView && <th>الشبكة</th>}
+                <th>الباقة</th>
+                <th>السيرفر</th>
+                <th>IP</th>
+                <th>الجهاز (ماك)</th>
+                <th>الاستهلاك</th>
+                <th>الوقت</th>
+                <th>إجراءات</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => {
+                const pkg = packages.find((p) => p.id === c.packageId);
+                const left = timeLeft(pkg, c.usedSeconds);
+                const batch = batches.find((b) => b.id === c.batchId);
+                return (
+                  <tr key={c.id}>
+                    <td dir="ltr" className="code-cell">
+                      {c.username}
+                    </td>
+                    <td>
+                      {batch ? (
+                        <Link to="/cards" search={{ batch: batch.id }} className="text-link">
+                          {batch.name}
+                        </Link>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    {!ownerView && (
+                      <td>{managers.find((m) => m.id === c.managerId)?.network ?? "—"}</td>
+                    )}
+                    <td>{pkg?.name ?? "—"}</td>
+                    <td dir="ltr">
+                      {servers.find((s) => s.id === c.onlineServerId)?.name ?? "—"}
+                    </td>
+                    <td dir="ltr">{c.ip || "—"}</td>
+                    <td dir="ltr">{c.mac || "—"}</td>
+                    <td dir="ltr">{formatBytes(c.usedBytes)}</td>
+                    <td>
+                      <div className="owner-cell">
+                        <strong dir="ltr">{clockLabel(c.usedSeconds)}</strong>
+                        <small>
+                          {left === null ? "بلا حد للوقت" : `المتبقي ${clockLabel(left)}`}
+                        </small>
+                      </div>
+                    </td>
+                    <td>
+                      <button
+                        className="text-link"
+                        disabled={!store.can("disconnect")}
+                        aria-label={`فصل ${c.username}`}
+                        onClick={() => void kick([c.id])}
+                      >
+                        <PlugZap size={14} />
+                        فصل
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {rows.length === 0 && (
+            <EmptyState
+              icon={Ticket}
+              title="لا توجد كروت متصلة الآن"
+              text="عند دخول أي كرت إلى الشبكة يظهر هنا مع عنوانه واستهلاكه."
+            />
+          )}
+        </div>
+      </section>
+    </>
+  );
+}
+
 const services: ServiceType[] = ["hotspot", "pppoe", "any"];
 /** A new card may wait this long for its first login: 12 months of 30 days. */
 const ACTIVATE_WITHIN = 12 * 43_200;
@@ -1066,9 +1204,14 @@ function BatchForm({
               {error}
             </p>
           )}
-          <button className="primary-button" type="submit" disabled={own.length === 0}>
-            توليد الكروت
-          </button>
+          <div className="button-row form-actions">
+            <button className="primary-button" type="submit" disabled={own.length === 0}>
+              توليد الكروت
+            </button>
+            <button className="secondary-button" type="button" onClick={onClose}>
+              إلغاء
+            </button>
+          </div>
         </form>
       </DialogContent>
     </Dialog>

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   connectedAccounts,
-  loginMinutes,
   pingReading,
   sessionCookiePolicy,
 } from "@/components/dashboard/rules";
@@ -35,10 +34,6 @@ describe("Portal session", () => {
       secure: true,
       sameSite: "lax",
     });
-  });
-  it("remember me keeps the account for seven days rather than the short inactivity setting", () => {
-    expect(loginMinutes(30, true)).toBe(10080);
-    expect(loginMinutes(30, false)).toBe(30);
   });
 });
 
