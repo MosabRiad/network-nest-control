@@ -28,7 +28,7 @@ export function PrintPage() {
   const basic = { ...defaultDesign(batch?.managerId ?? 0), name: "التصميم الأساسي" };
   const design =
     (askedDesign === 0 ? undefined : (own.find((d) => d.id === askedDesign) ?? own[0])) ?? basic;
-  const page = sheetSize(design.sheet);
+  const paper = sheetSize(design.sheet);
 
   // The sheet is drawn at its real size and only shrunk on screen to fit a narrow window.
   const frame = useRef<HTMLDivElement>(null);
@@ -36,12 +36,12 @@ export function PrintPage() {
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
-    const fit = () => setZoom(Math.min(1, el.clientWidth / (page.width * PIXELS_PER_MM)));
+    const fit = () => setZoom(Math.min(1, el.clientWidth / (paper.width * PIXELS_PER_MM)));
     fit();
     const watch = new ResizeObserver(fit);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [batch?.id, page.width]);
+  }, [batch?.id, paper.width]);
 
   if (!batch) {
     return (
@@ -147,8 +147,8 @@ export function PrintPage() {
               aria-label={`ورقة ${i + 1}`}
               role="group"
               style={{
-                ["--sheet-w" as string]: `${page.width}mm`,
-                ["--sheet-h" as string]: `${page.height}mm`,
+                ["--sheet-w" as string]: `${paper.width}mm`,
+                ["--sheet-h" as string]: `${paper.height}mm`,
                 padding: `${design.sheet.margin}mm`,
                 gap: `${design.sheet.gap}mm`,
                 gridTemplateColumns: `repeat(${columns}, ${design.width}mm)`,

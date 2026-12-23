@@ -3806,8 +3806,13 @@ table td {
 /* The three files a batch of cards can be downloaded as. */
 .download-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
+}
+@media (max-width: 520px) {
+  .download-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .download-option {
   display: grid;
@@ -3930,7 +3935,7 @@ table td {
 .insight-grid {
   padding: 16px 18px 18px;
   margin-bottom: 0;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 }
 .insight-panel .segmented {
   flex-wrap: wrap;
@@ -4114,6 +4119,19 @@ table td {
 @media (max-width: 900px) {
   .insight-columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .quick-setup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .quick-setup ol {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .quick-setup li a {
+    white-space: nowrap;
   }
 }
 @media (prefers-reduced-motion: reduce) {

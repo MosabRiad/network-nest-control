@@ -141,7 +141,7 @@ export function CardInsights({
         <Kpi label="متصلة الآن" value={n(stats.online)} icon={Wifi} />
         <Kpi label="فعّالة الآن" value={n(stats.working)} icon={CircleCheck} tone="orange" />
         <Kpi label="منتهية" value={n(stats.expired)} icon={Clock} tone="pink" />
-        <Kpi label="متاحة (غير مستخدمة)" value={n(stats.available)} icon={TicketCheck} tone="blue" />
+        <Kpi label="متاحة للبيع" value={n(stats.available)} icon={TicketCheck} tone="blue" />
       </div>
     </section>
   );

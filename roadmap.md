@@ -16,12 +16,12 @@
 - [x] Packages: connection time (hours) and validity (days), optional lock to one router (NAS); `/nas` page lists a network's routers for its manager.
 - [x] Sliding-line tabs, light motion and guided empty states across the panel.
 - [ ] Card options not built: «السماح بتغيير كلمة المرور» and «كرت دخول بالماك»: waits on the user asking for them.
-- [ ] Validity that starts at a card's first use (now a fixed end date per batch): waits on the user asking for it.
+- [ ] Validity that starts at a card's first use (now a fixed end date and time per batch): proposed to the user, not confirmed.
 - [x] Phase 3: `/designs` (card size, background colour or picture, captions, currency, drag each value into place, text size and colour) and `/print` (A4 sheets of a batch with a chosen design, new cards only or all).
 - [x] Number boxes can be emptied and retyped; the IPsec key field accepts the server's 16-character key.
 - [ ] Phase 3 on the VPS: `git pull`, `install.sh` (adds `card_designs`), `update.sh`; a design picture saved and printed there is untested: waits on the user.
 - [ ] Not built in designs: QR code on the card, copying a design, per-batch default design: waits on the user asking for them.
-- [ ] Disconnect an online subscriber at once when suspended or expired (CoA through the tunnel), router readings, registering routers/subdomains on the VPS without a copied command: later build steps.
+- [ ] Router readings (CPU/RAM of each MikroTik), registering routers/subdomains on the VPS without a copied command: later build steps.
 - [ ] Test the generated MikroTik script and a real subscriber login (speed, MAC lock, service type) on a real router: waits on the user having a MikroTik router.
 - Deferred by the user: invoices, payment gateways, balance and auto-renew from balance.
 
@@ -40,3 +40,15 @@
 - [x] `karty-add-router` can be run again: it replaces the address's old tunnel account.
 - [x] The administration can add a server past the plan's limit after confirming.
 - [ ] User updates the VPS (`git pull`, `install.sh` adds `server_credentials`, `update.sh`), then runs the VPS command and pastes the script once more so the running router uses the saved keys: waits on the user.
+
+## Current request: batches 1 and 2 (23-12-2026)
+- [x] Download a batch's cards right after generating it and from the batch list: PDF drawn with the chosen design, Excel (CSV) or TXT, without the print page.
+- [x] Real VPS readings: memory from MemAvailable with GB figures, CPU cores and load, disk, uptime, and six services (FreeRADIUS, Accounting, L2TP, IPsec, PostgreSQL, karty-web).
+- [x] Dashboard: quick setup strip, server resources refreshed every 15 seconds, alerts, card figures by period, 14-day chart, latest subscribers; the network panel shows the same figures.
+- [x] Package time and validity in minutes, hours, days or months (30 days); ends are exact to the minute and written to FreeRADIUS in the server's clock.
+- [x] Used and remaining time per subscriber and card from radacct; «فصل» ends an open session at once, and stopping or deleting an account ends it too.
+- [x] Add-subscriber form in sections with a 3-day trial, static IP and state.
+- [x] Design: columns and rows per sheet, sheet direction, margin, gap and cut lines, with a live sheet preview.
+- [ ] User updates the VPS (`git pull`, `install.sh` to change the tables, `update.sh`) and tries a real «فصل» and a minute-exact end on his router: untested there, no access to the VPS from here.
+- [ ] Batch 3, approved but not built: purple identity with a light sidebar, redesigned `/` and `/login`, automatic add/remove of routers on the VPS with re-sync and real error reasons, deleted-servers tab (view only or with restore: user has not answered), router form with optional API and SNMP, better servers and managers lists, changing a manager's username, backup and restore (JSON, RESTORE), import from another RADIUS, more plan permissions, operations log.
+- [ ] Optional data cap (MB/GB) per package: proposed to the user, not confirmed.

@@ -11,7 +11,7 @@ import {
 } from "./rules";
 
 /** Dots per inch of the drawn sheets: sharp on paper, light enough for a thousand cards. */
-const DPI = 200;
+const DPI = 150;
 const PX = DPI / 25.4;
 const FONT = '"Noto Sans Arabic", sans-serif';
 const BOLD: DesignField[] = ["network", "username", "password"];
