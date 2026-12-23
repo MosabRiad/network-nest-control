@@ -327,7 +327,8 @@ describe("accessRedirect", () => {
 
   it("lets a manager open his network's panel only", () => {
     expect(visit("/customers", manager, "riyadh")).toBeNull();
-    for (const path of ["/dashboard", "/managers", "/servers", "/plans", "/settings", "/monitor"]) {
+    expect(visit("/settings", manager, "riyadh")).toBeNull();
+    for (const path of ["/dashboard", "/managers", "/servers", "/plans", "/monitor"]) {
       expect(visit(path, manager, "riyadh")).toBe("/customers");
     }
   });
@@ -490,11 +491,11 @@ describe("network subscribers", () => {
     expect(single.check).toContainEqual({ attribute: "NAS-IP-Address", op: "==", value: "10.143.11.2" });
   });
 
-  it("closes an unused session after the package's idle minutes", () => {
+  it("uses the network idle policy rather than the package setting", () => {
     const network = { expiresAt: "2027-06-01", suspended: false };
-    const idle = radiusRows(sub({}), { downMbps: 0, upMbps: 0, idleMinutes: 3 }, network, ["10.143.11.2"]);
+    const idle = radiusRows(sub({}), { downMbps: 0, upMbps: 0, idleMinutes: 8 }, { ...network, idleMinutes: 3 }, ["10.143.11.2"]);
     expect(idle.reply).toContainEqual({ attribute: "Idle-Timeout", op: ":=", value: "180" });
-    const never = radiusRows(sub({}), { downMbps: 0, upMbps: 0, idleMinutes: 0 }, network, ["10.143.11.2"]);
+    const never = radiusRows(sub({}), { downMbps: 0, upMbps: 0, idleMinutes: 8 }, { ...network, idleMinutes: 0 }, ["10.143.11.2"]);
     expect(never.reply.some((row) => row.attribute === "Idle-Timeout")).toBe(false);
   });
 

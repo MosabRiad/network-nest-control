@@ -108,6 +108,7 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
     await p`insert into managers(id,name,username,network,subdomain,plan_id,expires_at) values (1,'test','tester','test','testnet','test','2027-01-10')`;
     await p`insert into servers(id,manager_id,name,tunnel_ip,routeros,tunnel,api_port,state) values
       (1,1,'a','10.143.11.2','v7','l2tp',29434,'accepted'),(2,1,'b','10.143.11.3','v7','l2tp',29435,'accepted')`;
+    await p`update managers set idle_minutes = 3 where id = 1`;
     await p`insert into packages(id,manager_id,name,valid_minutes,time_minutes,idle_minutes,price) values(1,1,'card',60,300,3,1)`;
     await p`insert into subscribers(id,manager_id,package_id,username,password,first_name,expires_at,service) values
       (1,1,1,'5946','5946','card','2027-01-01','hotspot'),(2,1,1,'5947','5947','card','2027-01-01','hotspot')`;
@@ -140,6 +141,12 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
     expect(
       await r`select value from radreply where username = '5946' and attribute = 'Idle-Timeout'`,
     ).toEqual([{ value: "180" }]);
+    await r`insert into radacct(acctsessionid,acctuniqueid,username,nasipaddress,acctstarttime,callingstationid,acctsessiontime,acctinputoctets,acctoutputoctets)
+      values('usage-s','usage-u','5946','10.143.11.2','2026-12-23T14:00:00Z','AA-BB-CC-11-22-33',65,1024,2048)`;
+    const loaded = (await loadNetworkData(1)).subscribers.find(s => s.username === '5946');
+    expect(loaded).toMatchObject({ lastMac: 'AA:BB:CC:11:22:33', mac: '', usedBytes: 3072, usedSeconds: 65, onlineServerId: 1 });
+    expect(await r`select 1 from radcheck where username='5946' and attribute='Calling-Station-Id'`).toHaveLength(0);
+
     // One router left: a plain row again, and the unused group is removed.
     await p`update servers set state = 'stopped' where id = 2`;
     expect(await syncRadius(1)).toBe(true);

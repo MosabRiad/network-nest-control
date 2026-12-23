@@ -48,6 +48,7 @@ type ManagerRow = {
   plan_id: string;
   expires_at: string;
   suspended: boolean;
+  idle_minutes: number;
 };
 type ServerRow = {
   id: number;
@@ -109,6 +110,7 @@ const toManager = (row: ManagerRow): Manager => ({
   planId: row.plan_id,
   expiresAt: row.expires_at,
   suspended: row.suspended,
+  idleMinutes: row.idle_minutes,
 });
 
 // Subscriber counts are filled in by the panel from the subscriber list. Router readings come
@@ -144,7 +146,7 @@ export async function loadData(user: SessionUser): Promise<PlatformData | null> 
   const scope = user.role === "manager" ? user.managerId : null;
   const managers = await sql<ManagerRow[]>`
     select id::int as id, name, username, network, subdomain, plan_id,
-           to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended
+           to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, idle_minutes
     from managers where ${scope}::bigint is null or id = ${scope} order by id`;
   if (scope !== null && managers.length === 0) return null;
   let servers: ServerRow[] = await sql<ServerRow[]>`
@@ -430,7 +432,7 @@ const addServer = (input: ServerInput) =>
     const sql = db();
     const managers = await sql<ManagerRow[]>`
       select id::int as id, name, username, network, subdomain, plan_id,
-             to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended
+             to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, idle_minutes
       from managers where id = ${input.managerId}`;
     const manager = managers[0];
     if (!manager) return "اختر المدير الذي يتبع له السيرفر.";
@@ -580,6 +582,24 @@ export const savePlan = (plan: Plan) =>
         max_servers = excluded.max_servers, block_new_at_limit = excluded.block_new_at_limit,
         permissions = excluded.permissions`;
   });
+
+/** Only the signed-in network owner may change its own idle policy. */
+export async function saveNetworkIdle(idleMinutes: number): Promise<SaveResult> {
+  const user = await readUser();
+  if (user?.role !== "manager") return { ok: false, error: SIGNED_OUT };
+  if (!Number.isInteger(idleMinutes) || idleMinutes < 0 || idleMinutes > 1440)
+    return { ok: false, error: "مدة عدم الاستخدام من 0 إلى 1440 دقيقة." };
+  try {
+    const changed = await db()`update managers set idle_minutes = ${idleMinutes}
+      where id = ${user.managerId} returning id`;
+    if (changed.length === 0) return { ok: false, error: "الشبكة غير موجودة." };
+    await audit(user.username, "settings_saved", String(user.managerId));
+    return thenSync({ ok: true }, user.managerId);
+  } catch (error) {
+    console.error("network settings failed", error);
+    return { ok: false, error: "تعذّر حفظ إعدادات الشبكة." };
+  }
+}
 
 export const saveSettings = (settings: PlatformSettings) =>
   asAdmin("settings_saved", "panel", async () => {

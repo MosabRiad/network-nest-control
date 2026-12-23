@@ -82,6 +82,10 @@ export const signOut = createServerFn({ method: "POST" }).handler(async () => {
   return { ok: true };
 });
 
+export const saveNetworkIdle = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ idleMinutes: z.number().int().min(0).max(1440) }).parse(d))
+  .handler(({ data }) => hasDatabase() ? platform.saveNetworkIdle(data.idleMinutes) : offline());
+
 export const createManager = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z

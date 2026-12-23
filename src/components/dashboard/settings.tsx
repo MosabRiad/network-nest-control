@@ -16,7 +16,7 @@ const tabs = [
 type TabId = (typeof tabs)[number]["id"];
 
 export function SettingsPage() {
-  const { settings, updateSettings } = useDemo();
+  const { settings, updateSettings, session } = useDemo();
   const [tab, setTab] = useState<TabId>("identity");
   const [draft, setDraft] = useState<PlatformSettings>(settings);
   const [saved, setSaved] = useState(false);
@@ -24,6 +24,7 @@ export function SettingsPage() {
     setDraft({ ...draft, ...patch });
     setSaved(false);
   };
+  if (session.user?.role === "manager" || session.label !== null) return <NetworkSettings />;
   return (
     <DashboardShell title="إعدادات النظام">
       <PageHeading title="إعدادات النظام" description="كل إعدادات المنصة في مكان واحد." />
@@ -255,4 +256,36 @@ export function SettingsPage() {
       </section>
     </DashboardShell>
   );
+}
+
+function NetworkSettings() {
+  const { managers, saveNetworkIdle } = useDemo();
+  const owner = managers[0];
+  const [minutes, setMinutes] = useState(owner?.idleMinutes ?? 0);
+  const [pending, setPending] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  return <DashboardShell title="إعدادات النظام">
+    <PageHeading title="إعدادات النظام" description={`إعدادات ${owner?.network ?? "شبكتك"} لجميع المشتركين والكروت.`} />
+    <section className="panel settings-panel">
+      <form className="edit-form" onSubmit={async (e) => {
+        e.preventDefault(); setPending(true); setNotice(""); setError("");
+        try {
+          const result = await saveNetworkIdle(minutes);
+          if (result.ok) setNotice("تم حفظ إعدادات الشبكة."); else setError(result.error);
+        } catch { setError("تعذّر الاتصال بالخادم. أعد المحاولة."); }
+        finally { setPending(false); }
+      }}>
+        <label>فصل عند عدم الاستخدام (دقيقة)
+          <NumberInput required min={0} max={1440} dir="ltr" value={minutes}
+            onChange={(value) => { setMinutes(value); setNotice(""); }} />
+          <small className="field-hint">0 = بلا فصل. يقبل دقيقة واحدة ويُطبق على جميع مشتركي وكروت الشبكة.</small>
+        </label>
+        <div className="info-box">يُغلق الراوتر جلسة الجهاز عند توقف استخدام الإنترنت لهذه المدة. يصل التغيير للجلسات عند تسجيل الدخول التالي؛ لا يغير مدة اشتراك الحساب.</div>
+        <button className="primary-button" disabled={pending || !owner} type="submit"><Check size={17} />{pending ? "جارٍ الحفظ…" : "حفظ الإعدادات"}</button>
+        {notice && <p className="form-success" role="status">{notice}</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </form>
+    </section>
+  </DashboardShell>;
 }

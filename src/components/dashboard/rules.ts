@@ -71,6 +71,8 @@ export type Manager = {
   /** ISO date, YYYY-MM-DD. The account works through this day. */
   expiresAt: string;
   suspended: boolean;
+  /** Network-wide idle disconnect in minutes, 0 disables it. */
+  idleMinutes?: number;
 };
 
 /** Labels the platform itself uses; a network can never take one. */
@@ -157,6 +159,7 @@ const MANAGER_PATHS = [
   "/packages",
   "/cards",
   "/nas",
+  "/settings",
   "/designs",
   "/print",
 ];
@@ -296,6 +299,16 @@ export function splitDuration(minutes: number): { value: number; unit: DurationU
 export function durationLabel(minutes: number): string {
   const { value, unit } = splitDuration(minutes);
   return `${value.toLocaleString("en-US")} ${UNIT_LABEL[unit]}`;
+}
+
+/** Readable connection time, without rounding away remaining seconds. */
+export function connectionTimeLabel(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const rest = whole % 60;
+  return [hours ? `${hours} ساعة` : "", minutes ? `${minutes} دقيقة` : "",
+    rest ? `${rest} ثانية` : ""].filter(Boolean).join(" و") || "0 دقيقة";
 }
 
 /** "3:05:00" for a count of seconds, hours first. */
@@ -723,6 +736,8 @@ export type Subscriber = {
   sessions: number;
   /** Device the account is locked to (AA:BB:CC:DD:EE:FF), "" when not locked. */
   mac: string;
+  /** Latest device observed by accounting; does not lock the account. */
+  lastMac?: string;
   /** When the subscription ends: a day it works through, or an exact minute (see isExpiry). */
   expiresAt: string;
   suspended: boolean;
@@ -982,7 +997,7 @@ export function radiusRows(
     | (Pick<Package, "downMbps" | "upMbps"> &
         Partial<Pick<Package, "timeMinutes" | "validMinutes" | "idleMinutes">>)
     | undefined,
-  network: Pick<Manager, "expiresAt" | "suspended">,
+  network: Pick<Manager, "expiresAt" | "suspended"> & Partial<Pick<Manager, "idleMinutes">>,
   routerIps: string[],
   /** Minutes the FreeRADIUS server's clock is ahead of UTC at a given instant. */
   offsetAt: (ms: number) => number = () => 0,
@@ -1022,8 +1037,8 @@ export function radiusRows(
     reply.push({ attribute: "Session-Timeout", op: ":=", value: String(pending) });
   // The router closes a session that carried no traffic for this long, so a time card stops
   // counting when its holder walks away.
-  if (pkg?.idleMinutes) {
-    reply.push({ attribute: "Idle-Timeout", op: ":=", value: String(pkg.idleMinutes * 60) });
+  if (network.idleMinutes) {
+    reply.push({ attribute: "Idle-Timeout", op: ":=", value: String(network.idleMinutes * 60) });
   }
   if (sub.staticIp) reply.push({ attribute: "Framed-IP-Address", op: ":=", value: sub.staticIp });
   if (pkg && (pkg.downMbps > 0 || pkg.upMbps > 0)) {
@@ -1239,7 +1254,6 @@ export const DESIGN_FIELD_LABEL: Record<DesignField, string> = {
 
 /** Words printed before a value when the design asks for captions. */
 export const DESIGN_CAPTION: Partial<Record<DesignField, string>> = {
-  username: "المستخدم",
   password: "كلمة المرور",
   price: "السعر",
 };

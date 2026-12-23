@@ -183,6 +183,11 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
              sum(coalesce(acctsessiontime, 0))::text as seconds,
              to_char(min(acctstarttime) at time zone 'UTC', 'YYYY-MM-DD') as first
       from radacct where username = any(${names}) group by username`;
+    const devices = await radius<{ username: string; mac: string }[]>`
+      select distinct on (username) username, callingstationid as mac from radacct
+      where username = any(${names}) and coalesce(callingstationid, '') <> ''
+      order by username, acctstarttime desc nulls last, radacctid desc`;
+    const deviceOf = new Map(devices.map((d) => [d.username, normalizeMac(d.mac)]));
     const routers = await db()<{ id: number; ip: string }[]>`
       select id::int as id, host(tunnel_ip) as ip from servers
       where ${scope}::bigint is null or manager_id = ${scope}`;
@@ -196,6 +201,7 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
         ...s,
         onlineServerId: now ? (routerByIp.get(now.nas ?? "") ?? s.serverId ?? 0) : null,
         ip: now?.ip ?? null,
+        lastMac: deviceOf.get(s.username) ?? "",
         usedBytes: Number(total?.bytes ?? 0),
         usedSeconds: Number(total?.seconds ?? 0),
         firstUsedAt: total?.first ?? null,
@@ -337,8 +343,8 @@ export async function syncRadius(
     const sql = db();
     const ready = await firstUseReady();
     await absorbFirstUse(managerId);
-    const managers = await sql<{ expires_at: string; suspended: boolean }[]>`
-      select to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended
+    const managers = await sql<{ expires_at: string; suspended: boolean; idle_minutes: number }[]>`
+      select to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, idle_minutes
       from managers where id = ${managerId}`;
     const manager = managers[0];
     const subscribers = manager ? await readSubscribers(managerId, ids) : [];
@@ -352,6 +358,7 @@ export async function syncRadius(
     const network = {
       expiresAt: manager?.expires_at ?? "1970-01-01",
       suspended: manager?.suspended ?? true,
+      idleMinutes: manager?.idle_minutes ?? 0,
     };
     type Row = { username: string; attribute: string; op: string; value: string };
     const names = [...subscribers.map((s) => s.username), ...removed];

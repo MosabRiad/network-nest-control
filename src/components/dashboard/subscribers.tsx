@@ -37,7 +37,7 @@ import {
   momentLabel,
   SUBSCRIBER_STATE_LABEL,
   addMinutes,
-  clockLabel,
+  connectionTimeLabel,
   durationLabel,
   expiryLabel,
   formatBytes,
@@ -185,7 +185,7 @@ export function SubscribersPage() {
     (s) =>
       inTab(tab, subscriberState(s, today)) &&
       `${s.firstName} ${s.lastName} ${s.username} ${s.mobile}`.toLowerCase().includes(word) &&
-      macMatches(s.mac, mac, macMode),
+      macMatches(s.mac || s.lastMac || "", mac, macMode),
   );
   const chosen = picked.filter((id) => rows.some((s) => s.id === id));
   const packageOf = (id: number) => packages.find((p) => p.id === id);
@@ -246,10 +246,10 @@ export function SubscribersPage() {
           SERVICE_LABEL[s.service],
           serverName(s.serverId),
           SUBSCRIBER_STATE_LABEL[subscriberState(s, today)],
-          s.mac,
+          s.mac || s.lastMac || "",
           s.mobile,
           formatBytes(s.usedBytes),
-          clockLabel(s.usedSeconds),
+          connectionTimeLabel(s.usedSeconds),
           expiryLabel(s.expiresAt, settings.timezone),
         ]),
       ]),
@@ -413,6 +413,7 @@ export function SubscribersPage() {
                 <th>الخدمة</th>
                 <th>السيرفر</th>
                 <th>الحالة</th>
+                <th>الماك</th>
                 <th>الاستهلاك</th>
                 <th>الوقت</th>
                 <th>انتهاء الاشتراك</th>
@@ -523,12 +524,13 @@ export function SubscribersPage() {
                         </small>
                       )}
                     </td>
+                    <td dir="ltr">{s.mac || s.lastMac || "—"}</td>
                     <td dir="ltr">{formatBytes(s.usedBytes)}</td>
                     <td>
                       <div className="owner-cell">
-                        <strong dir="ltr">{clockLabel(s.usedSeconds)}</strong>
+                        <strong>{connectionTimeLabel(s.usedSeconds)}</strong>
                         <small>
-                          {left === null ? "بلا حد للوقت" : `المتبقي ${clockLabel(left)}`}
+                          {left === null ? "بلا حد للوقت" : `المتبقي ${connectionTimeLabel(left)}`}
                         </small>
                       </div>
                     </td>
@@ -670,9 +672,9 @@ function QuickEdit({
               <dt>البيانات المستهلكة</dt>
               <dd dir="ltr">{formatBytes(sub.usedBytes)}</dd>
               <dt>وقت الاتصال المستخدم</dt>
-              <dd dir="ltr">{clockLabel(sub.usedSeconds)}</dd>
+              <dd dir="ltr">{connectionTimeLabel(sub.usedSeconds)}</dd>
               <dt>المتبقي من الوقت</dt>
-              <dd dir="ltr">{left === null ? "بلا حد" : clockLabel(left)}</dd>
+              <dd dir="ltr">{left === null ? "بلا حد" : connectionTimeLabel(left)}</dd>
               <dt>أُضيف في</dt>
               <dd dir="ltr">{sub.createdAt}</dd>
               <dt>أول دخول</dt>
@@ -688,7 +690,7 @@ function QuickEdit({
                   : `${servers.find((s) => s.id === sub.onlineServerId)?.name ?? "—"} · ${sub.ip || "—"}`}
               </dd>
               <dt>الماك</dt>
-              <dd dir="ltr">{sub.mac || "—"}</dd>
+              <dd dir="ltr">{sub.mac || sub.lastMac || "—"}</dd>
             </dl>
             <button className="secondary-button" onClick={onClose}>
               تم

@@ -7,6 +7,7 @@ import {
   FileSpreadsheet,
   FileText,
   FileType,
+  Globe2,
   Layers,
   PlugZap,
   Plus,
@@ -29,7 +30,7 @@ import {
   cardState,
   cardUsed,
   cardsText,
-  clockLabel,
+  connectionTimeLabel,
   defaultDesign,
   durationLabel,
   expiryLabel,
@@ -748,15 +749,15 @@ function BatchCards({
                     </td>
                     <td>
                       <Badge tone={stateTone[state]}>{CARD_STATE_LABEL[state]}</Badge>
-                      {c.onlineServerId !== null && <small className="cell-note">متصل الآن</small>}
+                      {c.onlineServerId !== null && <Globe2 size={19} role="img" aria-label="متصل الآن" className="card-online-globe" />}
                     </td>
-                    <td dir="ltr">{c.mac || (c.lockMac ? "أول جهاز" : "—")}</td>
+                    <td dir="ltr">{c.mac || c.lastMac || (c.lockMac ? "أول جهاز" : "—")}</td>
                     <td dir="ltr">{formatBytes(c.usedBytes)}</td>
                     <td>
                       <div className="owner-cell">
-                        <strong dir="ltr">{clockLabel(c.usedSeconds)}</strong>
+                        <strong>{connectionTimeLabel(c.usedSeconds)}</strong>
                         <small>
-                          {left === null ? "بلا حد للوقت" : `المتبقي ${clockLabel(left)}`}
+                          {left === null ? "بلا حد للوقت" : `المتبقي ${connectionTimeLabel(left)}`}
                         </small>
                       </div>
                     </td>
@@ -904,13 +905,13 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
                       {servers.find((s) => s.id === c.onlineServerId)?.name ?? "—"}
                     </td>
                     <td dir="ltr">{c.ip || "—"}</td>
-                    <td dir="ltr">{c.mac || "—"}</td>
+                    <td dir="ltr">{c.mac || c.lastMac || "—"}</td>
                     <td dir="ltr">{formatBytes(c.usedBytes)}</td>
                     <td>
                       <div className="owner-cell">
-                        <strong dir="ltr">{clockLabel(c.usedSeconds)}</strong>
+                        <strong>{connectionTimeLabel(c.usedSeconds)}</strong>
                         <small>
-                          {left === null ? "بلا حد للوقت" : `المتبقي ${clockLabel(left)}`}
+                          {left === null ? "بلا حد للوقت" : `المتبقي ${connectionTimeLabel(left)}`}
                         </small>
                       </div>
                     </td>

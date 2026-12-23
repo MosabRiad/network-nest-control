@@ -205,6 +205,7 @@ export function DashboardShell({
                 count: servers.length,
                 permission: "nas" as const,
               },
+              { to: "/settings" as const, label: "إعدادات النظام", icon: Settings2 },
             ],
           },
         ]

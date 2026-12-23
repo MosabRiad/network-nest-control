@@ -484,7 +484,7 @@ function DesignEditor({ start, onDone }: { start: CardDesign; onDone: () => void
           <div className="switch-row">
             <span id="design-labels-label">
               كتابة عناوين القيم
-              <small>مثل «المستخدم:» و«كلمة المرور:». أوقفها إذا كانت مكتوبة في صورة الخلفية.</small>
+              <small>مثل «كلمة المرور:» و«السعر:». اسم المستخدم يُدرج تلقائياً بلا عنوان. أوقفها إذا كانت مكتوبة في صورة الخلفية.</small>
             </span>
             <Switch
               dir="ltr"

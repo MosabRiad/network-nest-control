@@ -7,11 +7,10 @@ import {
   Plus,
   Server,
   Trash2,
-  Unplug,
   Wallet,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { MAX_IDLE_MINUTES, durationLabel, speedLabel, timeLabel } from "./rules";
+import { durationLabel, speedLabel, timeLabel } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo, type PackageDraft } from "./store";
 import { DurationInput, EmptyState, FormSelect, NumberInput } from "./ui";
@@ -113,12 +112,6 @@ export function PackagesPage() {
                   <CalendarClock size={14} /> الصلاحية
                 </span>
                 <b>{durationLabel(p.validMinutes)}</b>
-              </li>
-              <li>
-                <span>
-                  <Unplug size={14} /> فصل عند عدم الاستخدام
-                </span>
-                <b>{p.idleMinutes === 0 ? "بلا فصل" : durationLabel(p.idleMinutes)}</b>
               </li>
               <li>
                 <span>
@@ -235,19 +228,6 @@ export function PackagesPage() {
                   value={draft.validMinutes}
                   onChange={(validMinutes) => setDraft({ ...draft, validMinutes })}
                 />
-                <label>
-                  فصل عند عدم الاستخدام (دقيقة)
-                  <NumberInput
-                    min={0}
-                    max={MAX_IDLE_MINUTES}
-                    dir="ltr"
-                    value={draft.idleMinutes}
-                    onChange={(idleMinutes) => setDraft({ ...draft, idleMinutes })}
-                  />
-                  <small className="field-hint">
-                    تُغلق جلسة الجهاز الذي لا يستخدم الإنترنت هذه المدة ويتوقف عدّاد وقته. 0 = بلا فصل.
-                  </small>
-                </label>
                 <FormSelect
                   label="السيرفر (NAS)"
                   value={draft.serverId === null ? "any" : String(draft.serverId)}

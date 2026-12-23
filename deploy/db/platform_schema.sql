@@ -159,6 +159,11 @@ ALTER TABLE packages ADD COLUMN IF NOT EXISTS idle_minutes integer NOT NULL DEFA
 ALTER TABLE packages DROP CONSTRAINT IF EXISTS packages_idle_check;
 ALTER TABLE packages ADD CONSTRAINT packages_idle_check CHECK (idle_minutes BETWEEN 0 AND 1440);
 
+-- Network policy, no longer a package-specific setting. Existing package values stay archived.
+ALTER TABLE managers ADD COLUMN IF NOT EXISTS idle_minutes integer NOT NULL DEFAULT 0;
+ALTER TABLE managers DROP CONSTRAINT IF EXISTS managers_idle_check;
+ALTER TABLE managers ADD CONSTRAINT managers_idle_check CHECK (idle_minutes BETWEEN 0 AND 1440);
+
 -- A subscription ends on a day it works through ('2027-01-10') or at an exact UTC minute
 -- ('2027-01-10T14:30'), so the column holds text.
 DO $$

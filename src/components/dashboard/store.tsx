@@ -33,6 +33,7 @@ import {
   savePackage as savePackageFn,
   savePlan as savePlanFn,
   saveSettings,
+  saveNetworkIdle,
   saveSubscriber as saveSubscriberFn,
   updateManager as updateManagerFn,
   updateServerState,
@@ -221,6 +222,7 @@ type DemoStore = {
   saveDesign: (design: CardDesign) => Refusal;
   removeDesign: (id: number) => void;
   updateSettings: (settings: PlatformSettings) => void;
+  saveNetworkIdle: (idleMinutes: number) => Promise<SaveResult>;
   setService: (key: ServiceKey, running: boolean) => void;
 };
 
@@ -317,6 +319,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     deleteServer: useServerFn(deleteServer),
     savePlan: useServerFn(savePlanFn),
     saveSettings: useServerFn(saveSettings),
+    saveNetworkIdle: useServerFn(saveNetworkIdle),
     savePackage: useServerFn(savePackageFn),
     deletePackage: useServerFn(deletePackage),
     saveSubscriber: useServerFn(saveSubscriberFn),
@@ -977,6 +980,20 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
             : [...list, plan],
         );
         persist((fns) => fns.savePlan({ data: plan }));
+      },
+      saveNetworkIdle: async (idleMinutes) => {
+        const owner = managers[0];
+        if (!owner) return { ok: false, error: "الشبكة غير موجودة." };
+        if (!Number.isInteger(idleMinutes) || idleMinutes < 0 || idleMinutes > 1440)
+          return { ok: false, error: "مدة عدم الاستخدام من 0 إلى 1440 دقيقة." };
+        if (live) {
+          const result = await sendRef.current.saveNetworkIdle({ data: { idleMinutes } });
+          await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
+          await router.invalidate();
+          return result;
+        }
+        setManagers((list) => list.map((m) => m.id === owner.id ? { ...m, idleMinutes } : m));
+        return { ok: true };
       },
       updateSettings: (next) => {
         setSettings(next);

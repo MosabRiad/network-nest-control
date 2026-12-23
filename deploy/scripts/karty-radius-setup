@@ -95,7 +95,7 @@ in_section session | grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' \
   || sed -i '/^session {/ a\	sql' "$SITE"
 for PART in accounting post-auth; do
   in_section "$PART" | grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' \
-    || echo "Note: the $PART section of $SITE has no 'sql' line; usage will not be recorded." >&2
+    || sed -i "/^$PART {/ a\\	sql" "$SITE"
 done
 
 if ! OUT=$("$BIN" -XC -d "$RADDB" 2>&1); then

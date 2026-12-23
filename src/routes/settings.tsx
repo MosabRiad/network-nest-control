@@ -6,7 +6,7 @@ export const Route = createFileRoute("/settings")({
   head: () =>
     pageHead(
       "إعدادات النظام",
-      "إعدادات المنصة: الهوية، ربط MikroTik والريديس، الأمان والنسخ الاحتياطي.",
+      "إعدادات الشبكة وفصل عدم الاستخدام، وإعدادات المنصة وربط MikroTik والريديس.",
     ),
   component: SettingsPage,
 });

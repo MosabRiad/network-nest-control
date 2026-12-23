@@ -5032,3 +5032,10 @@ td {
     grid-template-columns: 1fr;
   }
 }
+
+.card-online-globe {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline-start: 8px;
+  color: var(--success);
+}

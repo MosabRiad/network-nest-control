@@ -24,9 +24,16 @@
 - [x] `karty-radius-setup` writes and checks the FreeRADIUS sql/session/counter configuration; install.sh runs it.
 - [x] Package idle disconnect (Idle-Timeout); renewal window with start, end and added period; restyled pop-up windows.
 - [ ] User runs git pull + install.sh + update.sh on the VPS and tries card 5946 from the hotspot page: no VPS/router access from this workspace.
-- [ ] Waiting on the user's answer about what "disconnect the hotspot after 3 minutes" meant; built as idle disconnect per package.
+- [x] User clarified idle disconnect belongs in network-owner system settings, not packages.
 
 ## Deferred / outside this delivery
 - Invoices, payments, balance and automatic renewal: deferred by the user.
 - Assistant accounts, IP restrictions, working two-factor sign-in, package data caps, QR codes: not implemented; need a separate implementation.
 - MAC-login cards and subscriber password changes: not implemented.
+
+## Network settings and card readings
+- [ ] Network-owned idle timeout, saved and synchronized for all accounts; remove package controls.
+- [ ] Enable SQL accounting safely, show learned MAC without locking ordinary accounts.
+- [ ] Globe for connected cards, readable time, automatic username without its caption.
+- [ ] Tests and browser checks.
+- [ ] User login rejection on VPS needs an affected username and actual RADIUS rejection trace; no VPS access here.

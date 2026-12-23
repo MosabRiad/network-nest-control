@@ -50,3 +50,5 @@ use the editor.
 - Backup RPCs carry JSON strings rather than unknown row arrays; database export uses a repeatable-read transaction and restoration validates all tables before replacing them, so serialization and partial files cannot silently lose records.
 - An account allowed on several routers is limited by a `radusergroup` membership whose `radgroupcheck` rows refuse every other router (`routerGroup` in `rules.ts`), never by a pattern in `radcheck`: rlm_sql parses a NAS-IP-Address value as an address and fails the whole account on a regex.
 - FreeRADIUS's own configuration is written and verified by `deploy/scripts/karty-radius-setup` (run by `install.sh`), not by hand: a partial `sql` module or a missing `noresetcounter` loads silently and then refuses every account.
+
+- Idle disconnect is a network-owner policy on `managers.idle_minutes`, synchronized for every account; keep observed device MAC separate from the authentication lock so reading usage never restricts an ordinary account.
