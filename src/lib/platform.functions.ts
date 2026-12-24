@@ -63,6 +63,15 @@ export const getBoot = createServerFn({ method: "GET" }).handler(async (): Promi
   };
 });
 
+/** Frequent account readings do not probe routers or reload platform configuration. */
+export const getNetworkReadings = createServerFn({ method: "GET" }).handler(async () => {
+  setResponseHeader("Cache-Control", "no-store");
+  if (!hasDatabase()) return null;
+  const user = await readUser();
+  if (!user) return null;
+  return network.loadNetworkData(user.role === "manager" ? user.managerId : null);
+});
+
 export const signIn = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z

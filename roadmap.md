@@ -53,3 +53,9 @@
 - [x] Confirmation before impactful actions; account status in usage monitoring.
 - [x] Unit tests and browser checks; VPS verification waits for user deployment.
 - [ ] Verify live multi-session readings and router disconnect on user VPS: no access here; 133 tests and desktop/phone browser checks passed locally (3 external PostgreSQL tests skipped).
+
+## Smooth navigation and silent updates (24 December 2026)
+- [x] Remove delayed panel entrance animations and keyed main remounts; preload navigation on intent.
+- [x] Refresh account/package/batch readings every 3 seconds without router probes or blanking the page; full platform/routers refresh every 30 seconds.
+- [x] Verify polling, unchanged form state, hidden-page pause, no overlapping requests, desktop/phone navigation; 136 tests passed, 3 external database tests skipped. No per-second countdown added.
+- [ ] Apply this update on user VPS and verify latency with its real records and routers: no VPS access here.

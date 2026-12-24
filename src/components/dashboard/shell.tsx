@@ -261,6 +261,7 @@ export function DashboardShell({
       return (
         <Link
           key={key}
+          preload="intent"
           to={item.to}
           search={item.tab ? { tab: item.tab } : {}}
           onClick={close}
@@ -271,7 +272,7 @@ export function DashboardShell({
       );
     }
     return (
-      <Link key={key} to={item.to} onClick={close} className={className}>
+      <Link key={key} to={item.to} preload="intent" onClick={close} className={className}>
         {inner(item)}
       </Link>
     );
@@ -368,7 +369,7 @@ export function DashboardShell({
             <span className="profile-avatar small">{account.name.charAt(0)}</span>
           </div>
         </header>
-        <main key={path}>
+        <main>
           {ready && (
             <span data-testid="app-ready" className="sr-only">
               جاهز

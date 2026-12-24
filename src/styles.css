@@ -5049,6 +5049,10 @@ td {
 
 /* Clear, lively management surfaces. */
 .app-shell main { min-width: 0; }
+/* Panel navigation and live refresh must never wait for staggered entrance effects. */
+.app-shell main > *, .app-shell .kpi-card, .app-shell .server-card {
+  animation: none;
+}
 .page-heading h1 { letter-spacing: -0.025em; }
 .panel { box-shadow: 0 5px 24px color-mix(in oklch, var(--primary) 4%, transparent); }
 .app-shell .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }

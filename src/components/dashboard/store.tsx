@@ -11,7 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { bootQuery } from "@/lib/boot";
+import { bootQuery, networkReadingsQuery } from "@/lib/boot";
 import {
   createBatch as createBatchFn,
   createManager,
@@ -264,8 +264,13 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   const readings = useQuery({
     ...bootQuery,
     enabled: live && boot.user !== null,
-    refetchInterval: 15_000,
+    refetchInterval: 30_000,
     refetchIntervalInBackground: false,
+    notifyOnChangeProps: ["data"],
+  });
+  const networkReadings = useQuery({
+    ...networkReadingsQuery,
+    enabled: live && boot.user !== null,
   });
   const currentBoot = live ? (readings.data ?? boot) : boot;
   const seed = live ? (currentBoot.data ?? EMPTY) : LOCAL;
@@ -313,6 +318,15 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     setDesigns(seed.designs);
     setSettings(seed.settings);
   }, [currentBoot.stamp, seed]);
+
+  useEffect(() => {
+    const data = networkReadings.data;
+    // A full refresh may be newer than the latest quick snapshot.
+    if (!data || networkReadings.dataUpdatedAt < readings.dataUpdatedAt) return;
+    setPackages(data.packages);
+    setSubscribers(data.subscribers);
+    setBatches(data.batches);
+  }, [networkReadings.data, networkReadings.dataUpdatedAt, readings.dataUpdatedAt]);
 
   const queryClient = useQueryClient();
   const router = useRouter();
