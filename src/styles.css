@@ -4871,7 +4871,7 @@ td {
 /* Pop-up windows: framed, with a coloured top edge, a marked title and a divided footer. */
 .dashboard-dialog {
   border: 1px solid color-mix(in oklch, var(--primary) 22%, var(--border));
-  border-radius: 20px;
+  border-radius: 24px;
   padding: 30px 28px 26px;
   gap: 14px;
   background:
@@ -4882,12 +4882,13 @@ td {
 }
 .dashboard-dialog::before {
   content: "";
-  position: sticky;
-  top: -30px;
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
   display: block;
   height: 5px;
-  margin: -30px -28px 6px;
-  border-radius: 20px 20px 0 0;
+  margin: 0;
+  border-radius: 24px 24px 0 0;
   background: linear-gradient(90deg, var(--primary), color-mix(in oklch, var(--primary) 55%, white));
   z-index: 1;
 }
@@ -5080,10 +5081,39 @@ td {
 .session-number { display: inline-grid; place-items: center; min-width: 38px; padding: 4px 10px; border-radius: 10px; color: var(--success); background: var(--success-soft); font-family: var(--font-display); }
 .dashboard-dialog { max-width: min(720px, calc(100vw - 32px)); border-radius: 22px; }
 .dashboard-dialog .edit-form { gap: 18px; }
+.dashboard-dialog .edit-form,
+.dashboard-dialog .form-grid,
+.dashboard-dialog .form-grid > *,
+.dashboard-dialog .form-field,
+.dashboard-dialog .edit-form label { min-width: 0; }
+.dashboard-dialog .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.dashboard-dialog .form-select { width: 100%; min-width: 0; }
+.dashboard-dialog .form-select > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dashboard-dialog .form-section { border-radius: 14px; }
-.confirmation-dialog { max-width: min(450px, calc(100vw - 32px)); }
+.confirmation-dialog { max-width: min(480px, calc(100vw - 32px)); }
 .confirmation-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 20px; background: var(--accent); color: var(--primary); }
 .confirmation-dialog .dialog-close:disabled { pointer-events: none; }
+.dialog-overlay { animation-duration: 140ms; }
+.dashboard-dialog[data-state] { animation-duration: 160ms; }
+.dashboard-dialog .form-section { border-radius: 16px; background: color-mix(in oklch, var(--muted) 40%, var(--card)); }
+.dashboard-dialog .form-actions { gap: 12px; }
+.dashboard-dialog .form-actions > button { min-height: 44px; border-radius: 12px; }
+.confirmation-heading { display: flex; align-items: center; gap: 14px; padding-inline-end: 36px; }
+.confirmation-eyebrow { color: var(--primary); font-weight: 600; font-size: 13px; }
+.confirmation-dialog > h2 { border: none; padding-inline-start: 0; font-size: 22px; line-height: 1.7; }
+.confirmation-dialog > h2 + p { font-size: 14px; line-height: 1.9; padding-bottom: 10px; }
+.confirmation-dialog .form-actions { display: grid; grid-template-columns: 1fr 1fr; }
+.package-validity-note { display: grid; gap: 7px; grid-column: 1 / -1; line-height: 1.9; }
+.package-validity-note strong { color: var(--primary); }
+@media (max-width: 640px) {
+  .dashboard-dialog { padding: 26px 18px 20px; max-height: calc(100dvh - 24px); border-radius: 20px; }
+  .dashboard-dialog > h2 { font-size: 18px; }
+  .dashboard-dialog .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .confirmation-icon { width: 52px; height: 52px; border-radius: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-dialog[data-state], .dialog-overlay[data-state] { animation: none; transition: none; }
+}
 @keyframes action-spin { to { transform: rotate(360deg); } }
 .action-spinner { animation: action-spin 800ms linear infinite; }
 .speed-field { min-width: 0; gap: 8px; }

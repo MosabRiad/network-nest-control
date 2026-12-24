@@ -59,3 +59,9 @@
 - [x] Refresh account/package/batch readings every 3 seconds without router probes or blanking the page; full platform/routers refresh every 30 seconds.
 - [x] Verify polling, unchanged form state, hidden-page pause, no overlapping requests, desktop/phone navigation; 136 tests passed, 3 external database tests skipped. No per-second countdown added.
 - [ ] Apply this update on user VPS and verify latency with its real records and routers: no VPS access here.
+
+## Package-owned validity and dialogs (24 December 2026)
+- [x] New subscribers use package validity from first login, without manual end/trial overrides.
+- [x] Add bounded automatic conversion of old fixed-end accounts from actual first Accounting login, preserving usage and syncing RADIUS; deployment verification is listed below.
+- [x] Refine shared dialogs and confirmations; package expiry and desktop/mobile dialog checks pass locally, including pending-action protection.
+- [ ] Apply on user VPS and verify existing live sessions: no VPS access here.

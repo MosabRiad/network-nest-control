@@ -27,8 +27,8 @@ export function ActionConfirmation() {
   const close = () => { if (!running.current) setRequest(null); };
   return (
     <Dialog open={request !== null} onOpenChange={(open) => !open && close()}>
-      <DialogContent dir="rtl" className="confirmation-dialog" onEscapeKeyDown={(e) => busy && e.preventDefault()}>
-        <span className="confirmation-icon"><ShieldCheck size={30} /></span>
+      <DialogContent dir="rtl" className="confirmation-dialog" closeDisabled={busy} onEscapeKeyDown={(e) => busy && e.preventDefault()}>
+        <div className="confirmation-heading"><span className="confirmation-icon"><ShieldCheck size={30} /></span><span className="confirmation-eyebrow">تأكيد الإجراء</span></div>
         <DialogTitle>{request?.title}</DialogTitle>
         <DialogDescription>{request?.description}</DialogDescription>
         {error && <p className="form-error" role="alert">{error}</p>}

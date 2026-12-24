@@ -421,6 +421,16 @@ export function activatedExpiry(startedAt: string, validMinutes: number): string
   return new Date(stampMs(startedAt) + validMinutes * 60_000).toISOString().slice(0, 19);
 }
 
+/** Package validity runs from the actual first login, including time spent offline. */
+export function packageActivation(validMinutes: number, firstLogin: string | null, networkEnd: string) {
+  const end = firstLogin ? activatedExpiry(firstLogin, validMinutes) : networkEnd;
+  return {
+    firstUse: true,
+    startedAt: firstLogin,
+    expiresAt: expiryMs(end) < expiryMs(networkEnd) ? end : networkEnd,
+  };
+}
+
 /**
  * Seconds of validity that wait for the account's first login, null when the validity
  * already runs (a fixed end, or a card that was used).

@@ -73,6 +73,7 @@ import {
   networkSettingsError,
   type NetworkSettings,
   usedUp,
+  packageActivation,
   designError,
   generateCards,
   generateCommunity,
@@ -580,8 +581,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       const fresh = {
         batchId: null,
         lockMac: false,
-        firstUse: false,
-        startedAt: null,
+        ...packageActivation(packages.find((p) => p.id === input.packageId)?.validMinutes ?? 43_200, null, manager.expiresAt),
         onlineServerId: null,
         ip: null,
         usedBytes: 0,
@@ -592,7 +592,11 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       setSubscribers((list) =>
         input.id === null
           ? [{ ...input, ...fresh, id }, ...list]
-          : list.map((s) => (s.id === id ? { ...s, ...input, id } : s)),
+          : list.map((s) => (s.id === id ? { ...s, ...input, id, ...packageActivation(
+              packages.find((p) => p.id === input.packageId)?.validMinutes ?? 43_200,
+              s.startedAt ?? s.firstUsedAt, manager.expiresAt),
+              ...(s.firstUse && s.startedAt ? { expiresAt: s.expiresAt } : {}),
+            } : s)),
       );
       persist((fns) => fns.saveSubscriber({ data: input }), true);
       return null;

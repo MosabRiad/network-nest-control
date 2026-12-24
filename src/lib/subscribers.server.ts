@@ -16,6 +16,7 @@ import {
   sessionStale,
   usedUp,
   packageError,
+  packageActivation,
   pendingValidity,
   planAllows,
   radiusRows,
@@ -256,6 +257,7 @@ export async function loadNetworkData(
   scope: number | null,
 ): Promise<{ packages: Package[]; subscribers: Subscriber[]; batches: CardBatch[] }> {
   await healRouterChecks();
+  await convertPackageAccounts(scope);
   const sql = db();
   const packages = await sql<PackageRow[]>`
     select ${sql.unsafe(PACKAGE_COLUMNS)}
@@ -365,6 +367,45 @@ export async function firstUseReady(): Promise<boolean> {
   }
 }
 
+/** Convert once, in bounded batches. Never invent a fresh start for a used account. */
+async function convertPackageAccounts(scope: number | null): Promise<void> {
+  if (!(await firstUseReady())) return;
+  const sql = db();
+  let cursor = 0;
+  for (;;) {
+    const rows = await sql<{ id: number; manager_id: number; username: string; valid_minutes: number; network_end: string }[]>`
+      select s.id::int, s.manager_id::int, s.username, p.valid_minutes,
+        to_char(m.expires_at, 'YYYY-MM-DD') as network_end
+      from subscribers s join packages p on p.id = s.package_id
+      join managers m on m.id = s.manager_id
+      where not s.first_use and s.id > ${cursor}
+        and (${scope}::bigint is null or s.manager_id = ${scope})
+      order by s.id limit 500`;
+    if (rows.length === 0) return;
+    // Unlike optional usage readings, failure here aborts conversion rather than resetting activation.
+    const starts = await radiusDb()<{ username: string; at: string | null }[]>`
+      select username, to_char(min(acctstarttime) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at
+      from radacct where username = any(${rows.map((r) => r.username)}) group by username`;
+    const first = new Map(starts.map((r) => [r.username, r.at]));
+    const owners = new Map<number, number[]>();
+    for (const r of rows) {
+      const activation = packageActivation(r.valid_minutes, first.get(r.username) ?? null, r.network_end);
+      const changed = await sql`update subscribers set first_use = true,
+        started_at = ${activation.startedAt}, expires_at = ${activation.expiresAt}
+        where id = ${r.id} and not first_use returning id`;
+      if (changed.length) owners.set(r.manager_id, [...(owners.get(r.manager_id) ?? []), r.id]);
+      cursor = r.id;
+    }
+    for (const [owner, ids] of owners) {
+      if (!(await syncRadius(owner, ids))) {
+        // Leave these eligible for a retry after the RADIUS connection recovers.
+        await sql`update subscribers set first_use = false where id = any(${ids}::bigint[])`;
+        throw new Error(NOT_IN_RADIUS);
+      }
+    }
+  }
+}
+
 /**
  * Accounts whose validity waits for a first login: when FreeRADIUS has recorded that login,
  * its exact second and the end it gives are saved on the account. Returns the accounts changed.
@@ -446,6 +487,29 @@ export async function syncRadius(
     await radiusDb().begin(async (tx) => {
       const activations = new Map<string, { at: string; ends: string }>();
       if (ready) {
+        // Converted accounts already have an Accounting start: retain it under the same locks
+        // as the trigger, so another login cannot start their validity again.
+        for (const s of subscribers) {
+          const pkg = byId.get(s.packageId);
+          if (!s.firstUse || !pkg) continue;
+          await tx`insert into karty_first_use (username, valid_seconds, tz, not_after, started_at, ends_at)
+            values (${s.username}, ${pkg.validMinutes * 60}, ${serverZone()},
+              ${new Date(Math.min(expiryMs(network.expiresAt), expiryMs(s.expiresAt)))},
+              ${s.startedAt ? new Date(s.startedAt + 'Z') : null}, ${s.startedAt ? new Date(expiryMs(s.expiresAt)) : null})
+            on conflict (username) do update set started_at = excluded.started_at,
+              ends_at = excluded.ends_at, valid_seconds = excluded.valid_seconds,
+              not_after = excluded.not_after, tz = excluded.tz
+            where karty_first_use.started_at is null`;
+        }
+        // Capture a login that committed while the old account was being converted.
+        // The activation row lock serializes this with the Accounting trigger.
+        for (const part of chunks(names, 5000)) {
+          await tx`update karty_first_use f set started_at = h.at,
+            ends_at = least(h.at + f.valid_seconds * interval '1 second', coalesce(f.not_after, h.at + f.valid_seconds * interval '1 second'))
+            from (select username, min(acctstarttime) as at from radacct
+              where username = any(${part}) group by username) h
+            where f.username = h.username and f.started_at is null and h.at is not null`;
+        }
         for (const part of chunks(names, 5000)) {
           const rows = await tx<{ username: string; at: string | null; ends: string | null }[]>`
             select username, to_char(started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at,
@@ -708,6 +772,18 @@ export const saveSubscriber = (input: SubscriberInput) =>
         ? "الماك أدرس غير صحيح. مثال: AA:BB:CC:DD:EE:FF"
         : subscriberError({ ...input, mac }, [], packages, servers);
     if (problem) return problem;
+    const selected = await sql<{ valid_minutes: number; network_end: string }[]>`
+      select p.valid_minutes, to_char(m.expires_at, 'YYYY-MM-DD') as network_end
+      from packages p join managers m on m.id = p.manager_id
+      where p.id = ${input.packageId} and p.manager_id = ${input.managerId}`;
+    const pkg = selected[0];
+    if (!pkg) return "اختر الباقة.";
+    if (hasRadius() && !(await firstUseReady())) return "نفّذ تحديث إعدادات الريديس على الخادم أولاً بواسطة deploy/install.sh.";
+    const old = input.id === null ? undefined : (await readSubscribers(input.managerId, [input.id]))[0];
+    const recorded = old && !old.startedAt && hasRadius() ? await radiusDb()<{ at: string | null }[]>`
+      select to_char(min(acctstarttime) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at
+      from radacct where username = ${old.username}` : [];
+    const activation = packageActivation(pkg.valid_minutes, old?.startedAt ?? recorded[0]?.at ?? null, pkg.network_end);
     const row = {
       package_id: input.packageId,
       server_id: input.serverId,
@@ -717,7 +793,9 @@ export const saveSubscriber = (input: SubscriberInput) =>
       last_name: input.lastName.trim(),
       sessions: input.sessions,
       mac,
-      expires_at: input.expiresAt,
+      expires_at: old?.firstUse && old.startedAt ? old.expiresAt : activation.expiresAt,
+      first_use: true,
+      started_at: activation.startedAt,
       suspended: input.suspended,
       mobile: input.mobile.trim(),
       address: input.address.trim(),

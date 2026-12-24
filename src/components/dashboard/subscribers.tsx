@@ -29,7 +29,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Switch } from "@/components/ui/switch";
 import {
   SERVICE_LABEL,
   momentLabel,
@@ -474,10 +473,6 @@ export function SubscribersPage() {
                             <RefreshCw size={16} />
                             تجديد الباقة
                           </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => setQuick({ kind: "expiry", id: s.id })}>
-                            <Clock size={16} />
-                            تعديل تاريخ الانتهاء
-                          </DropdownMenuItem>
                           <DropdownMenuItem
                             onSelect={() =>
                               confirmAction(s.suspended ? "تشغيل الحساب" : "إيقاف الحساب", `الحساب ${s.username} — ${s.suspended ? "السماح بالدخول مجدداً" : "منع الدخول وفصل الجلسات المفتوحة"}.`, () => store.patchSubscribers([s.id], { suspended: !s.suspended }))
@@ -555,7 +550,7 @@ export function SubscribersPage() {
                       </div>
                     </td>
                     <td className="date-cell" dir="ltr">
-                      {expiryLabel(s.expiresAt, settings.timezone)}
+                      {s.firstUse && !s.startedAt ? "تبدأ من أول دخول" : expiryLabel(s.expiresAt, settings.timezone)}
                     </td>
                   </tr>
                 );
@@ -818,21 +813,12 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
   const isNew = start.id === null;
   const ownerView = session.user?.role === "manager" || session.label !== null;
   const now = isoNow();
-  const [trial, setTrial] = useState(false);
   const own = packages.filter((p) => p.managerId === draft.managerId);
   const routers = servers.filter((s) => s.managerId === draft.managerId);
   const set = (patch: Partial<SubscriberInput>) => setDraft((d) => ({ ...d, ...patch }));
-  const periodOf = (packageId: number) =>
-    packages.find((p) => p.id === packageId)?.validMinutes ?? 43_200;
+  const selectedPackage = packages.find((p) => p.id === draft.packageId);
   const pickPackage = (packageId: number, managerId = draft.managerId) => {
-    // A new subscriber's end follows the package; an existing one keeps his own.
-    set({
-      packageId,
-      managerId,
-      ...(isNew && !trial
-        ? { expiresAt: endFor(managers, managerId, now, periodOf(packageId), settings.timezone) }
-        : {}),
-    });
+    set({ packageId, managerId, expiresAt: managers.find((m) => m.id === managerId)?.expiresAt ?? draft.expiresAt });
   };
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -927,36 +913,11 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
                   { value: "stopped", label: "موقوف" },
                 ]}
               />
-              <div className="form-field">
-                <span>تاريخ ووقت الانتهاء</span>
-                <ExpiryInput
-                  label="تاريخ الانتهاء"
-                  value={draft.expiresAt}
-                  onChange={(expiresAt) => set({ expiresAt })}
-                />
+              <div className="package-validity-note info-box">
+                <strong>الصلاحية من الباقة: {durationLabel(selectedPackage?.validMinutes ?? 0)}</strong>
+                <span>تبدأ من أول دخول وتستمر حتى أثناء انقطاع الاتصال. وقت الاتصال: {timeLabel(selectedPackage?.timeMinutes ?? 0)}.</span>
               </div>
             </div>
-            {isNew && (
-              <div className="switch-row">
-                <span id="trial-label">
-                  تفعيل تجربة مجانية 3 أيام
-                  <small>ينتهي الاشتراك بعد ثلاثة أيام من الآن بدل مدة الباقة.</small>
-                </span>
-                <Switch
-                  dir="ltr"
-                  aria-labelledby="trial-label"
-                  checked={trial}
-                  onCheckedChange={(on) => {
-                    setTrial(on);
-                    set({
-                      expiresAt: on
-                        ? addMinutes(now, 3 * 1440)
-                        : endFor(managers, draft.managerId, now, periodOf(draft.packageId), settings.timezone),
-                    });
-                  }}
-                />
-              </div>
-            )}
           </fieldset>
           <fieldset className="form-section">
             <legend>الملف الشخصي</legend>
