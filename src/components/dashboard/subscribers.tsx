@@ -47,6 +47,10 @@ import {
   normalizeMac,
   renewalPreview,
   speedLabel,
+  atEndHour,
+  type Manager,
+  accountLeft,
+  leftLabel,
   subscriberState,
   subscriberStats,
   timeLabel,
@@ -138,6 +142,21 @@ function asInput(s: Subscriber): SubscriberInput {
   return rest;
 }
 
+/** A new period's end, moved to the hour the network ends its subscriptions at. */
+const endFor = (
+  managers: Manager[],
+  managerId: number,
+  from: string,
+  minutes: number,
+  timeZone: string,
+) =>
+  atEndHour(
+    addMinutes(from, minutes),
+    managers.find((m) => m.id === managerId)?.endHour,
+    timeZone,
+    minutes,
+  );
+
 type QuickKind = "renew" | "expiry" | "mac" | "package" | "usage";
 
 export function SubscribersPage() {
@@ -179,7 +198,9 @@ export function SubscribersPage() {
 
   const scope = own?.id ?? (network === "all" ? undefined : Number(network));
   // Cards have their own pages; this one is for the permanent Hotspot and PPPoE accounts.
-  const scoped = subscribers.filter((s) => scope === undefined || s.managerId === scope);
+  const scoped = subscribers.filter(
+    (s) => s.batchId === null && (scope === undefined || s.managerId === scope),
+  );
   const word = q.trim().toLowerCase();
   const rows = scoped.filter(
     (s) =>
@@ -209,7 +230,7 @@ export function SubscribersPage() {
       lastName: "",
       sessions: 1,
       mac: "",
-      expiresAt: addMinutes(today, first?.validMinutes ?? 43_200),
+      expiresAt: endFor(managers, managerId, today, first?.validMinutes ?? 43_200, settings.timezone),
       suspended: false,
       mobile: "",
       address: "",
@@ -424,7 +445,6 @@ export function SubscribersPage() {
                 const state = subscriberState(s, today);
                 const pkg = packageOf(s.packageId);
                 const label = `${s.firstName} ${s.lastName}`.trim();
-                const left = timeLeft(pkg, s.usedSeconds);
                 return (
                   <tr key={s.id}>
                     <td>
@@ -530,7 +550,7 @@ export function SubscribersPage() {
                       <div className="owner-cell">
                         <strong>{connectionTimeLabel(s.usedSeconds)}</strong>
                         <small>
-                          {left === null ? "بلا حد للوقت" : `المتبقي ${connectionTimeLabel(left)}`}
+                          المتبقي {leftLabel(accountLeft(s, pkg, today))}
                         </small>
                       </div>
                     </td>
@@ -635,7 +655,11 @@ function QuickEdit({
   // The first session FreeRADIUS recorded; a connected account has logged in even before that.
   const firstLogin =
     sub.startedAt ?? sub.firstUsedAt ?? (sub.onlineServerId !== null ? sub.lastLoginAt : null);
-  const renewal = renewalPreview(sub.expiresAt, pkg?.validMinutes ?? 43_200, isoNow());
+  const period = pkg?.validMinutes ?? 43_200;
+  const counted = renewalPreview(sub.expiresAt, period, isoNow());
+  // The network's own end hour, when it set one.
+  const hour = store.managers.find((m) => m.id === sub.managerId)?.endHour;
+  const renewal = { ...counted, to: atEndHour(counted.to, hour, settings.timezone, period) };
   const save = () => {
     if (kind === "renew") {
       store.patchSubscribers([sub.id], { expiresAt: renewal.to });
@@ -676,8 +700,10 @@ function QuickEdit({
               <dd dir="ltr">{formatBytes(sub.usedBytes)}</dd>
               <dt>وقت الاتصال المستخدم</dt>
               <dd dir="ltr">{connectionTimeLabel(sub.usedSeconds)}</dd>
-              <dt>المتبقي من الوقت</dt>
-              <dd dir="ltr">{left === null ? "بلا حد" : connectionTimeLabel(left)}</dd>
+              <dt>المتبقي من وقت الاتصال</dt>
+              <dd>{left === null ? "بلا حد" : connectionTimeLabel(left)}</dd>
+              <dt>المتبقي حتى التوقف</dt>
+              <dd>{leftLabel(accountLeft(sub, pkg, isoNow()))}</dd>
               <dt>أُضيف في</dt>
               <dd dir="ltr">{sub.createdAt}</dd>
               <dt>أول دخول</dt>
@@ -786,7 +812,7 @@ function QuickEdit({
 }
 
 function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: () => void }) {
-  const { managers, servers, packages, session, saveSubscriber } = useDemo();
+  const { managers, servers, packages, session, settings, saveSubscriber } = useDemo();
   const [draft, setDraft] = useState(start);
   const [error, setError] = useState<string | null>(null);
   const isNew = start.id === null;
@@ -803,7 +829,9 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
     set({
       packageId,
       managerId,
-      ...(isNew && !trial ? { expiresAt: addMinutes(now, periodOf(packageId)) } : {}),
+      ...(isNew && !trial
+        ? { expiresAt: endFor(managers, managerId, now, periodOf(packageId), settings.timezone) }
+        : {}),
     });
   };
   return (
@@ -916,7 +944,11 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
                   checked={trial}
                   onCheckedChange={(on) => {
                     setTrial(on);
-                    set({ expiresAt: addMinutes(now, on ? 3 * 1440 : periodOf(draft.packageId)) });
+                    set({
+                      expiresAt: on
+                        ? addMinutes(now, 3 * 1440)
+                        : endFor(managers, draft.managerId, now, periodOf(draft.packageId), settings.timezone),
+                    });
                   }}
                 />
               </div>

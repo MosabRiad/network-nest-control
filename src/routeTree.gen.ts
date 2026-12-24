@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BackupRouteImport } from './routes/backup'
+import { Route as CardCheckRouteImport } from './routes/card-check'
 import { Route as CardsRouteImport } from './routes/cards'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DashboardRouteImport } from './routes/dashboard'
@@ -39,6 +40,11 @@ const IndexRoute = IndexRouteImport.update({
 const BackupRoute = BackupRouteImport.update({
   id: '/backup',
   path: '/backup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CardCheckRoute = CardCheckRouteImport.update({
+  id: '/card-check',
+  path: '/card-check',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CardsRoute = CardsRouteImport.update({
@@ -140,6 +146,7 @@ const ApiDesignImageIdRoute = ApiDesignImageIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/backup': typeof BackupRoute
+  '/card-check': typeof CardCheckRoute
   '/cards': typeof CardsRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
@@ -163,6 +170,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/backup': typeof BackupRoute
+  '/card-check': typeof CardCheckRoute
   '/cards': typeof CardsRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
@@ -187,6 +195,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/backup': typeof BackupRoute
+  '/card-check': typeof CardCheckRoute
   '/cards': typeof CardsRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
@@ -212,6 +221,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/backup'
+    | '/card-check'
     | '/cards'
     | '/customers'
     | '/dashboard'
@@ -235,6 +245,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/backup'
+    | '/card-check'
     | '/cards'
     | '/customers'
     | '/dashboard'
@@ -258,6 +269,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/backup'
+    | '/card-check'
     | '/cards'
     | '/customers'
     | '/dashboard'
@@ -282,6 +294,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BackupRoute: typeof BackupRoute
+  CardCheckRoute: typeof CardCheckRoute
   CardsRoute: typeof CardsRoute
   CustomersRoute: typeof CustomersRoute
   DashboardRoute: typeof DashboardRoute
@@ -317,6 +330,13 @@ declare module '@tanstack/react-router' {
       path: '/backup'
       fullPath: '/backup'
       preLoaderRoute: typeof BackupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/card-check': {
+      id: '/card-check'
+      path: '/card-check'
+      fullPath: '/card-check'
+      preLoaderRoute: typeof CardCheckRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cards': {
@@ -458,6 +478,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BackupRoute: BackupRoute,
+  CardCheckRoute: CardCheckRoute,
   CardsRoute: CardsRoute,
   CustomersRoute: CustomersRoute,
   DashboardRoute: DashboardRoute,

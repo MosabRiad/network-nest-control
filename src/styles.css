@@ -5039,3 +5039,10 @@ td {
   margin-inline-start: 8px;
   color: var(--success);
 }
+
+/* A package speed: the typed value with its quick list beneath it. */
+.speed-field {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+}

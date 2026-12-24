@@ -10,7 +10,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { durationLabel, speedLabel, timeLabel } from "./rules";
+import { durationLabel, speedKbps, speedLabel, timeLabel } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo, type PackageDraft } from "./store";
 import { DurationInput, EmptyState, FormSelect, NumberInput } from "./ui";
@@ -197,26 +197,16 @@ export function PackagesPage() {
                 />
               </label>
               <div className="form-grid">
-                <label>
-                  سرعة التنزيل (ميجا)
-                  <NumberInput
-                    required
-                    min={0}
-                    dir="ltr"
-                    value={draft.downMbps}
-                    onChange={(v) => setDraft({ ...draft, downMbps: v })}
-                  />
-                </label>
-                <label>
-                  سرعة الرفع (ميجا)
-                  <NumberInput
-                    required
-                    min={0}
-                    dir="ltr"
-                    value={draft.upMbps}
-                    onChange={(v) => setDraft({ ...draft, upMbps: v })}
-                  />
-                </label>
+                <SpeedInput
+                  label="سرعة التنزيل"
+                  value={draft.downMbps}
+                  onChange={(downMbps) => setDraft({ ...draft, downMbps })}
+                />
+                <SpeedInput
+                  label="سرعة الرفع"
+                  value={draft.upMbps}
+                  onChange={(upMbps) => setDraft({ ...draft, upMbps })}
+                />
                 <DurationInput
                   label="الوقت (مدة الاتصال)"
                   value={draft.timeMinutes}
@@ -264,5 +254,44 @@ export function PackagesPage() {
         </DialogContent>
       </Dialog>
     </DashboardShell>
+  );
+}
+
+const QUICK_SPEEDS = Array.from({ length: 10 }, (_, i) => i + 1);
+
+/** A speed typed in kilobits, or picked from 1 to 10 megabits. */
+function SpeedInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (mbps: number) => void;
+}) {
+  const quick = QUICK_SPEEDS.includes(value) ? String(value) : "custom";
+  return (
+    <div className="form-field speed-field">
+      <label>
+        {label} (كيلوبت/ث)
+        <NumberInput
+          required
+          min={0}
+          max={10_000_000}
+          dir="ltr"
+          value={speedKbps(value)}
+          onChange={(kbps) => onChange(kbps / 1000)}
+        />
+      </label>
+      <FormSelect
+        label={`${label} — اختيار سريع`}
+        value={quick}
+        onChange={(v) => v !== "custom" && onChange(Number(v))}
+        options={[
+          { value: "custom", label: "سرعة أخرى (اكتبها بالكيلو)" },
+          ...QUICK_SPEEDS.map((m) => ({ value: String(m), label: `${m} ميجا` })),
+        ]}
+      />
+    </div>
   );
 }

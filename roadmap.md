@@ -32,8 +32,15 @@
 - MAC-login cards and subscriber password changes: not implemented.
 
 ## Network settings and card readings
-- [ ] Network-owned idle timeout, saved and synchronized for all accounts; remove package controls.
-- [ ] Enable SQL accounting safely, show learned MAC without locking ordinary accounts.
-- [ ] Globe for connected cards, readable time, automatic username without its caption.
-- [ ] Tests and browser checks.
-- [ ] User login rejection on VPS needs an affected username and actual RADIUS rejection trace; no VPS access here.
+- [x] Network-owned idle timeout; SQL accounting enabled by the setup script; learned MAC shown; globe for connected cards; readable time; automatic username.
+
+## Session end, limits and remaining settings (24 December 2026)
+- [x] FreeRADIUS answers the time left (Session-Timeout) so a session ends when time or validity runs out; verified on FreeRADIUS 3.2 with radclient.
+- [x] Router reports every 60 s (Acct-Interim-Interval); lost sessions closed; first-login validity uses the server clock when the router's is off.
+- [x] Ended cards (time or validity) move to Ended; first/last login shown; plan limit counts accounts connected now.
+- [x] Batch form: hotspot only, name 4-9 (6), password 2-6 (3), password hidden when equal to the name.
+- [x] 12-hour times, days in durations, remaining = earlier of validity and time, speeds in kilobits with a 1-10 M list.
+- [x] Network settings: subscription end hour, card deletion after validity/time; card check page; Arabic hotspot errors.txt.
+- [ ] User runs git pull + install.sh + update.sh on the VPS and opens the panel once: no VPS access from here.
+- [ ] Not built: per-second local countdown, per-reason Arabic messages from FreeRADIUS, status column in the monitoring log, coloured table columns (remaining/IP), refusing logins at the plan limit inside FreeRADIUS.
+- [ ] Network settings page not opened in a browser here (owner address is blocked in the dev server); its form has a unit test only.

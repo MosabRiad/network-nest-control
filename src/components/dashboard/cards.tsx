@@ -41,15 +41,17 @@ import {
   remainingLabel,
   sheetLayout,
   speedLabel,
+  accountLeft,
+  leftLabel,
+  USER_LENGTHS,
+  PASS_LENGTHS,
   timeLabel,
-  timeLeft,
   toCsv,
   type BatchInput,
   type CardBatch,
   type CardCharset,
   type CardState,
   type Package,
-  type ServiceType,
   type Subscriber,
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
@@ -738,7 +740,6 @@ function BatchCards({
             <tbody>
               {rows.map((c) => {
                 const state = cardState(c, today);
-                const left = timeLeft(pkg, c.usedSeconds);
                 return (
                   <tr key={c.id}>
                     <td dir="ltr" className="code-cell">
@@ -757,7 +758,7 @@ function BatchCards({
                       <div className="owner-cell">
                         <strong>{connectionTimeLabel(c.usedSeconds)}</strong>
                         <small>
-                          {left === null ? "بلا حد للوقت" : `المتبقي ${connectionTimeLabel(left)}`}
+                          المتبقي {leftLabel(accountLeft(c, pkg, isoNow()))}
                         </small>
                       </div>
                     </td>
@@ -881,7 +882,6 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
             <tbody>
               {rows.map((c) => {
                 const pkg = packages.find((p) => p.id === c.packageId);
-                const left = timeLeft(pkg, c.usedSeconds);
                 const batch = batches.find((b) => b.id === c.batchId);
                 return (
                   <tr key={c.id}>
@@ -911,7 +911,7 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
                       <div className="owner-cell">
                         <strong>{connectionTimeLabel(c.usedSeconds)}</strong>
                         <small>
-                          {left === null ? "بلا حد للوقت" : `المتبقي ${connectionTimeLabel(left)}`}
+                          المتبقي {leftLabel(accountLeft(c, pkg, isoNow()))}
                         </small>
                       </div>
                     </td>
@@ -944,9 +944,10 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
   );
 }
 
-const services: ServiceType[] = ["hotspot", "pppoe", "any"];
 /** A new card may wait this long for its first login: 12 months of 30 days. */
 const ACTIVATE_WITHIN = 12 * 43_200;
+const lengths = (range: { min: number; max: number }) =>
+  Array.from({ length: range.max - range.min + 1 }, (_, i) => range.min + i);
 
 function BatchForm({
   managerId,
@@ -972,8 +973,8 @@ function BatchForm({
     sessions: 1,
     count: 50,
     prefix: "",
-    userLength: 8,
-    passLength: 4,
+    userLength: USER_LENGTHS.start,
+    passLength: PASS_LENGTHS.start,
     charset: "digits",
     samePassword: false,
     fixedPassword: "",
@@ -1039,12 +1040,6 @@ function BatchForm({
               اسم الدفعة
               <input required value={draft.name} onChange={(e) => set({ name: e.target.value })} />
             </label>
-            <FormSelect
-              label="النوع"
-              value={draft.service}
-              onChange={(v) => set({ service: services.find((s) => s === v) ?? "hotspot" })}
-              options={services.map((s) => ({ value: s, label: SERVICE_LABEL[s] }))}
-            />
             <FormSelect
               label="الباقة"
               value={String(draft.packageId)}
@@ -1136,39 +1131,31 @@ function BatchForm({
                 { value: "mixed", label: "أحرف وأرقام" },
               ]}
             />
-            <label>
-              طول اسم المستخدم
-              <NumberInput
-                required
-                min={4}
-                max={16}
-                dir="ltr"
-                value={draft.userLength}
-                onChange={(v) => set({ userLength: v })}
+            <FormSelect
+              label="طول اسم المستخدم"
+              value={String(draft.userLength)}
+              onChange={(v) => set({ userLength: Number(v) })}
+              options={lengths(USER_LENGTHS).map((l) => ({ value: String(l), label: `${l} خانات` }))}
+            />
+            {!draft.samePassword && (
+              <FormSelect
+                label="طول كلمة المرور"
+                value={String(draft.passLength)}
+                onChange={(v) => set({ passLength: Number(v) })}
+                options={lengths(PASS_LENGTHS).map((l) => ({ value: String(l), label: `${l} خانات` }))}
               />
-            </label>
-            <label>
-              طول كلمة المرور
-              <NumberInput
-                required
-                min={4}
-                max={16}
-                dir="ltr"
-                disabled={draft.samePassword || draft.fixedPassword !== ""}
-                value={draft.passLength}
-                onChange={(v) => set({ passLength: v })}
-              />
-            </label>
-            <label>
-              باسورد ثابت لكل الكروت (اختياري)
-              <input
-                dir="ltr"
-                autoComplete="off"
-                disabled={draft.samePassword}
-                value={draft.fixedPassword}
-                onChange={(e) => set({ fixedPassword: e.target.value })}
-              />
-            </label>
+            )}
+            {!draft.samePassword && (
+              <label>
+                باسورد ثابت لكل الكروت (اختياري)
+                <input
+                  dir="ltr"
+                  autoComplete="off"
+                  value={draft.fixedPassword}
+                  onChange={(e) => set({ fixedPassword: e.target.value })}
+                />
+              </label>
+            )}
           </div>
           <div className="switch-row">
             <span id="same-password-label">
@@ -1179,9 +1166,14 @@ function BatchForm({
               dir="ltr"
               aria-labelledby="same-password-label"
               checked={draft.samePassword}
-              onCheckedChange={(samePassword) => set({ samePassword })}
+              onCheckedChange={(samePassword) => set({ samePassword, fixedPassword: "" })}
             />
           </div>
+          {draft.samePassword && (
+            <div className="info-box" data-testid="same-password-note">
+              كلمة السر هي نفسها اسم المستخدم، لذلك لا تُكتب كلمة مرور لهذه الدفعة.
+            </div>
+          )}
           <div className="switch-row">
             <span id="lock-mac-label">
               قفل الكرت على أول جهاز يستخدمه

@@ -81,7 +81,9 @@ describe("time and validity in minutes, hours, days and months", () => {
   it("shows and reads an end on the platform's own clock", () => {
     expect(toZone("2026-12-23T12:30", "Asia/Hebron")).toBe("2026-12-23T14:30");
     expect(fromZone("2026-12-23T14:30", "Asia/Hebron")).toBe("2026-12-23T12:30");
-    expect(expiryLabel("2026-12-23T12:30", "Asia/Hebron")).toBe("2026-12-23 14:30");
+    expect(expiryLabel("2026-12-23T12:30", "Asia/Hebron")).toBe("2026-12-23 2:30 PM");
+    expect(expiryLabel("2026-12-23T21:00", "Asia/Hebron")).toBe("2026-12-23 11:00 PM");
+    expect(expiryLabel("2026-12-23T22:05:09", "Asia/Hebron")).toBe("2026-12-24 12:05:09 AM");
     expect(expiryLabel("2026-12-23", "Asia/Hebron")).toBe("2026-12-23");
     // An unknown zone falls back to UTC instead of breaking the page.
     expect(toZone("2026-12-23T12:30", "Nowhere/Zone")).toBe("2026-12-23T12:30");

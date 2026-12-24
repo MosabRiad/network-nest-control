@@ -1,0 +1,20 @@
+# Karty Online - Arabic messages for the MikroTik hotspot login page.
+# Upload over the router's own file: Files > hotspot > errors.txt (keep the name).
+# The login page must be UTF-8: <meta charset="utf-8"> in login.html.
+
+internal-error = خطأ في النظام، حاول مرة أخرى ($(error-orig))
+config-error = خطأ في إعداد الشبكة، تواصل مع صاحب الشبكة ($(error-orig))
+not-logged-in = لم تسجّل الدخول بعد (العنوان $(ip))
+ippool-empty = لا يوجد عنوان متاح الآن، حاول بعد قليل
+shutting-down = الشبكة تُعيد التشغيل، حاول بعد قليل
+user-session-limit = هذه البطاقة مستخدمة الآن على جهاز آخر
+license-session-limit = وصلت الشبكة إلى أقصى عدد من المتصلين، حاول بعد قليل
+wrong-mac-username = اسم المستخدم ($(username)) لا يخص هذا الجهاز
+chap-missing = لم يرسل المتصفح بيانات الدخول، فعّل JavaScript وحاول مرة أخرى
+invalid-username = اسم المستخدم أو كلمة المرور غير صحيحة
+invalid-mac = هذه البطاقة مقفلة على جهاز آخر
+uptime-limit = انتهى وقت البطاقة
+traffic-limit = انتهت كمية البيانات لهذه البطاقة
+radius-timeout = خادم التحقق لا يستجيب، حاول بعد قليل
+auth-in-progress = جارٍ التحقق من بياناتك، انتظر قليلاً ثم حاول
+radius-reply = تعذّر الدخول: البطاقة غير صحيحة، أو انتهت صلاحيتها أو وقتها، أو تعمل الآن على جهاز آخر

@@ -82,9 +82,18 @@ export const signOut = createServerFn({ method: "POST" }).handler(async () => {
   return { ok: true };
 });
 
-export const saveNetworkIdle = createServerFn({ method: "POST" })
-  .inputValidator((d) => z.object({ idleMinutes: z.number().int().min(0).max(1440) }).parse(d))
-  .handler(({ data }) => hasDatabase() ? platform.saveNetworkIdle(data.idleMinutes) : offline());
+export const saveNetworkSettings = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        idleMinutes: z.number().int().min(0).max(1440),
+        endHour: z.number().int().min(0).max(23).nullable(),
+        cardDeleteDays: z.number().int().min(0).max(365),
+        cardQuotaDeleteDays: z.number().int().min(0).max(365),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => (hasDatabase() ? platform.saveNetworkSettings(data) : offline()));
 
 export const createManager = createServerFn({ method: "POST" })
   .inputValidator((d) =>
@@ -243,8 +252,8 @@ export const savePackage = createServerFn({ method: "POST" })
         id: id.nullable(),
         managerId: id,
         name: text(60),
-        downMbps: z.number().int().min(0).max(10_000),
-        upMbps: z.number().int().min(0).max(10_000),
+        downMbps: z.number().min(0).max(10_000),
+        upMbps: z.number().min(0).max(10_000),
         validMinutes: z.number().int().min(1).max(5_256_000),
         timeMinutes: z.number().int().min(0).max(5_256_000),
         idleMinutes: z.number().int().min(0).max(1440).default(0),
@@ -268,8 +277,8 @@ export const createBatch = createServerFn({ method: "POST" })
         sessions: z.number().int().min(1).max(50),
         count: z.number().int().min(1).max(1000),
         prefix: z.string().regex(/^[A-Za-z0-9._-]{0,12}$/),
-        userLength: z.number().int().min(4).max(16),
-        passLength: z.number().int().min(4).max(16),
+        userLength: z.number().int().min(4).max(9),
+        passLength: z.number().int().min(1).max(16),
         charset: z.enum(["digits", "mixed"]),
         samePassword: z.boolean(),
         fixedPassword: z.string().max(64),

@@ -11,6 +11,7 @@ import {
   isExpiry,
   isoNow,
   isoToday,
+  cardsToDelete,
   normalizeMac,
   sessionStale,
   usedUp,
@@ -109,7 +110,8 @@ const toBatch = (row: BatchRow): CardBatch => ({
   createdAt: row.created_at,
 });
 
-const PACKAGE_COLUMNS = `id::int as id, manager_id::int as manager_id, name, down_mbps, up_mbps,
+const PACKAGE_COLUMNS = `id::int as id, manager_id::int as manager_id, name,
+  down_mbps::float8 as down_mbps, up_mbps::float8 as up_mbps,
   valid_minutes, time_minutes, server_id::int as server_id, idle_minutes, price::text as price`;
 
 const SUBSCRIBER_COLUMNS = `s.id::int as id, s.manager_id::int as manager_id,
@@ -255,8 +257,52 @@ export async function loadNetworkData(
            price::text as price, to_char(created_at, 'YYYY-MM-DD') as created_at
     from card_batches where ${scope}::bigint is null or manager_id = ${scope} order by id desc`;
   await absorbFirstUse(scope);
-  const subscribers = await bindCardDevices(await addReadings(await readSubscribers(scope), scope));
+  const read = await bindCardDevices(await addReadings(await readSubscribers(scope), scope));
+  const gone = new Set(await deleteEndedCards(read, packages.map(toPackage), scope));
+  const subscribers = read.filter((s) => !gone.has(s.id));
   return { packages: packages.map(toPackage), subscribers, batches: batches.map(toBatch) };
+}
+
+/**
+ * Deletes the cards a network chose to drop some days after they ended (its own settings),
+ * from the panel and from FreeRADIUS. Returns the deleted accounts.
+ */
+async function deleteEndedCards(
+  list: Subscriber[],
+  packages: Package[],
+  scope: number | null,
+): Promise<number[]> {
+  try {
+    const sql = db();
+    const policies = await sql<{ id: number; ended: number; spent: number }[]>`
+      select id::int as id, card_delete_days as ended, card_quota_delete_days as spent
+      from managers
+      where (${scope}::bigint is null or id = ${scope})
+        and (card_delete_days > 0 or card_quota_delete_days > 0)`;
+    const byId = new Map(packages.map((p) => [p.id, p]));
+    const deleted: number[] = [];
+    for (const policy of policies) {
+      const cards = list
+        .filter((s) => s.managerId === policy.id && s.batchId !== null)
+        .map((s) => ({ ...s, timeUp: usedUp(s, byId.get(s.packageId)) }));
+      const ids = cardsToDelete(
+        cards,
+        { cardDeleteDays: policy.ended, cardQuotaDeleteDays: policy.spent },
+        Date.now(),
+      );
+      if (ids.length === 0) continue;
+      const names = cards.filter((c) => ids.includes(c.id)).map((c) => c.username);
+      await sql`delete from subscribers where id = any(${ids}::bigint[]) and batch_id is not null`;
+      await sql`insert into audit_log (actor, action, target)
+        values ('system', 'cards_deleted', ${`${policy.id}:${ids.length}`})`;
+      await syncRadius(policy.id, [], names);
+      deleted.push(...ids);
+    }
+    return deleted;
+  } catch (error) {
+    console.error("ended cards could not be deleted", error);
+    return [];
+  }
 }
 
 /**
@@ -982,7 +1028,8 @@ export async function lookupUsage(username: string, password: string): Promise<U
   const rows = await sql<
     (SubscriberRow & { down_mbps: number; up_mbps: number; time_minutes: number })[]
   >`
-    select ${sql.unsafe(SUBSCRIBER_COLUMNS)}, p.down_mbps, p.up_mbps, p.time_minutes
+    select ${sql.unsafe(SUBSCRIBER_COLUMNS)}, p.down_mbps::float8 as down_mbps,
+           p.up_mbps::float8 as up_mbps, p.time_minutes
     from subscribers s join packages p on p.id = s.package_id where s.username = ${username}`;
   const row = rows[0];
   if (!row || row.password !== password) {

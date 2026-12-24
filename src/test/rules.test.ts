@@ -454,7 +454,7 @@ describe("network subscribers", () => {
       { attribute: "Calling-Station-Id", op: "==", value: "AA:BB:CC:DD:EE:FF" },
     ]);
     // MikroTik wants upload first, then download.
-    expect(rows.reply.filter((r) => r.attribute !== "Acct-Interim-Interval")).toEqual([{ attribute: "Mikrotik-Rate-Limit", op: ":=", value: "2M/10M" }]);
+    expect(rows.reply.filter((r) => r.attribute !== "Acct-Interim-Interval")).toEqual([{ attribute: "Mikrotik-Rate-Limit", op: ":=", value: "2000k/10000k" }]);
   });
 
   it("ends every subscriber with the network's own account and rejects a stopped one", () => {

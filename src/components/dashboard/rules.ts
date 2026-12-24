@@ -73,7 +73,63 @@ export type Manager = {
   suspended: boolean;
   /** Network-wide idle disconnect in minutes, 0 disables it. */
   idleMinutes?: number;
+  /** Hour of the day (0-23, the platform's clock) every subscription ends at, null to leave ends as they are. */
+  endHour?: number | null;
+  /** Days after a card's validity ended that the card is deleted, 0 keeps it. */
+  cardDeleteDays?: number;
+  /** Days after the last login of a card whose connection time is used up that it is deleted, 0 keeps it. */
+  cardQuotaDeleteDays?: number;
 };
+
+/** What a network's owner decides for all of his accounts. */
+export type NetworkSettings = Required<
+  Pick<Manager, "idleMinutes" | "endHour" | "cardDeleteDays" | "cardQuotaDeleteDays">
+>;
+
+export const MAX_CARD_DELETE_DAYS = 365;
+
+export const networkSettingsOf = (manager: Manager | undefined): NetworkSettings => ({
+  idleMinutes: manager?.idleMinutes ?? 0,
+  endHour: manager?.endHour ?? null,
+  cardDeleteDays: manager?.cardDeleteDays ?? 0,
+  cardQuotaDeleteDays: manager?.cardQuotaDeleteDays ?? 0,
+});
+
+export function networkSettingsError(s: NetworkSettings): string | null {
+  const whole = (value: number, max: number) => Number.isInteger(value) && value >= 0 && value <= max;
+  if (!whole(s.idleMinutes, 1440)) return "مدة عدم الاستخدام من 0 إلى 1440 دقيقة.";
+  if (s.endHour !== null && !whole(s.endHour, 23)) return "ساعة انتهاء الاشتراك من 0 إلى 23.";
+  if (!whole(s.cardDeleteDays, MAX_CARD_DELETE_DAYS) || !whole(s.cardQuotaDeleteDays, MAX_CARD_DELETE_DAYS)) {
+    return `مدة حذف الكروت من 0 (بلا حذف) إلى ${MAX_CARD_DELETE_DAYS} يوماً.`;
+  }
+  return null;
+}
+
+/**
+ * Cards to delete now: `cardDeleteDays` after the validity ended, or `cardQuotaDeleteDays`
+ * after the last login of a card whose connection time is used up.
+ */
+export function cardsToDelete(
+  cards: Pick<Subscriber, "id" | "batchId" | "expiresAt" | "timeUp" | "lastLoginAt">[],
+  settings: Pick<NetworkSettings, "cardDeleteDays" | "cardQuotaDeleteDays">,
+  nowMs: number,
+): number[] {
+  const DAY_MS = 86_400_000;
+  return cards
+    .filter((card) => {
+      if (card.batchId === null) return false;
+      const ended =
+        settings.cardDeleteDays > 0 &&
+        expiryMs(card.expiresAt) + settings.cardDeleteDays * DAY_MS <= nowMs;
+      const spent =
+        settings.cardQuotaDeleteDays > 0 &&
+        card.timeUp === true &&
+        Boolean(card.lastLoginAt) &&
+        Date.parse(`${card.lastLoginAt}Z`) + settings.cardQuotaDeleteDays * DAY_MS <= nowMs;
+      return ended || spent;
+    })
+    .map((card) => card.id);
+}
 
 /** Labels the platform itself uses; a network can never take one. */
 export const RESERVED_SUBDOMAINS = [
@@ -161,6 +217,7 @@ const MANAGER_PATHS = [
   "/nas",
   "/settings",
   "/designs",
+  "/card-check",
   "/print",
 ];
 
@@ -301,14 +358,49 @@ export function durationLabel(minutes: number): string {
   return `${value.toLocaleString("en-US")} ${UNIT_LABEL[unit]}`;
 }
 
-/** Readable connection time, without rounding away remaining seconds. */
+/** Readable connection time, in days once it reaches one, without rounding away seconds. */
 export function connectionTimeLabel(seconds: number): string {
   const whole = Math.max(0, Math.floor(seconds));
-  const hours = Math.floor(whole / 3600);
+  const days = Math.floor(whole / 86_400);
+  const hours = Math.floor((whole % 86_400) / 3600);
   const minutes = Math.floor((whole % 3600) / 60);
   const rest = whole % 60;
-  return [hours ? `${hours} ساعة` : "", minutes ? `${minutes} دقيقة` : "",
+  return [days ? `${days} يوم` : "", hours ? `${hours} ساعة` : "", minutes ? `${minutes} دقيقة` : "",
     rest ? `${rest} ثانية` : ""].filter(Boolean).join(" و") || "0 دقيقة";
+}
+
+/**
+ * Seconds until an account stops: what is left of its validity or of its connection time,
+ * whichever ends first. Extra time never outlasts the validity.
+ */
+export function accountLeft(
+  sub: Pick<Subscriber, "expiresAt" | "usedSeconds"> & Partial<Pick<Subscriber, "firstUse" | "startedAt">>,
+  pkg: Pick<Package, "timeMinutes" | "validMinutes"> | undefined,
+  now: string,
+): number {
+  const validity =
+    pendingValidity(sub, pkg) ??
+    Math.max(0, Math.floor((expiryMs(sub.expiresAt) - stampMs(now)) / 1000));
+  const time = timeLeft(pkg, sub.usedSeconds);
+  return time === null ? validity : Math.min(time, validity);
+}
+
+/** "6 يوم و3 ساعة", "2 ساعة و10 دقيقة", "4 دقيقة و30 ثانية" or "انتهى": the two largest parts. */
+export function leftLabel(seconds: number): string {
+  const whole = Math.floor(seconds);
+  if (whole <= 0) return "انتهى";
+  const parts: [number, string][] = [
+    [Math.floor(whole / 86_400), "يوم"],
+    [Math.floor((whole % 86_400) / 3600), "ساعة"],
+    [Math.floor((whole % 3600) / 60), "دقيقة"],
+    [whole % 60, "ثانية"],
+  ];
+  const first = parts.findIndex(([value]) => value > 0);
+  return parts
+    .slice(first, first + 2)
+    .filter(([value]) => value > 0)
+    .map(([value, unit]) => `${value.toLocaleString("en-US")} ${unit}`)
+    .join(" و");
 }
 
 /** "3:05:00" for a count of seconds, hours first. */
@@ -713,7 +805,7 @@ export type Package = {
   id: number;
   managerId: number;
   name: string;
-  /** Mbps, 0 means no speed limit. */
+  /** Mbps (a fraction for speeds under 1000k), 0 means no speed limit. */
   downMbps: number;
   upMbps: number;
   /** Validity: length of one subscription period, in minutes (a month is 30 days). */
@@ -949,10 +1041,13 @@ export function packageError(pkg: Omit<Package, "id" | "managerId">): string | n
 /** "بلا حد" or "40 ساعة": the connection time a package allows. */
 export const timeLabel = (minutes: number) => (minutes === 0 ? "بلا حد" : durationLabel(minutes));
 
-/** "5M / 2M" as the subscriber sees it: download first. */
+/** A speed in kilobits per second, the unit the panel shows and the router is told. */
+export const speedKbps = (mbps: number) => Math.round(mbps * 1000);
+
+/** "5000k / 2000k" as the subscriber sees it: download first. */
 export function speedLabel(pkg: Pick<Package, "downMbps" | "upMbps">): string {
   if (pkg.downMbps === 0 && pkg.upMbps === 0) return "بلا حد";
-  return `${pkg.downMbps}M / ${pkg.upMbps}M`;
+  return `${speedKbps(pkg.downMbps)}k / ${speedKbps(pkg.upMbps)}k`;
 }
 
 export function formatBytes(bytes: number): string {
@@ -1086,7 +1181,7 @@ export function radiusRows(
     reply.push({
       attribute: "Mikrotik-Rate-Limit",
       op: ":=",
-      value: `${pkg.upMbps}M/${pkg.downMbps}M`,
+      value: `${speedKbps(pkg.upMbps)}k/${speedKbps(pkg.downMbps)}k`,
     });
   }
   return { check, reply, group };
@@ -1169,6 +1264,9 @@ export function batchCounts(cards: (Standing & Reading)[], now: string) {
 }
 
 export const MAX_BATCH_CARDS = 1000;
+/** Lengths a card's name and password may have, and the ones a new batch starts with. */
+export const USER_LENGTHS = { min: 4, max: 9, start: 6 } as const;
+export const PASS_LENGTHS = { min: 2, max: 6, start: 3 } as const;
 
 /** Arabic reason a batch cannot be generated, or null. */
 export function batchError(
@@ -1190,8 +1288,18 @@ export function batchError(
   if (!/^[A-Za-z0-9._-]{0,12}$/.test(input.prefix)) {
     return "البادئة حتى 12 حرفاً إنجليزياً أو رقماً، ويُسمح بـ . _ - فقط.";
   }
-  if (!whole(input.userLength, 4, 16)) return "طول اسم المستخدم من 4 إلى 16.";
-  if (!whole(input.passLength, 4, 16)) return "طول كلمة المرور من 4 إلى 16.";
+  // Cards are hotspot accounts only: users and broadband subscriptions are added by hand.
+  if (input.service !== "hotspot") return "البطاقات تعمل على الهوتسبوت فقط.";
+  if (!whole(input.userLength, USER_LENGTHS.min, USER_LENGTHS.max)) {
+    return `طول اسم المستخدم من ${USER_LENGTHS.min} إلى ${USER_LENGTHS.max}.`;
+  }
+  if (
+    !input.samePassword &&
+    !input.fixedPassword &&
+    !whole(input.passLength, PASS_LENGTHS.min, PASS_LENGTHS.max)
+  ) {
+    return `طول كلمة المرور من ${PASS_LENGTHS.min} إلى ${PASS_LENGTHS.max}.`;
+  }
   // Enough room that cards stay hard to guess and new names are easy to find.
   if (CARD_ALPHABET[input.charset].length ** input.userLength < input.count * 100) {
     return "طول اسم المستخدم قصير لهذا العدد من الكروت. زد الطول أو اختر أحرفاً وأرقاماً.";
@@ -1643,11 +1751,37 @@ function zoneClock(ms: number, timeZone: string, seconds = false): string {
   }
 }
 
+/** "2026-12-30T23:00" as the panel shows a time: "2026-12-30 11:00 PM". */
+export function twelveHour(clock: string): string {
+  const [day = "", time = ""] = clock.split("T");
+  const [hours = "0", ...rest] = time.split(":");
+  const hour = Number(hours);
+  return `${day} ${hour % 12 || 12}:${rest.join(":")} ${hour < 12 ? "AM" : "PM"}`;
+}
+
 /** An account's end as the platform's own clock shows it, for a date-and-time box. */
 export function toZone(expiresAt: string, timeZone: string): string {
   // A day-long end is shown as that day's last minute.
   return zoneClock(expiryMs(expiresAt) - (expiresAt.length === 10 ? 60_000 : 0), timeZone);
 }
+
+/**
+ * The same end moved to `endHour` o'clock of its own day on the platform's clock, so every
+ * subscription of a network stops at one known hour. Periods shorter than a day are left alone.
+ */
+export function atEndHour(
+  expiresAt: string,
+  endHour: number | null | undefined,
+  timeZone: string,
+  periodMinutes = 1440,
+): string {
+  if (endHour === null || endHour === undefined || periodMinutes < 1440) return expiresAt;
+  const day = toZone(expiresAt, timeZone).slice(0, 10);
+  return fromZone(`${day}T${String(endHour).padStart(2, "0")}:00`, timeZone);
+}
+
+/** "11:00 PM" for hour 23. */
+export const hourLabel = (hour: number) => `${hour % 12 || 12}:00 ${hour < 12 ? "AM" : "PM"}`;
 
 /** The UTC minute of a date and time typed on the platform's own clock. */
 export function fromZone(local: string, timeZone: string): string {
@@ -1660,12 +1794,12 @@ export function fromZone(local: string, timeZone: string): string {
 export function expiryLabel(expiresAt: string, timeZone: string): string {
   if (expiresAt.length === 10) return expiresAt;
   // An end counted from a first login is exact to the second, and shown so.
-  return zoneClock(expiryMs(expiresAt), timeZone, expiresAt.length === 19).replace("T", " ");
+  return twelveHour(zoneClock(expiryMs(expiresAt), timeZone, expiresAt.length === 19));
 }
 
 /** A moment (a first login) on the platform's own clock: "2026-12-23 14:18:45". */
 export function momentLabel(stamp: string, timeZone: string): string {
-  return zoneClock(stampMs(stamp), timeZone, stamp.length === 19).replace("T", " ");
+  return twelveHour(zoneClock(stampMs(stamp), timeZone, stamp.length === 19));
 }
 
 /** "3 يوم و4 ساعة", "25 دقيقة" or "انتهى": how long until an account ends. */
@@ -1707,6 +1841,7 @@ export const ACTION_LABEL: Record<string, string> = {
   server_keys_renewed: "توليد مفاتيح جديدة لسيرفر",
   plan_saved: "حفظ خطة",
   settings_saved: "حفظ إعدادات النظام",
+  cards_deleted: "حذف كروت منتهية تلقائياً",
   package_saved: "حفظ باقة",
   package_deleted: "حذف باقة",
   subscriber_created: "إضافة مشترك",

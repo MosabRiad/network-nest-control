@@ -24,6 +24,7 @@ import {
   Server,
   Settings2,
   ShieldCheck,
+  ScanSearch,
   Ticket,
   UserCog,
   Users,
@@ -46,6 +47,7 @@ type PlainPath =
   | "/managers"
   | "/servers"
   | "/designs"
+  | "/card-check"
   | "/packages"
   | "/plans"
   | "/monitor"
@@ -189,6 +191,7 @@ export function DashboardShell({
           icon: RadioTower,
           count: online(cards),
         },
+        { to: "/card-check", label: "فحص البطاقة", icon: ScanSearch },
         { to: "/designs", label: "التصميمات", icon: Palette, permission: "designs" },
       ],
     },

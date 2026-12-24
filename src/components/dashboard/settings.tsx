@@ -4,6 +4,7 @@ import { Check, DatabaseBackup, Link2, ShieldCheck, SlidersHorizontal } from "lu
 import { Switch } from "@/components/ui/switch";
 import type { PlatformSettings } from "./data";
 import { DashboardShell, PageHeading } from "./shell";
+import { hourLabel, MAX_CARD_DELETE_DAYS, networkSettingsOf } from "./rules";
 import { useDemo } from "./store";
 import { FormSelect, NumberInput, Tabs } from "./ui";
 
@@ -258,34 +259,121 @@ export function SettingsPage() {
   );
 }
 
+const END_HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+
 function NetworkSettings() {
-  const { managers, saveNetworkIdle } = useDemo();
+  const { managers, saveNetworkSettings } = useDemo();
   const owner = managers[0];
-  const [minutes, setMinutes] = useState(owner?.idleMinutes ?? 0);
+  const [draft, setDraft] = useState(networkSettingsOf(owner));
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  return <DashboardShell title="إعدادات النظام">
-    <PageHeading title="إعدادات النظام" description={`إعدادات ${owner?.network ?? "شبكتك"} لجميع المشتركين والكروت.`} />
-    <section className="panel settings-panel">
-      <form className="edit-form" onSubmit={async (e) => {
-        e.preventDefault(); setPending(true); setNotice(""); setError("");
-        try {
-          const result = await saveNetworkIdle(minutes);
-          if (result.ok) setNotice("تم حفظ إعدادات الشبكة."); else setError(result.error);
-        } catch { setError("تعذّر الاتصال بالخادم. أعد المحاولة."); }
-        finally { setPending(false); }
-      }}>
-        <label>فصل عند عدم الاستخدام (دقيقة)
-          <NumberInput required min={0} max={1440} dir="ltr" value={minutes}
-            onChange={(value) => { setMinutes(value); setNotice(""); }} />
-          <small className="field-hint">0 = بلا فصل. يقبل دقيقة واحدة ويُطبق على جميع مشتركي وكروت الشبكة.</small>
-        </label>
-        <div className="info-box">يُغلق الراوتر جلسة الجهاز عند توقف استخدام الإنترنت لهذه المدة. يصل التغيير للجلسات عند تسجيل الدخول التالي؛ لا يغير مدة اشتراك الحساب.</div>
-        <button className="primary-button" disabled={pending || !owner} type="submit"><Check size={17} />{pending ? "جارٍ الحفظ…" : "حفظ الإعدادات"}</button>
-        {notice && <p className="form-success" role="status">{notice}</p>}
-        {error && <p className="form-error" role="alert">{error}</p>}
-      </form>
-    </section>
-  </DashboardShell>;
+  const set = (patch: Partial<typeof draft>) => {
+    setDraft((d) => ({ ...d, ...patch }));
+    setNotice("");
+  };
+  return (
+    <DashboardShell title="إعدادات النظام">
+      <PageHeading
+        title="إعدادات النظام"
+        description={`إعدادات ${owner?.network ?? "شبكتك"} لجميع المشتركين والكروت.`}
+      />
+      <section className="panel settings-panel">
+        <form
+          className="edit-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setPending(true);
+            setNotice("");
+            setError("");
+            try {
+              const result = await saveNetworkSettings(draft);
+              if (result.ok) setNotice("تم حفظ إعدادات الشبكة.");
+              else setError(result.error);
+            } catch {
+              setError("تعذّر الاتصال بالخادم. أعد المحاولة.");
+            } finally {
+              setPending(false);
+            }
+          }}
+        >
+          <div className="form-grid">
+            <label>
+              فصل عند عدم الاستخدام (دقيقة)
+              <NumberInput
+                required
+                min={0}
+                max={1440}
+                dir="ltr"
+                value={draft.idleMinutes}
+                onChange={(idleMinutes) => set({ idleMinutes })}
+              />
+              <small className="field-hint">
+                0 = بلا فصل. يقبل دقيقة واحدة ويُطبق على جميع مشتركي وكروت الشبكة.
+              </small>
+            </label>
+            <div className="form-field">
+              <FormSelect
+                label="انتهاء اشتراك المشترك الساعة"
+                value={draft.endHour === null ? "none" : String(draft.endHour)}
+                onChange={(v) => set({ endHour: v === "none" ? null : Number(v) })}
+                options={[
+                  { value: "none", label: "بلا ساعة موحّدة" },
+                  ...END_HOURS.map((h) => ({ value: String(h), label: hourLabel(h) })),
+                ]}
+              />
+              <small className="field-hint">
+                عند إضافة مشترك أو تجديده ينتهي اشتراكه في هذه الساعة من يوم الانتهاء. لا يغيّر
+                الكروت ولا الاشتراكات الأقصر من يوم.
+              </small>
+            </div>
+            <label>
+              حذف الكرت بعد انتهاء صلاحيته (يوم)
+              <NumberInput
+                required
+                min={0}
+                max={MAX_CARD_DELETE_DAYS}
+                dir="ltr"
+                value={draft.cardDeleteDays}
+                onChange={(cardDeleteDays) => set({ cardDeleteDays })}
+              />
+              <small className="field-hint">0 = لا يُحذف. يُحذف الكرت نهائياً بعد هذه الأيام.</small>
+            </label>
+            <label>
+              حذف الكرت بعد انتهاء وقته (يوم)
+              <NumberInput
+                required
+                min={0}
+                max={MAX_CARD_DELETE_DAYS}
+                dir="ltr"
+                value={draft.cardQuotaDeleteDays}
+                onChange={(cardQuotaDeleteDays) => set({ cardQuotaDeleteDays })}
+              />
+              <small className="field-hint">
+                0 = لا يُحذف. تُحسب الأيام من آخر اتصال للكرت الذي استهلك وقته كله.
+              </small>
+            </label>
+          </div>
+          <div className="info-box">
+            يُغلق الراوتر جلسة الجهاز عند توقف استخدام الإنترنت للمدة المحددة. يصل التغيير
+            للجلسات عند تسجيل الدخول التالي؛ لا يغير مدة اشتراك الحساب.
+          </div>
+          <button className="primary-button" disabled={pending || !owner} type="submit">
+            <Check size={17} />
+            {pending ? "جارٍ الحفظ…" : "حفظ الإعدادات"}
+          </button>
+          {notice && (
+            <p className="form-success" role="status">
+              {notice}
+            </p>
+          )}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+        </form>
+      </section>
+    </DashboardShell>
+  );
 }

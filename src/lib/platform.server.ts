@@ -23,6 +23,8 @@ import {
   type Server,
   type ServerState,
   type SessionUser,
+  networkSettingsError,
+  type NetworkSettings,
 } from "@/components/dashboard/rules";
 import { endSession, readUser, requestIsAdmin, requestLabel, startSession } from "./auth.server";
 import { db, hasRadius, radiusDb } from "./db.server";
@@ -49,6 +51,9 @@ type ManagerRow = {
   expires_at: string;
   suspended: boolean;
   idle_minutes: number;
+  end_hour: number | null;
+  card_delete_days: number;
+  card_quota_delete_days: number;
 };
 type ServerRow = {
   id: number;
@@ -111,6 +116,9 @@ const toManager = (row: ManagerRow): Manager => ({
   expiresAt: row.expires_at,
   suspended: row.suspended,
   idleMinutes: row.idle_minutes,
+  endHour: row.end_hour,
+  cardDeleteDays: row.card_delete_days,
+  cardQuotaDeleteDays: row.card_quota_delete_days,
 });
 
 // Subscriber counts are filled in by the panel from the subscriber list. Router readings come
@@ -146,7 +154,8 @@ export async function loadData(user: SessionUser): Promise<PlatformData | null> 
   const scope = user.role === "manager" ? user.managerId : null;
   const managers = await sql<ManagerRow[]>`
     select id::int as id, name, username, network, subdomain, plan_id,
-           to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, idle_minutes
+           to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, idle_minutes,
+           end_hour::int as end_hour, card_delete_days, card_quota_delete_days
     from managers where ${scope}::bigint is null or id = ${scope} order by id`;
   if (scope !== null && managers.length === 0) return null;
   let servers: ServerRow[] = await sql<ServerRow[]>`
@@ -432,7 +441,8 @@ const addServer = (input: ServerInput) =>
     const sql = db();
     const managers = await sql<ManagerRow[]>`
       select id::int as id, name, username, network, subdomain, plan_id,
-             to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, idle_minutes
+             to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, idle_minutes,
+           end_hour::int as end_hour, card_delete_days, card_quota_delete_days
       from managers where id = ${input.managerId}`;
     const manager = managers[0];
     if (!manager) return "اختر المدير الذي يتبع له السيرفر.";
@@ -584,13 +594,15 @@ export const savePlan = (plan: Plan) =>
   });
 
 /** Only the signed-in network owner may change its own idle policy. */
-export async function saveNetworkIdle(idleMinutes: number): Promise<SaveResult> {
+export async function saveNetworkSettings(input: NetworkSettings): Promise<SaveResult> {
   const user = await readUser();
   if (user?.role !== "manager") return { ok: false, error: SIGNED_OUT };
-  if (!Number.isInteger(idleMinutes) || idleMinutes < 0 || idleMinutes > 1440)
-    return { ok: false, error: "مدة عدم الاستخدام من 0 إلى 1440 دقيقة." };
+  const problem = networkSettingsError(input);
+  if (problem) return { ok: false, error: problem };
   try {
-    const changed = await db()`update managers set idle_minutes = ${idleMinutes}
+    const changed = await db()`update managers set idle_minutes = ${input.idleMinutes},
+        end_hour = ${input.endHour}, card_delete_days = ${input.cardDeleteDays},
+        card_quota_delete_days = ${input.cardQuotaDeleteDays}
       where id = ${user.managerId} returning id`;
     if (changed.length === 0) return { ok: false, error: "الشبكة غير موجودة." };
     await audit(user.username, "settings_saved", String(user.managerId));

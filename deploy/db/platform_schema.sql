@@ -67,8 +67,8 @@ CREATE TABLE IF NOT EXISTS packages (
   id         bigserial PRIMARY KEY,
   manager_id bigint NOT NULL REFERENCES managers(id) ON DELETE CASCADE,
   name       text NOT NULL,
-  down_mbps  integer NOT NULL DEFAULT 0 CHECK (down_mbps >= 0),   -- 0 = no speed limit
-  up_mbps    integer NOT NULL DEFAULT 0 CHECK (up_mbps >= 0),
+  down_mbps  numeric(10,3) NOT NULL DEFAULT 0 CHECK (down_mbps >= 0),   -- 0 = no speed limit
+  up_mbps    numeric(10,3) NOT NULL DEFAULT 0 CHECK (up_mbps >= 0),
   days       integer NOT NULL CHECK (days BETWEEN 1 AND 3650),    -- one subscription period
   price      numeric(12,2) NOT NULL DEFAULT 0 CHECK (price >= 0),
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -163,6 +163,16 @@ ALTER TABLE packages ADD CONSTRAINT packages_idle_check CHECK (idle_minutes BETW
 ALTER TABLE managers ADD COLUMN IF NOT EXISTS idle_minutes integer NOT NULL DEFAULT 0;
 ALTER TABLE managers DROP CONSTRAINT IF EXISTS managers_idle_check;
 ALTER TABLE managers ADD CONSTRAINT managers_idle_check CHECK (idle_minutes BETWEEN 0 AND 1440);
+-- More network policy: the hour subscriptions end at, and when ended cards are deleted.
+ALTER TABLE managers ADD COLUMN IF NOT EXISTS end_hour smallint;
+ALTER TABLE managers ADD COLUMN IF NOT EXISTS card_delete_days integer NOT NULL DEFAULT 0;
+ALTER TABLE managers ADD COLUMN IF NOT EXISTS card_quota_delete_days integer NOT NULL DEFAULT 0;
+ALTER TABLE managers DROP CONSTRAINT IF EXISTS managers_policy_check;
+ALTER TABLE managers ADD CONSTRAINT managers_policy_check CHECK (
+  (end_hour IS NULL OR end_hour BETWEEN 0 AND 23)
+  AND card_delete_days BETWEEN 0 AND 365 AND card_quota_delete_days BETWEEN 0 AND 365);
+-- Speeds under 1000k: a package speed may be a fraction of a megabit.
+ALTER TABLE packages ALTER COLUMN down_mbps TYPE numeric(10,3), ALTER COLUMN up_mbps TYPE numeric(10,3);
 
 -- A subscription ends on a day it works through ('2027-01-10') or at an exact UTC minute
 -- ('2027-01-10T14:30'), so the column holds text.
