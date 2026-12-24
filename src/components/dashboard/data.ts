@@ -402,7 +402,7 @@ export const demoSettings: PlatformSettings = {
   ipsecSecret: "",
   radiusIp: "10.143.0.1",
   coaPort: 3799,
-  interim: "3m",
+  interim: "1m",
   defaultTunnel: "l2tp",
   sessionMinutes: 30,
   lockAfterAttempts: 5,

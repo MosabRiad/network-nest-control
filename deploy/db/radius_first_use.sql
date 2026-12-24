@@ -18,7 +18,11 @@ CREATE TABLE IF NOT EXISTS karty_first_use (
 CREATE OR REPLACE FUNCTION karty_first_use_start() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  first_login timestamptz := date_trunc('second', COALESCE(NEW.acctstarttime, now()));
+  -- The router's clock stamps the session; when it is wrong (no NTP, a wrong zone) the
+  -- validity would start hours off, so this server's own clock is used instead.
+  first_login timestamptz := date_trunc('second',
+    CASE WHEN NEW.acctstarttime IS NULL OR abs(extract(epoch FROM NEW.acctstarttime - now())) > 300
+         THEN now() ELSE NEW.acctstarttime END);
   account karty_first_use%ROWTYPE;
 BEGIN
   IF NEW.acctstarttime IS NULL THEN RETURN NEW; END IF;

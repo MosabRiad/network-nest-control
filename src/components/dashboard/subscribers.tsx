@@ -632,6 +632,9 @@ function QuickEdit({
   const pkg = packages.find((p) => p.id === sub.packageId);
   const state = subscriberState(sub, isoNow());
   const left = timeLeft(pkg, sub.usedSeconds);
+  // The first session FreeRADIUS recorded; a connected account has logged in even before that.
+  const firstLogin =
+    sub.startedAt ?? sub.firstUsedAt ?? (sub.onlineServerId !== null ? sub.lastLoginAt : null);
   const renewal = renewalPreview(sub.expiresAt, pkg?.validMinutes ?? 43_200, isoNow());
   const save = () => {
     if (kind === "renew") {
@@ -679,7 +682,11 @@ function QuickEdit({
               <dd dir="ltr">{sub.createdAt}</dd>
               <dt>أول دخول</dt>
               <dd dir="ltr">
-                {sub.startedAt ? momentLabel(sub.startedAt, settings.timezone) : "لم يدخل بعد"}
+                {firstLogin ? momentLabel(firstLogin, settings.timezone) : "لم يدخل بعد"}
+              </dd>
+              <dt>آخر دخول</dt>
+              <dd dir="ltr">
+                {sub.lastLoginAt ? momentLabel(sub.lastLoginAt, settings.timezone) : "—"}
               </dd>
               <dt>انتهاء الاشتراك</dt>
               <dd dir="ltr">{expiryLabel(sub.expiresAt, settings.timezone)}</dd>

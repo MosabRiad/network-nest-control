@@ -235,5 +235,5 @@ CREATE INDEX IF NOT EXISTS audit_log_login_idx ON audit_log (target, at) WHERE a
 
 INSERT INTO settings (key, value) VALUES
   ('platform', '{"name":"كرتي اونلاين","domain":"karty.tech","timezone":"Asia/Hebron"}'),
-  ('link', '{"vpnHost":"vpn.karty.tech","sstpPort":4443,"radiusIp":"10.143.0.1","coaPort":3799,"interim":"3m","defaultTunnel":"l2tp"}')
+  ('link', '{"vpnHost":"vpn.karty.tech","sstpPort":4443,"radiusIp":"10.143.0.1","coaPort":3799,"interim":"1m","defaultTunnel":"l2tp"}')
 ON CONFLICT (key) DO NOTHING;

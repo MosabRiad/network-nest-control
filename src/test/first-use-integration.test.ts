@@ -1,4 +1,5 @@
 // Optional integration against two isolated PostgreSQL test databases; never a production DB.
+import { radiusExpiration } from "@/components/dashboard/rules";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import postgres from "postgres";
 vi.mock("@/lib/auth.server", () => ({
@@ -35,15 +36,19 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
     clients.push(db(), radiusDb());
     expect(await firstUseReady()).toBe(true);
     expect(await syncRadius(1)).toBe(true);
-    await r`insert into radacct(acctsessionid,acctuniqueid,username,acctstarttime,nasipaddress,acctsessiontime,acctinputoctets,acctoutputoctets) values ('s1','u1','card1','2026-12-23T12:34:45Z','10.143.11.2',0,0,0)`;
+    // The router stamps the login two minutes ago: its clock agrees with the server's.
+    const second = (ms: number) => new Date(ms).toISOString().slice(0, 19);
+    const login = Math.floor(Date.now() / 1000) * 1000 - 120_000;
+    const [startedAt, endsAt] = [second(login), second(login + 3_600_000)];
+    await r`insert into radacct(acctsessionid,acctuniqueid,username,acctstarttime,nasipaddress,acctsessiontime,acctinputoctets,acctoutputoctets) values ('s1','u1','card1',${new Date(login)},'10.143.11.2',0,0,0)`;
     await p`update packages set valid_minutes = 120 where id = 1`;
     await loadNetworkData(1);
     const rows = await p<
       { started_at: string; expires_at: string }[]
     >`select started_at, expires_at from subscribers where id = 1`;
     expect(rows[0]).toMatchObject({
-      started_at: "2026-12-23T12:34:45",
-      expires_at: "2026-12-23T13:34:45",
+      started_at: startedAt,
+      expires_at: endsAt,
     });
     await p`update subscribers set suspended = true where id = 1`;
     expect(await syncRadius(1)).toBe(true);
@@ -51,29 +56,43 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
       { attribute: string; value: string }[]
     >`select attribute,value from radcheck where username = 'card1'`;
     expect(check).toContainEqual({ attribute: "Auth-Type", value: "Reject" });
-    expect(check).toContainEqual({ attribute: "Expiration", value: "Dec 23 2026 13:34:45" });
+    expect(check).toContainEqual({
+      attribute: "Expiration",
+      value: radiusExpiration(endsAt, -new Date(login).getTimezoneOffset()),
+    });
     const count = await r<
       { count: number }[]
     >`select count(*)::int as count from karty_first_use where username = 'card1' and started_at is not null`;
     expect(count[0]?.count).toBe(1);
-    await r`insert into radacct(acctsessionid,acctuniqueid,nasipaddress,username,acctstarttime) values('s2','u2','10.143.11.2','card1','2026-12-23T14:00:00Z')`;
+    await r`insert into radacct(acctsessionid,acctuniqueid,nasipaddress,username,acctstarttime) values('s2','u2','10.143.11.2','card1',${new Date(login + 60_000)})`;
     expect(
       (
         await r<
           { start: string }[]
         >`select to_char(started_at at time zone 'UTC','HH24:MI:SS') as start from karty_first_use where username = 'card1'`
       )[0]?.start,
-    ).toBe("12:34:45");
-    await r`insert into karty_first_use(username,valid_seconds,tz,not_after) values('card2',3600,'UTC','2026-12-23T13:00:00Z')`;
+    ).toBe(startedAt.slice(11));
+    // A card never outlives its network: the end stops at the network's own.
+    const networkEnd = login + 600_000;
+    await r`insert into karty_first_use(username,valid_seconds,tz,not_after) values('card2',3600,'UTC',${new Date(networkEnd)})`;
     await r`insert into radacct(acctsessionid,acctuniqueid,nasipaddress,username) values('s3','u3','10.143.11.2','card2')`;
-    await r`update radacct set acctstarttime = '2026-12-23T12:34:45Z' where username = 'card2'`;
+    await r`update radacct set acctstarttime = ${new Date(login)} where username = 'card2'`;
     expect(
       (
         await r<
           { ending: string }[]
         >`select to_char(ends_at at time zone 'UTC','HH24:MI:SS') as ending from karty_first_use where username = 'card2'`
       )[0]?.ending,
-    ).toBe("13:00:00");
+    ).toBe(second(networkEnd).slice(11));
+    // A router whose clock is two hours ahead: the validity starts on the server's clock.
+    await r`insert into karty_first_use(username,valid_seconds,tz) values('card3',300,'UTC')`;
+    await r`insert into radacct(acctsessionid,acctuniqueid,nasipaddress,username,acctstarttime) values('s4','u4','10.143.11.2','card3',${new Date(Date.now() + 7_200_000)})`;
+    const skew = await r<{ late: number; length: number }[]>`
+      select abs(extract(epoch from started_at - now()))::float8 as late,
+             extract(epoch from ends_at - started_at)::float8 as length
+      from karty_first_use where username = 'card3'`;
+    expect(skew[0]?.late).toBeLessThan(5);
+    expect(skew[0]?.length).toBe(300);
     await r`alter table radacct disable trigger karty_first_use_start`;
     expect(await firstUseReady()).toBe(false);
     await r`alter table radacct enable trigger karty_first_use_start`;

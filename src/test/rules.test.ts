@@ -396,12 +396,14 @@ describe("network subscribers", () => {
   it("counts each network from its own subscribers only", () => {
     const summary = managerSummary(manager, [plan], [server], list, today);
     expect(summary.subscribers).toBe(5);
-    expect(summary.active).toBe(3);
+    // The plan's limit counts who is connected now; three accounts may connect.
+    expect(summary.active).toBe(1);
+    expect(summary.working).toBe(3);
     expect(summary.online).toBe(1);
   });
 
   it("stops new subscribers at the plan limit while the network keeps running", () => {
-    const small = { ...plan, maxActiveSubscribers: 3 };
+    const small = { ...plan, maxActiveSubscribers: 1 };
     expect(managerSummary(manager, [small], [server], list, today).status.state).toBe("full");
   });
 
@@ -452,7 +454,7 @@ describe("network subscribers", () => {
       { attribute: "Calling-Station-Id", op: "==", value: "AA:BB:CC:DD:EE:FF" },
     ]);
     // MikroTik wants upload first, then download.
-    expect(rows.reply).toEqual([{ attribute: "Mikrotik-Rate-Limit", op: ":=", value: "2M/10M" }]);
+    expect(rows.reply.filter((r) => r.attribute !== "Acct-Interim-Interval")).toEqual([{ attribute: "Mikrotik-Rate-Limit", op: ":=", value: "2M/10M" }]);
   });
 
   it("ends every subscriber with the network's own account and rejects a stopped one", () => {
@@ -462,7 +464,7 @@ describe("network subscribers", () => {
     // Several routers: no NAS row of his own (FreeRADIUS cannot read a pattern there).
     expect(early.check.some((row) => row.attribute === "NAS-IP-Address")).toBe(false);
     expect(early.group).toBe(routerGroup(["10.143.11.3", "10.143.11.2"]).name);
-    expect(early.reply).toEqual([]);
+    expect(early.reply).toEqual([{ attribute: "Acct-Interim-Interval", op: ":=", value: "60" }]);
     const reject = { attribute: "Auth-Type", op: ":=", value: "Reject" };
     expect(early.check).not.toContainEqual(reject);
     expect(radiusRows(sub({ suspended: true }), undefined, network, ["10.143.11.2"]).check).toContainEqual(reject);

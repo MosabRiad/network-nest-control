@@ -14,6 +14,9 @@ describe("RADIUS accounting installer", () => {
       const site = join(root, "sites-enabled/default");
       writeFileSync(site, original);
       writeFileSync(join(root, "mods-available/sql"), "original sql\n");
+      const counter = join(root, "mods-available/sqlcounter");
+      const stock = "sqlcounter noresetcounter {\n\tcheck_name = Max-All-Session\n\tkey = User-Name\n}\n";
+      writeFileSync(counter, stock);
       writeFileSync(join(root, "env"), "RADIUS_DATABASE_URL=postgresql://test:dummy@localhost:5432/test\n");
       writeFileSync(join(root, "bin/check"), "#!/bin/sh\nexit ${FAIL_CHECK:-0}\n", { mode: 0o755 });
       writeFileSync(join(root, "bin/systemctl"), `#!/bin/sh\necho restart >> '${join(root, "restarts")}'\n`, { mode: 0o755 });
@@ -23,12 +26,18 @@ describe("RADIUS accounting installer", () => {
       const good = readFileSync(site, "utf8");
       expect(good).toMatch(/accounting \{\n\s*sql\n/);
       expect(good).toMatch(/post-auth \{\n\s*sql\n/);
+      // The time left goes to the router as the session's length, written once.
+      const timed = readFileSync(counter, "utf8");
+      expect(timed).toBe("sqlcounter noresetcounter {\n\tcheck_name = Max-All-Session\n\treply_name = Session-Timeout\n\tkey = User-Name\n}\n");
       run();
       expect(readFileSync(site, "utf8")).toBe(good);
+      expect(readFileSync(counter, "utf8")).toBe(timed);
       const restartCount = readFileSync(join(root, "restarts"), "utf8");
       writeFileSync(site, original);
       writeFileSync(join(root, "mods-available/sql"), "original sql\n");
+      writeFileSync(counter, stock);
       expect(() => run({ FAIL_CHECK: "1" })).toThrow();
+      expect(readFileSync(counter, "utf8")).toBe(stock);
       expect(readFileSync(site, "utf8")).toBe(original);
       expect(readFileSync(join(root, "mods-available/sql"), "utf8")).toBe("original sql\n");
       expect(readFileSync(join(root, "restarts"), "utf8")).toBe(restartCount);

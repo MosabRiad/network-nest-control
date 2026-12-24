@@ -2,7 +2,8 @@
 # Connects FreeRADIUS to radius_db the way Karty needs it, then proves the result loads:
 #   - the sql module with every table name and the stock queries (accounts, groups, routers);
 #   - open-session counting (devices per account) and the connection-time counter
-#     (Max-All-Session, which FreeRADIUS does not know until the counter is enabled).
+#     (Max-All-Session, which FreeRADIUS does not know until the counter is enabled), sent to
+#     the router as the session's length so it ends the moment the time runs out.
 # Safe to run again. A configuration FreeRADIUS refuses is rolled back to what was there.
 #   sudo karty-radius-setup
 set -euo pipefail
@@ -28,10 +29,13 @@ KEEP=$(mktemp -d)
 restore() {
   [[ -f $KEEP/sql ]] && cp -p "$KEEP/sql" "$SQL_FILE"
   cp -p "$KEEP/default" "$SITE"
+  cp -p "$KEEP/sqlcounter" "$COUNTER_FILE"
   [[ -e $KEEP/had-sql ]] || rm -f "$RADDB/mods-enabled/sql"
   [[ -e $KEEP/had-counter ]] || rm -f "$RADDB/mods-enabled/sqlcounter"
 }
 trap 'rm -rf "$KEEP"' EXIT
+COUNTER_FILE=$RADDB/mods-available/sqlcounter
+cp -p "$COUNTER_FILE" "$KEEP/sqlcounter"
 [[ -f $SQL_FILE ]] && cp -p "$SQL_FILE" "$KEEP/sql"
 cp -p "$SITE" "$KEEP/default"
 [[ -e $RADDB/mods-enabled/sql ]] && touch "$KEEP/had-sql"
@@ -82,6 +86,12 @@ chown "$OWNER" "$SQL_FILE"; chmod 640 "$SQL_FILE"
 ln -sfn ../mods-available/sql "$RADDB/mods-enabled/sql"
 ln -sfn ../mods-available/sqlcounter "$RADDB/mods-enabled/sqlcounter"
 chown -h "$OWNER" "$RADDB/mods-enabled/sql" "$RADDB/mods-enabled/sqlcounter"
+
+# Without a reply the time is checked at login only and an open session runs past it. With
+# it FreeRADIUS answers the time left, or the time to the account's end when that is nearer.
+sed -i '/^sqlcounter noresetcounter {/,/^}/ { /^[[:space:]]*reply_name[[:space:]]*=/d; s/^\([[:space:]]*\)check_name = Max-All-Session[[:space:]]*$/&\n\1reply_name = Session-Timeout/ }' "$COUNTER_FILE"
+grep -q 'reply_name = Session-Timeout' <(sed -n '/^sqlcounter noresetcounter {/,/^}/p' "$COUNTER_FILE") \
+  || { restore; echo "The noresetcounter block of $COUNTER_FILE is not the stock one; add 'reply_name = Session-Timeout' to it and run this again." >&2; exit 1; }
 
 in_section() { sed -n "/^$1 {/,/^}/p" "$SITE"; }
 in_section authorize | grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' \

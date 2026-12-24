@@ -69,6 +69,7 @@ import {
   backupError,
   batchError,
   countsAsSubscriber,
+  usedUp,
   designError,
   generateCards,
   generateCommunity,
@@ -273,9 +274,14 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   const [log, setLog] = useState<LogEntry[]>(demoLog);
   const [packages, setPackages] = useState(seed.packages);
   // Every account RADIUS knows: subscribers added by hand and generated cards.
-  const [accounts, setSubscribers] = useState(seed.subscribers);
+  const [savedAccounts, setSubscribers] = useState(seed.subscribers);
   const [batches, setBatches] = useState(seed.batches);
   const [designs, setDesigns] = useState(seed.designs);
+  // An account whose connection time is used up has ended, whatever its validity says.
+  const accounts = useMemo(() => {
+    const byId = new Map(packages.map((p) => [p.id, p]));
+    return savedAccounts.map((s) => ({ ...s, timeUp: usedUp(s, byId.get(s.packageId)) }));
+  }, [savedAccounts, packages]);
   const subscribers = useMemo(() => accounts.filter(countsAsSubscriber), [accounts]);
   const cards = useMemo(() => accounts.filter((s) => s.batchId !== null), [accounts]);
   const [settings, setSettings] = useState(seed.settings);

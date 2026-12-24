@@ -12,6 +12,8 @@ import {
   isoNow,
   isoToday,
   normalizeMac,
+  sessionStale,
+  usedUp,
   packageError,
   pendingValidity,
   planAllows,
@@ -172,16 +174,18 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
   try {
     const names = list.map((s) => s.username);
     const radius = radiusDb();
+    await closeLostSessions(names);
     const open = await radius<{ username: string; nas: string | null; ip: string | null }[]>`
       select username, host(nasipaddress) as nas, host(framedipaddress) as ip
       from radacct where acctstoptime is null and username = any(${names})`;
     const used = await radius<
-      { username: string; bytes: string; seconds: string; first: string | null }[]
+      { username: string; bytes: string; seconds: string; first: string | null; last: string | null }[]
     >`
       select username,
              sum(coalesce(acctinputoctets, 0) + coalesce(acctoutputoctets, 0))::text as bytes,
              sum(coalesce(acctsessiontime, 0))::text as seconds,
-             to_char(min(acctstarttime) at time zone 'UTC', 'YYYY-MM-DD') as first
+             to_char(min(acctstarttime) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as first,
+             to_char(max(acctstarttime) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as last
       from radacct where username = any(${names}) group by username`;
     const devices = await radius<{ username: string; mac: string }[]>`
       select distinct on (username) username, callingstationid as mac from radacct
@@ -205,6 +209,7 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
         usedBytes: Number(total?.bytes ?? 0),
         usedSeconds: Number(total?.seconds ?? 0),
         firstUsedAt: total?.first ?? null,
+        lastLoginAt: total?.last ?? null,
       };
     });
   } catch (error) {
@@ -212,6 +217,28 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
     console.error("radius_db readings failed", error);
     return list;
   }
+}
+
+/**
+ * Closes the open sessions of these accounts whose router stopped reporting them, so a device
+ * that left without a recorded stop is not shown as connected and does not hold its account's
+ * place. The session ends at its last report.
+ */
+async function closeLostSessions(names: string[]): Promise<void> {
+  const radius = radiusDb();
+  const open = await radius<{ id: string; start: number; update: number | null }[]>`
+    select radacctid::text as id, extract(epoch from acctstarttime)::float8 as start,
+           extract(epoch from acctupdatetime)::float8 as update
+    from radacct
+    where acctstoptime is null and acctstarttime is not null and username = any(${names})`;
+  const now = Date.now() / 1000;
+  const lost = open.filter((o) => sessionStale(o, now)).map((o) => o.id);
+  if (lost.length === 0) return;
+  await radius`
+    update radacct
+    set acctstoptime = greatest(acctstarttime, coalesce(acctupdatetime, acctstarttime)),
+        acctterminatecause = 'Lost-Carrier'
+    where acctstoptime is null and radacctid = any(${lost}::bigint[])`;
 }
 
 /** Packages and subscribers the account may see: one network for a manager. */
@@ -465,10 +492,16 @@ export async function healRouterChecks(): Promise<void> {
   try {
     const broken = await radiusDb()<{ username: string }[]>`
       select distinct username from radcheck where attribute = 'NAS-IP-Address' and op = '=~'`;
-    if (broken.length > 0) {
+    // Accounts written before sessions were reported every minute get the new reply too.
+    const quiet = await radiusDb()<{ username: string }[]>`
+      select distinct c.username from radcheck c
+      where not exists (select 1 from radreply r
+        where r.username = c.username and r.attribute = 'Acct-Interim-Interval')`;
+    const stale = [...broken, ...quiet].map((b) => b.username);
+    if (stale.length > 0) {
       const owners = await db()<{ id: number }[]>`
         select distinct manager_id::int as id from subscribers
-        where username = any(${broken.map((b) => b.username)})`;
+        where username = any(${stale})`;
       for (const owner of owners) if (!(await syncRadius(owner.id))) return;
     }
     healed = true;
@@ -673,11 +706,7 @@ async function newSubscriberBlock(managerId: number): Promise<string | null> {
   if (!manager) return "هذه الشبكة غير موجودة.";
   if (manager.suspended) return "أوقفت الإدارة هذه الشبكة، لا يمكن إضافة مشتركين.";
   if (manager.expires_at < today) return `انتهى اشتراك الشبكة بتاريخ ${manager.expires_at}.`;
-  const counted = await sql<{ n: number }[]>`
-    select count(*)::int as n from subscribers
-    where manager_id = ${managerId} and batch_id is null and not suspended
-      and left(expires_at, 10) >= ${today}`;
-  const active = (counted[0]?.n ?? 0) + (await usedCards(managerId, today));
+  const active = await onlineNow(managerId);
   const plan: Plan | undefined =
     manager.max_active === null
       ? undefined
@@ -689,23 +718,23 @@ async function newSubscriberBlock(managerId: number): Promise<string | null> {
           blockNewAtLimit: manager.block_new ?? true,
         };
   if (!canAddSubscriber(plan, active)) {
-    return `وصلت الشبكة إلى حد خطة «${plan?.name ?? ""}» (${plan?.maxActiveSubscribers ?? 0} مشترك نشط). المشتركون الحاليون يكملون، ولا يُضاف مشترك جديد حتى ترقية الخطة.`;
+    return `وصلت الشبكة إلى حد خطة «${plan?.name ?? ""}» (${plan?.maxActiveSubscribers ?? 0} متصل الآن). المشتركون الحاليون يكملون، ولا يُضاف مشترك جديد حتى ترقية الخطة أو نقص عدد المتصلين.`;
   }
   return null;
 }
 
-/** Working cards of the network that someone has connected with: these count as subscribers. */
-async function usedCards(managerId: number, today: string): Promise<number> {
+/** Accounts of the network connected now: what a plan's limit counts. */
+async function onlineNow(managerId: number): Promise<number> {
   if (!hasRadius()) return 0;
-  const cards = await db()<{ username: string }[]>`
-    select username from subscribers
-    where manager_id = ${managerId} and batch_id is not null and not suspended
-      and left(expires_at, 10) >= ${today}`;
-  if (cards.length === 0) return 0;
-  const used = await radiusDb()<{ n: number }[]>`
+  const own = await db()<{ username: string }[]>`
+    select username from subscribers where manager_id = ${managerId}`;
+  if (own.length === 0) return 0;
+  const names = own.map((o) => o.username);
+  await closeLostSessions(names);
+  const open = await radiusDb()<{ n: number }[]>`
     select count(distinct username)::int as n from radacct
-    where username = any(${cards.map((c) => c.username)})`;
-  return used[0]?.n ?? 0;
+    where acctstoptime is null and username = any(${names})`;
+  return open[0]?.n ?? 0;
 }
 
 /** Generates a batch of cards: each card is an account FreeRADIUS accepts at once. */
@@ -950,16 +979,19 @@ export async function lookupUsage(username: string, password: string): Promise<U
   if ((failed[0]?.n ?? 0) >= 5) {
     return { ok: false, error: "محاولات كثيرة خاطئة. حاول مرة أخرى بعد 15 دقيقة." };
   }
-  const rows = await sql<(SubscriberRow & { down_mbps: number; up_mbps: number })[]>`
-    select ${sql.unsafe(SUBSCRIBER_COLUMNS)}, p.down_mbps, p.up_mbps
+  const rows = await sql<
+    (SubscriberRow & { down_mbps: number; up_mbps: number; time_minutes: number })[]
+  >`
+    select ${sql.unsafe(SUBSCRIBER_COLUMNS)}, p.down_mbps, p.up_mbps, p.time_minutes
     from subscribers s join packages p on p.id = s.package_id where s.username = ${username}`;
   const row = rows[0];
   if (!row || row.password !== password) {
     await sql`insert into audit_log (actor, action, target) values (${username}, 'usage_failed', ${key})`;
     return { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." };
   }
-  const [sub] = await addReadings([toSubscriber(row)], row.manager_id);
-  if (!sub) return { ok: false, error: "تعذّرت قراءة الحساب." };
+  const [read] = await addReadings([toSubscriber(row)], row.manager_id);
+  if (!read) return { ok: false, error: "تعذّرت قراءة الحساب." };
+  const sub = { ...read, timeUp: usedUp(read, { timeMinutes: row.time_minutes }) };
   return {
     ok: true,
     name: `${sub.firstName} ${sub.lastName}`.trim(),

@@ -411,13 +411,16 @@ export function radiusStatus(
     return {
       state: "full",
       label: "يعمل — لا يقبل مشتركين جدد",
-      reason: `وصل عدد المشتركين النشطين إلى ${activeSubscribers} من ${plan.maxActiveSubscribers} في خطة «${plan.name}». المشتركون الحاليون يكملون، ولا يُقبل مشترك جديد حتى ترقية الخطة أو نقص العدد.`,
+      reason: `وصل عدد المتصلين الآن إلى ${activeSubscribers} من ${plan.maxActiveSubscribers} في خطة «${plan.name}». المشتركون الحاليون يكملون، ولا يُقبل مشترك جديد حتى ترقية الخطة أو نقص عدد المتصلين.`,
     };
   }
   return { state: "running", label: "يعمل", reason: "ريديس هذه الشبكة يعمل بشكل طبيعي." };
 }
 
-/** New subscribers are refused once a network reaches its plan limit. */
+/**
+ * New subscribers are refused once a network reaches its plan limit. The limit counts the
+ * accounts connected now, not the accounts that exist.
+ */
 export function canAddSubscriber(plan: Plan | undefined, activeSubscribers: number): boolean {
   if (!plan || !plan.blockNewAtLimit || plan.maxActiveSubscribers === 0) return true;
   return activeSubscribers < plan.maxActiveSubscribers;
@@ -439,9 +442,12 @@ export function managerSummary(
     plan,
     servers: servers.filter((s) => s.managerId === manager.id),
     subscribers: stats.total,
-    active: stats.active,
+    /** What the plan's limit counts: accounts connected now. */
+    active: stats.online,
+    /** Accounts that may connect: neither ended nor stopped. */
+    working: stats.active,
     online: stats.online,
-    status: radiusStatus(manager, plan, stats.active, today),
+    status: radiusStatus(manager, plan, stats.online, today),
   };
 }
 
@@ -765,8 +771,12 @@ export type Subscriber = {
   usedBytes: number;
   /** Connection time FreeRADIUS has recorded, in seconds. */
   usedSeconds: number;
-  /** ISO date of the first connection, null when never connected. */
+  /** The first connection, to the second when FreeRADIUS recorded it; null when never connected. */
   firstUsedAt: string | null;
+  /** The start of the latest session (UTC second), null when never connected. */
+  lastLoginAt?: string | null;
+  /** The package's connection time is used up: the account works no more until renewed. */
+  timeUp?: boolean;
 };
 
 export type SubscriberState = "online" | "offline" | "expired" | "suspended";
@@ -778,11 +788,18 @@ export const SUBSCRIBER_STATE_LABEL: Record<SubscriberState, string> = {
   suspended: "موقوف",
 };
 
-type Standing = Pick<Subscriber, "suspended" | "expiresAt" | "onlineServerId">;
+type Standing = Pick<Subscriber, "suspended" | "expiresAt" | "onlineServerId"> &
+  Partial<Pick<Subscriber, "timeUp">>;
+
+/** An account ends when its validity passes or its connection time is used up, whichever is first. */
+export const usedUp = (
+  sub: Pick<Subscriber, "usedSeconds">,
+  pkg: Pick<Package, "timeMinutes"> | undefined,
+) => timeLeft(pkg, sub.usedSeconds) === 0;
 
 export function subscriberState(s: Standing, today: string): SubscriberState {
   if (s.suspended) return "suspended";
-  if (isExpired(s.expiresAt, today)) return "expired";
+  if (isExpired(s.expiresAt, today) || s.timeUp) return "expired";
   return s.onlineServerId === null ? "offline" : "online";
 }
 
@@ -946,6 +963,26 @@ export function formatBytes(bytes: number): string {
 
 export type RadiusRow = { attribute: string; op: string; value: string };
 
+/** How often a router reports an open session to FreeRADIUS. */
+export const INTERIM_SECONDS = 60;
+/** A session silent for this long after it had been reporting is closed as lost. */
+export const STALE_SECONDS = 10 * 60;
+/** A session that never reported at all is closed after this long. */
+export const SILENT_SECONDS = 24 * 3600;
+
+/**
+ * An open session whose router stopped reporting it (power cut, restart, lost link): the
+ * device is gone although no stop was recorded. Times are epoch seconds.
+ */
+export function sessionStale(
+  session: { start: number; update: number | null },
+  now: number,
+): boolean {
+  const last = Math.max(session.start, session.update ?? 0);
+  const reported = session.update !== null && session.update > session.start;
+  return now - last > (reported ? STALE_SECONDS : SILENT_SECONDS);
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /**
@@ -1040,6 +1077,9 @@ export function radiusRows(
   if (network.idleMinutes) {
     reply.push({ attribute: "Idle-Timeout", op: ":=", value: String(network.idleMinutes * 60) });
   }
+  // The router reports the session every minute: usage is current, and a session that stops
+  // reporting is known to be gone.
+  reply.push({ attribute: "Acct-Interim-Interval", op: ":=", value: String(INTERIM_SECONDS) });
   if (sub.staticIp) reply.push({ attribute: "Framed-IP-Address", op: ":=", value: sub.staticIp });
   if (pkg && (pkg.downMbps > 0 || pkg.upMbps > 0)) {
     // MikroTik reads rx/tx from the router's side: upload first, then download.
@@ -1220,7 +1260,7 @@ export const CARD_STATE_LABEL: Record<CardState, string> = {
 
 export function cardState(s: Standing & Reading, today: string): CardState {
   if (s.suspended) return "suspended";
-  if (isExpired(s.expiresAt, today)) return "expired";
+  if (isExpired(s.expiresAt, today) || s.timeUp) return "expired";
   return cardUsed(s) ? "used" : "new";
 }
 
@@ -1551,7 +1591,10 @@ export function cardPeriodStats(
   period: Period,
   now: string,
 ) {
-  const inside = (day: string | null) => day !== null && day >= period.from && day <= period.to;
+  const inside = (stamp: string | null) => {
+    const day = stamp?.slice(0, 10);
+    return day !== undefined && day >= period.from && day <= period.to;
+  };
   const stats = { generated: 0, activated: 0, online: 0, working: 0, expired: 0, available: 0 };
   for (const card of cards) {
     const state = cardState(card, now);

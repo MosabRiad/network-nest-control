@@ -15,7 +15,7 @@ beforeEach(() => { state.save.mockClear(); state.save.mockResolvedValue({ ok: tr
 describe("owner settings form", () => {
   it("sends the entered network idle minutes and confirms only a successful save", async () => {
     render(<SettingsPage />);
-    fireEvent.change(screen.getByLabelText("فصل عند عدم الاستخدام (دقيقة)"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText(/فصل عند عدم الاستخدام/), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "حفظ الإعدادات" }));
     await waitFor(() => expect(state.save).toHaveBeenCalledWith(3));
     await screen.findByRole("status");
