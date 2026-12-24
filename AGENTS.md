@@ -52,6 +52,6 @@ use the editor.
 - FreeRADIUS's own configuration is written and verified by `deploy/scripts/karty-radius-setup` (run by `install.sh`), not by hand: a partial `sql` module or a missing `noresetcounter` loads silently and then refuses every account.
 
 - Idle disconnect is a network-owner policy on `managers.idle_minutes`, synchronized for every account; keep observed device MAC separate from the authentication lock so reading usage never restricts an ordinary account.
-- A session's length comes from FreeRADIUS itself (`reply_name = Session-Timeout` on `noresetcounter`, capped by `expiration`), never from a panel job: the panel may be closed when an account runs out. Every account also carries `Acct-Interim-Interval`, and `sessionStale` closes sessions whose router stopped reporting.
-- An account ends at its validity or when its time is used up (`timeUp`, derived in the store and on the server from the package); states never read the package elsewhere. A plan's limit counts accounts connected now.
-- Package speeds stay Mbps in records (a fraction allowed) and are shown and sent to the router in kilobits (`speedKbps`), so old packages need no conversion.
+- A session's length comes from FreeRADIUS (`reply_name = Session-Timeout` on `noresetcounter`, capped by `expiration`), never a panel job; accounts carry `Acct-Interim-Interval` and `sessionStale` closes silent sessions.
+- An account ends at its validity or when its time is used up (`timeUp`, derived once in the store/server); a plan's limit counts accounts connected now.
+- Package speeds stay Mbps in records (fractions allowed), shown and sent in kilobits (`speedKbps`): old packages need no conversion.
