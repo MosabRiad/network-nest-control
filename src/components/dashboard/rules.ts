@@ -14,14 +14,7 @@ export type Plan = {
   permissions?: Partial<Record<PlanPermission, boolean>>;
 };
 
-export const PLAN_PERMISSIONS = [
-  "disconnect",
-  "cards",
-  "deleteAccounts",
-  "packages",
-  "designs",
-  "nas",
-] as const;
+export const PLAN_PERMISSIONS = ["disconnect", "cards", "deleteAccounts", "packages", "designs", "nas"] as const;
 export type PlanPermission = (typeof PLAN_PERMISSIONS)[number];
 
 export const PERMISSION_LABEL: Record<PlanPermission, { name: string; detail: string }> = {
@@ -118,9 +111,7 @@ export function cardsToDelete(
   return cards
     .filter((card) => {
       if (card.batchId === null) return false;
-      const ended =
-        settings.cardDeleteDays > 0 &&
-        expiryMs(card.expiresAt) + settings.cardDeleteDays * DAY_MS <= nowMs;
+      const ended = settings.cardDeleteDays > 0 && expiryMs(card.expiresAt) + settings.cardDeleteDays * DAY_MS <= nowMs;
       const spent =
         settings.cardQuotaDeleteDays > 0 &&
         card.timeUp === true &&
@@ -132,18 +123,7 @@ export function cardsToDelete(
 }
 
 /** Labels the platform itself uses; a network can never take one. */
-export const RESERVED_SUBDOMAINS = [
-  "www",
-  "vpn",
-  "api",
-  "admin",
-  "app",
-  "panel",
-  "mail",
-  "radius",
-  "ns1",
-  "ns2",
-];
+export const RESERVED_SUBDOMAINS = ["www", "vpn", "api", "admin", "app", "panel", "mail", "radius", "ns1", "ns2"];
 
 export const normalizeSubdomain = (value: string) => value.trim().toLowerCase();
 
@@ -189,9 +169,7 @@ export const ADMIN_LABEL = "admin";
  */
 export function isAdminHost(host: string, domain: string): boolean {
   const name = (host.split(":")[0] ?? "").toLowerCase();
-  return (
-    name === `${ADMIN_LABEL}.${domain.toLowerCase()}` || name === "localhost" || name === "127.0.0.1"
-  );
+  return name === `${ADMIN_LABEL}.${domain.toLowerCase()}` || name === "localhost" || name === "127.0.0.1";
 }
 
 /** Run on the VPS so Caddy serves the network's address with its own certificate. */
@@ -199,8 +177,7 @@ export const subdomainCommand = (label: string) => `sudo karty-add-subdomain ${l
 
 /** The signed-in account. A manager belongs to one network and its address. */
 export type SessionUser =
-  | { role: "admin"; username: string }
-  | { role: "manager"; username: string; managerId: number; subdomain: string };
+  { role: "admin"; username: string } | { role: "manager"; username: string; managerId: number; subdomain: string };
 
 export type AppPath = "/" | "/login" | "/dashboard" | "/customers";
 
@@ -234,11 +211,7 @@ export function accessRedirect(visit: {
   path: string;
 }): AppPath | null {
   const path = visit.path.length > 1 ? visit.path.replace(/\/+$/, "") : visit.path;
-  const home: AppPath | null = !visit.user
-    ? null
-    : visit.user.role === "admin"
-      ? "/dashboard"
-      : "/customers";
+  const home: AppPath | null = !visit.user ? null : visit.user.role === "admin" ? "/dashboard" : "/customers";
   // A network's or the administration's address never shows the platform's home page.
   if (path === "/") return visit.label || visit.admin ? (home ?? "/login") : null;
   if (!visit.guarded) return null;
@@ -365,8 +338,16 @@ export function connectionTimeLabel(seconds: number): string {
   const hours = Math.floor((whole % 86_400) / 3600);
   const minutes = Math.floor((whole % 3600) / 60);
   const rest = whole % 60;
-  return [days ? `${days} يوم` : "", hours ? `${hours} ساعة` : "", minutes ? `${minutes} دقيقة` : "",
-    rest ? `${rest} ثانية` : ""].filter(Boolean).join(" و") || "0 دقيقة";
+  return (
+    [
+      days ? `${days} يوم` : "",
+      hours ? `${hours} ساعة` : "",
+      minutes ? `${minutes} دقيقة` : "",
+      rest ? `${rest} ثانية` : "",
+    ]
+      .filter(Boolean)
+      .join(" و") || "0 دقيقة"
+  );
 }
 
 /**
@@ -379,8 +360,7 @@ export function accountLeft(
   now: string,
 ): number {
   const validity =
-    pendingValidity(sub, pkg) ??
-    Math.max(0, Math.floor((expiryMs(sub.expiresAt) - stampMs(now)) / 1000));
+    pendingValidity(sub, pkg) ?? Math.max(0, Math.floor((expiryMs(sub.expiresAt) - stampMs(now)) / 1000));
   const time = timeLeft(pkg, sub.usedSeconds);
   return time === null ? validity : Math.min(time, validity);
 }
@@ -429,9 +409,7 @@ export function expiryMs(expiresAt: string): number {
 
 /** The instant a day, minute or second stamp names; a day is its first moment. */
 const stampMs = (stamp: string) =>
-  stamp.length === 10
-    ? toMs(stamp)
-    : Date.parse(stamp.length === 16 ? `${stamp}:00Z` : `${stamp}Z`);
+  stamp.length === 10 ? toMs(stamp) : Date.parse(stamp.length === 16 ? `${stamp}:00Z` : `${stamp}Z`);
 
 /** The current second, UTC: "2026-12-23T11:51:07". */
 export function isoSecond(now: Date = new Date()): string {
@@ -467,10 +445,7 @@ export function addMinutes(from: string, minutes: number): string {
 }
 
 /** Seconds of connection time left, null when the package has no time limit. */
-export function timeLeft(
-  pkg: Pick<Package, "timeMinutes"> | undefined,
-  usedSeconds: number,
-): number | null {
+export function timeLeft(pkg: Pick<Package, "timeMinutes"> | undefined, usedSeconds: number): number | null {
   if (!pkg || pkg.timeMinutes === 0) return null;
   return Math.max(0, pkg.timeMinutes * 60 - usedSeconds);
 }
@@ -605,10 +580,7 @@ export function routerSyncReason(output: string): string {
       "أمر المزامنة غير مثبّت على الخادم. نفّذ sudo bash deploy/install.sh ثم أعد المزامنة.",
     ],
     [/router is disabled/i, "السيرفر موقوف. شغّله أولاً ثم أعد المزامنة."],
-    [
-      /already belongs to another router/i,
-      "حساب النفق مستخدم لراوتر آخر. ولّد مفاتيح جديدة ثم أعد المزامنة.",
-    ],
+    [/already belongs to another router/i, "حساب النفق مستخدم لراوتر آخر. ولّد مفاتيح جديدة ثم أعد المزامنة."],
     [
       /no saved keys|not registered in the panel/i,
       "لا توجد مفاتيح محفوظة لهذا السيرفر. افتح السكريبت ثم أعد المزامنة.",
@@ -619,9 +591,7 @@ export function routerSyncReason(output: string): string {
   ];
   for (const [pattern, reason] of known) if (pattern.test(text)) return reason;
   const last = text.split("\n").filter(Boolean).pop();
-  return last
-    ? `رفض الخادم المزامنة: ${last.slice(0, 200)}`
-    : "تعذّرت المزامنة مع الخادم بلا رسالة.";
+  return last ? `رفض الخادم المزامنة: ${last.slice(0, 200)}` : "تعذّرت المزامنة مع الخادم بلا رسالة.";
 }
 
 export function nextServerId(servers: Server[]): number {
@@ -737,8 +707,7 @@ export function generateActivationScript(
     `/ip route add dst-address=${link.radiusIp}/32 gateway=${TUNNEL_NAME} comment="${TAG}"`,
     `# --- block subscribers who are out of quota, expired or disabled ---`,
     ...BLOCK_LISTS.map(
-      (list) =>
-        `/ip firewall filter add chain=forward action=drop src-address-list="${list}" comment="${TAG}"`,
+      (list) => `/ip firewall filter add chain=forward action=drop src-address-list="${list}" comment="${TAG}"`,
     ),
     `# --- RADIUS for PPP and Hotspot ---`,
     `/ppp aaa set use-radius=yes accounting=yes interim-update=${link.interim}`,
@@ -880,14 +849,11 @@ export const SUBSCRIBER_STATE_LABEL: Record<SubscriberState, string> = {
   suspended: "موقوف",
 };
 
-type Standing = Pick<Subscriber, "suspended" | "expiresAt" | "onlineServerId"> &
-  Partial<Pick<Subscriber, "timeUp">>;
+type Standing = Pick<Subscriber, "suspended" | "expiresAt" | "onlineServerId"> & Partial<Pick<Subscriber, "timeUp">>;
 
 /** An account ends when its validity passes or its connection time is used up, whichever is first. */
-export const usedUp = (
-  sub: Pick<Subscriber, "usedSeconds">,
-  pkg: Pick<Package, "timeMinutes"> | undefined,
-) => timeLeft(pkg, sub.usedSeconds) === 0;
+export const usedUp = (sub: Pick<Subscriber, "usedSeconds">, pkg: Pick<Package, "timeMinutes"> | undefined) =>
+  timeLeft(pkg, sub.usedSeconds) === 0;
 
 export function subscriberState(s: Standing, today: string): SubscriberState {
   if (s.suspended) return "suspended";
@@ -960,15 +926,7 @@ export const renewedExpiry = (expiresAt: string, minutes: number, now: string): 
 
 export type SubscriberDraft = Pick<
   Subscriber,
-  | "username"
-  | "password"
-  | "firstName"
-  | "sessions"
-  | "mac"
-  | "expiresAt"
-  | "packageId"
-  | "serverId"
-  | "staticIp"
+  "username" | "password" | "firstName" | "sessions" | "mac" | "expiresAt" | "packageId" | "serverId" | "staticIp"
 >;
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
@@ -1017,18 +975,10 @@ export function packageError(pkg: Omit<Package, "id" | "managerId">): string | n
   if (!whole(pkg.downMbps) || !whole(pkg.upMbps) || pkg.downMbps > 10000 || pkg.upMbps > 10000) {
     return "السرعة رقم صحيح بالميجابت، و0 يعني بلا حد.";
   }
-  if (
-    !Number.isInteger(pkg.validMinutes) ||
-    pkg.validMinutes < 1 ||
-    pkg.validMinutes > MAX_PACKAGE_MINUTES
-  ) {
+  if (!Number.isInteger(pkg.validMinutes) || pkg.validMinutes < 1 || pkg.validMinutes > MAX_PACKAGE_MINUTES) {
     return "الصلاحية من دقيقة واحدة إلى 10 سنوات.";
   }
-  if (
-    !Number.isInteger(pkg.timeMinutes) ||
-    pkg.timeMinutes < 0 ||
-    pkg.timeMinutes > MAX_PACKAGE_MINUTES
-  ) {
+  if (!Number.isInteger(pkg.timeMinutes) || pkg.timeMinutes < 0 || pkg.timeMinutes > MAX_PACKAGE_MINUTES) {
     return "الوقت رقم صحيح، و0 يعني بلا حد للوقت.";
   }
   if (!Number.isInteger(pkg.idleMinutes) || pkg.idleMinutes < 0 || pkg.idleMinutes > MAX_IDLE_MINUTES) {
@@ -1069,10 +1019,7 @@ export const SILENT_SECONDS = 24 * 3600;
  * An open session whose router stopped reporting it (power cut, restart, lost link): the
  * device is gone although no stop was recorded. Times are epoch seconds.
  */
-export function sessionStale(
-  session: { start: number; update: number | null },
-  now: number,
-): boolean {
+export function sessionStale(session: { start: number; update: number | null }, now: number): boolean {
   const last = Math.max(session.start, session.update ?? 0);
   const reported = session.update !== null && session.update > session.start;
   return now - last > (reported ? STALE_SECONDS : SILENT_SECONDS);
@@ -1126,16 +1073,14 @@ export function radiusRows(
   sub: Pick<Subscriber, "password" | "sessions" | "mac" | "expiresAt" | "suspended" | "service"> &
     Partial<Pick<Subscriber, "staticIp" | "firstUse" | "startedAt">>,
   pkg:
-    | (Pick<Package, "downMbps" | "upMbps"> &
-        Partial<Pick<Package, "timeMinutes" | "validMinutes" | "idleMinutes">>)
+    | (Pick<Package, "downMbps" | "upMbps"> & Partial<Pick<Package, "timeMinutes" | "validMinutes" | "idleMinutes">>)
     | undefined,
   network: Pick<Manager, "expiresAt" | "suspended"> & Partial<Pick<Manager, "idleMinutes">>,
   routerIps: string[],
   /** Minutes the FreeRADIUS server's clock is ahead of UTC at a given instant. */
   offsetAt: (ms: number) => number = () => 0,
 ): { check: RadiusRow[]; reply: RadiusRow[]; group: string | null } {
-  const end =
-    expiryMs(sub.expiresAt) < expiryMs(network.expiresAt) ? sub.expiresAt : network.expiresAt;
+  const end = expiryMs(sub.expiresAt) < expiryMs(network.expiresAt) ? sub.expiresAt : network.expiresAt;
   const check: RadiusRow[] = [
     { attribute: "Cleartext-Password", op: ":=", value: sub.password },
     { attribute: "Simultaneous-Use", op: ":=", value: String(sub.sessions) },
@@ -1165,8 +1110,7 @@ export function radiusRows(
   // A validity that starts at the first login: that first session may last no longer than the
   // validity itself. From the second login on, FreeRADIUS counts down to the exact end.
   const pending = pendingValidity(sub, pkg);
-  if (pending !== null)
-    reply.push({ attribute: "Session-Timeout", op: ":=", value: String(pending) });
+  if (pending !== null) reply.push({ attribute: "Session-Timeout", op: ":=", value: String(pending) });
   // The router closes a session that carried no traffic for this long, so a time card stops
   // counting when its holder walks away.
   if (network.idleMinutes) {
@@ -1197,9 +1141,7 @@ export function allowedRouterIps(
   pkg?: Pick<Package, "serverId">,
 ): string[] {
   const only = sub.serverId ?? pkg?.serverId ?? null;
-  return servers
-    .filter((s) => s.state !== "موقوف" && (only === null || s.id === only))
-    .map((s) => s.ip);
+  return servers.filter((s) => s.state !== "موقوف" && (only === null || s.id === only)).map((s) => s.ip);
 }
 
 // ---------------------------------------------------------------------------
@@ -1274,15 +1216,13 @@ export function batchError(
   packages: Pick<Package, "id">[],
   servers: Pick<Server, "id">[],
 ): string | null {
-  const whole = (n: number, min: number, max: number) =>
-    Number.isInteger(n) && n >= min && n <= max;
+  const whole = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
   if (!input.name.trim()) return "اكتب اسم الدفعة.";
   if (!packages.some((p) => p.id === input.packageId)) return "اختر باقة الكروت.";
   if (input.serverId !== null && !servers.some((s) => s.id === input.serverId)) {
     return "السيرفر المختار ليس من سيرفرات هذه الشبكة.";
   }
-  if (!whole(input.count, 1, MAX_BATCH_CARDS))
-    return `عدد الكروت من 1 إلى ${MAX_BATCH_CARDS} في الدفعة.`;
+  if (!whole(input.count, 1, MAX_BATCH_CARDS)) return `عدد الكروت من 1 إلى ${MAX_BATCH_CARDS} في الدفعة.`;
   if (!whole(input.sessions, 1, 50)) return "عدد الاتصالات من 1 إلى 50.";
   if (!(input.price >= 0)) return "السعر لا يكون سالباً.";
   if (!/^[A-Za-z0-9._-]{0,12}$/.test(input.prefix)) {
@@ -1293,11 +1233,7 @@ export function batchError(
   if (!whole(input.userLength, USER_LENGTHS.min, USER_LENGTHS.max)) {
     return `طول اسم المستخدم من ${USER_LENGTHS.min} إلى ${USER_LENGTHS.max}.`;
   }
-  if (
-    !input.samePassword &&
-    !input.fixedPassword &&
-    !whole(input.passLength, PASS_LENGTHS.min, PASS_LENGTHS.max)
-  ) {
+  if (!input.samePassword && !input.fixedPassword && !whole(input.passLength, PASS_LENGTHS.min, PASS_LENGTHS.max)) {
     return `طول كلمة المرور من ${PASS_LENGTHS.min} إلى ${PASS_LENGTHS.max}.`;
   }
   // Enough room that cards stay hard to guess and new names are easy to find.
@@ -1326,8 +1262,7 @@ export function generateCards(
   pick: (below: number) => number,
 ): { username: string; password: string }[] {
   const letters = CARD_ALPHABET[input.charset];
-  const random = (length: number) =>
-    Array.from({ length }, () => letters[pick(letters.length)] ?? "0").join("");
+  const random = (length: number) => Array.from({ length }, () => letters[pick(letters.length)] ?? "0").join("");
   const made = new Set<string>();
   const cards: { username: string; password: string }[] = [];
   // The attempt cap only ends a search that cannot succeed; batchError leaves plenty of room.
@@ -1335,9 +1270,7 @@ export function generateCards(
     const username = `${input.prefix}${random(input.userLength)}`;
     if (made.has(username) || taken(username)) continue;
     made.add(username);
-    const password = input.samePassword
-      ? username
-      : input.fixedPassword || random(input.passLength);
+    const password = input.samePassword ? username : input.fixedPassword || random(input.passLength);
     cards.push({ username, password });
   }
   return cards;
@@ -1348,14 +1281,10 @@ type Reading = Pick<Subscriber, "usedBytes" | "onlineServerId"> &
 
 /** A card counts as used once someone connected with it. */
 export const cardUsed = (s: Reading) =>
-  s.usedBytes > 0 ||
-  s.onlineServerId !== null ||
-  (s.usedSeconds ?? 0) > 0 ||
-  Boolean(s.firstUsedAt || s.startedAt);
+  s.usedBytes > 0 || s.onlineServerId !== null || (s.usedSeconds ?? 0) > 0 || Boolean(s.firstUsedAt || s.startedAt);
 
 /** Unused cards are stock, not subscribers: they count toward nothing until first used. */
-export const countsAsSubscriber = (s: Reading & Pick<Subscriber, "batchId">) =>
-  s.batchId === null || cardUsed(s);
+export const countsAsSubscriber = (s: Reading & Pick<Subscriber, "batchId">) => s.batchId === null || cardUsed(s);
 
 export type CardState = "new" | "used" | "expired" | "suspended";
 
@@ -1381,14 +1310,7 @@ export function toCsv(rows: string[][]): string {
 // ---------------------------------------------------------------------------
 // Card designs: how a card looks on paper, and how many fit on a printed sheet.
 
-export const DESIGN_FIELDS = [
-  "network",
-  "package",
-  "username",
-  "password",
-  "price",
-  "time",
-] as const;
+export const DESIGN_FIELDS = ["network", "package", "username", "password", "price", "time"] as const;
 export type DesignField = (typeof DESIGN_FIELDS)[number];
 
 export const DESIGN_FIELD_LABEL: Record<DesignField, string> = {
@@ -1473,9 +1395,7 @@ export const SHEET = { width: 210, height: 297 } as const;
 
 /** The sheet's size as it is printed: turned when it lies on its long side. */
 export const sheetSize = (sheet: Pick<SheetSettings, "landscape">) =>
-  sheet.landscape
-    ? { width: SHEET.height, height: SHEET.width }
-    : { width: SHEET.width, height: SHEET.height };
+  sheet.landscape ? { width: SHEET.height, height: SHEET.width } : { width: SHEET.width, height: SHEET.height };
 
 /** A background picture is shrunk in the browser until its text form fits this length. */
 export const MAX_DESIGN_IMAGE_CHARS = 600_000;
@@ -1516,15 +1436,12 @@ export function defaultDesign(managerId: number): CardDesign {
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 
 /** Arabic reason a design cannot be saved, or null. */
-export function designError(
-  design: Omit<CardDesign, "id" | "createdBy" | "createdAt">,
-): string | null {
+export function designError(design: Omit<CardDesign, "id" | "createdBy" | "createdAt">): string | null {
   const name = design.name.trim();
   if (!name) return "اكتب اسم التصميم.";
   if (name.length > 60) return "اسم التصميم حتى 60 حرفاً.";
   const { sheet } = design;
-  const whole = (n: number, min: number, max: number) =>
-    Number.isInteger(n) && n >= min && n <= max;
+  const whole = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
   if (!whole(sheet.margin, 0, 30)) return "هامش الورقة من 0 إلى 30 مم.";
   if (!whole(sheet.gap, 0, 20)) return "المسافة بين الكروت من 0 إلى 20 مم.";
   if (!whole(sheet.columns, 0, 12)) return "عدد الأعمدة من 1 إلى 12.";
@@ -1551,8 +1468,7 @@ export function designError(
     const at = design.fields[field];
     const inside = (n: number) => Number.isFinite(n) && n >= 0 && n <= 100;
     if (!inside(at.x) || !inside(at.y)) return `موضع «${DESIGN_FIELD_LABEL[field]}» خارج الكرت.`;
-    if (!(at.size >= 3 && at.size <= 40))
-      return `حجم خط «${DESIGN_FIELD_LABEL[field]}» من 3 إلى 40.`;
+    if (!(at.size >= 3 && at.size <= 40)) return `حجم خط «${DESIGN_FIELD_LABEL[field]}» من 3 إلى 40.`;
     if (!HEX_COLOR.test(at.color)) return `اختر لون «${DESIGN_FIELD_LABEL[field]}».`;
   }
   return null;
@@ -1562,9 +1478,7 @@ export function designError(
  * Cards across and down one A4 sheet: as many as fit, or the count the design asks for
  * when that is fewer.
  */
-export function sheetLayout(
-  design: Pick<CardDesign, "width" | "height"> & { sheet?: SheetSettings },
-) {
+export function sheetLayout(design: Pick<CardDesign, "width" | "height"> & { sheet?: SheetSettings }) {
   const sheet = design.sheet ?? DEFAULT_SHEET;
   const page = sheetSize(sheet);
   const fit = (room: number, size: number) =>
@@ -1642,20 +1556,16 @@ export const SESSION_IDLE_MINUTES = 60;
 export const idleExpired = (lastActivityMs: number, nowMs: number) =>
   nowMs - lastActivityMs >= SESSION_IDLE_MINUTES * 60_000;
 
-export const IDLE_SIGNED_OUT = "تم تسجيل خروجك بسبب عدم النشاط لأكثر من ساعة. يرجى تسجيل الدخول مرة أخرى.";
+export const IDLE_SIGNED_OUT = "تم تسجيل خروجك.. الرجاء التسجيل مرة اخرى      ";
 
 /** Open RADIUS sessions include cards and expired accounts until their session closes. */
-export function connectedAccounts<T extends Pick<Subscriber, "id" | "onlineServerId">>(
-  list: T[],
-): T[] {
+export function connectedAccounts<T extends Pick<Subscriber, "id" | "onlineServerId">>(list: T[]): T[] {
   return [...new Map(list.filter((s) => s.onlineServerId !== null).map((s) => [s.id, s])).values()];
 }
 
 /** One line per card for a plain text file: "username:password", or the name alone when both match. */
 export function cardsText(cards: Pick<Subscriber, "username" | "password">[]): string {
-  return cards
-    .map((c) => (c.password === c.username ? c.username : `${c.username}:${c.password}`))
-    .join("\r\n");
+  return cards.map((c) => (c.password === c.username ? c.username : `${c.username}:${c.password}`)).join("\r\n");
 }
 
 /** Used and total memory from Linux /proc/meminfo. Cache the kernel can free is not "used". */
@@ -1916,8 +1826,7 @@ export function backupError(file: unknown, kind: BackupKind): string | null {
   if (
     Object.values(tables).some(
       (rows) =>
-        !Array.isArray(rows) ||
-        rows.some((row) => typeof row !== "object" || row === null || Array.isArray(row)),
+        !Array.isArray(rows) || rows.some((row) => typeof row !== "object" || row === null || Array.isArray(row)),
     )
   ) {
     return "النسخة تالفة.";
@@ -1971,20 +1880,7 @@ export function parseCsv(text: string): string[][] {
   return rows.map((r) => r.map((c) => c.trim())).filter((r) => r.some((c) => c !== ""));
 }
 
-const RADIUS_MONTHS = [
-  "jan",
-  "feb",
-  "mar",
-  "apr",
-  "may",
-  "jun",
-  "jul",
-  "aug",
-  "sep",
-  "oct",
-  "nov",
-  "dec",
-];
+const RADIUS_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 
 /**
  * An end as other systems write it ("Jan 10 2027 14:30:00", "10 Jan 2027", "2027-01-10 14:30"),
@@ -2171,12 +2067,7 @@ export function radiusSqlAccounts(sql: string, timeZone: string): ImportResult {
 }
 
 /** What an import does with each account. `mine` are this network's names, `others` the rest. */
-export function importPlan(
-  accounts: ImportedAccount[],
-  mine: Set<string>,
-  others: Set<string>,
-  update: boolean,
-) {
+export function importPlan(accounts: ImportedAccount[], mine: Set<string>, others: Set<string>, update: boolean) {
   const plan = { add: [] as ImportedAccount[], update: [] as ImportedAccount[], skipped: 0 };
   for (const account of accounts) {
     if (others.has(account.username)) plan.skipped += 1;
