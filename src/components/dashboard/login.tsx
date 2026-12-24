@@ -2,29 +2,11 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import {
-  Activity,
-  Eye,
-  EyeOff,
-  Gauge,
-  Lock,
-  LogIn,
-  Server,
-  ShieldCheck,
-  User,
-  Wifi,
-} from "lucide-react";
+import { Activity, Eye, EyeOff, Gauge, Lock, LogIn, Server, ShieldCheck, User, Wifi } from "lucide-react";
 import { bootQuery } from "@/lib/boot";
 import { lookupUsage, signIn } from "@/lib/platform.functions";
 import type { UsageResult } from "@/lib/platform.types";
-import {
-  IDLE_SIGNED_OUT,
-  SUBSCRIBER_STATE_LABEL,
-  formatBytes,
-  isoToday,
-  speedLabel,
-  subscriberState,
-} from "./rules";
+import { IDLE_SIGNED_OUT, SUBSCRIBER_STATE_LABEL, formatBytes, isoToday, speedLabel, subscriberState } from "./rules";
 import { ACTIVITY_KEY, SIGNED_OUT_KEY } from "./shell";
 import { useDemo } from "./store";
 import { Badge } from "./ui";
@@ -86,9 +68,7 @@ export function LoginPage() {
             كرتي اونلاين
           </div>
           <h1 style={{ fontSize: 21 }}>هذا الرابط غير مرتبط بأي شبكة</h1>
-          <p style={{ marginTop: 10 }}>
-            تأكد من عنوان شبكتك، أو تواصل مع إدارة المنصة للحصول على رابط الدخول الصحيح.
-          </p>
+          <p style={{ marginTop: 10 }}>تأكد من عنوان شبكتك، أو تواصل مع إدارة المنصة للحصول على رابط الدخول الصحيح.</p>
         </section>
       </div>
     );
@@ -114,7 +94,12 @@ export function LoginPage() {
               ? `لوحة ${network.network} على كرتي اونلاين: مشتركوك وسيرفراتك.`
               : "ادخل إلى لوحة إدارة الريديس وسيرفرات MikroTik."}
           </p>
-          <div className="login-audience">{network ? "هذه الصفحة لمدير الشبكة فقط." : "هذه الصفحة لحساب إدارة المنصة فقط، على رابط الإدارة الخاص. مدير الشبكة يدخل من رابط شبكته."} لديك كرت أو حساب مشترك؟ استخدم متابعة الاستهلاك أدناه.</div>
+          <div className="login-audience">
+            {network
+              ? "هذه الصفحة لمدير الشبكة فقط."
+              : "هذه الصفحة لحساب إدارة المنصة فقط، على رابط الإدارة الخاص. مدير الشبكة يدخل من رابط شبكته."}{" "}
+            لديك كرت أو حساب مشترك؟ استخدم متابعة الاستهلاك أدناه.
+          </div>
           <form
             className="edit-form"
             onSubmit={(e) => {
@@ -150,9 +135,7 @@ export function LoginPage() {
                 </button>
               </span>
             </label>
-            <p className="login-keep">
-              تبقى مسجّلاً بعد تحديث الصفحة، ويُسجَّل خروجك تلقائياً بعد ساعة من عدم النشاط.
-            </p>
+            <p className="login-keep"></p>
             {error && (
               <p className="form-error" role="alert">
                 {error}
@@ -168,7 +151,9 @@ export function LoginPage() {
             <Gauge size={18} />
             متابعة استهلاك المشتركين والكروت
           </Link>
-          <Link to="/" className="login-back">العودة إلى الرئيسية</Link>
+          <Link to="/" className="login-back">
+            العودة إلى الرئيسية
+          </Link>
         </div>
       </div>
       <div className="login-visual" aria-hidden="true">
@@ -273,15 +258,7 @@ export function UsagePage() {
             <dd>{result.name}</dd>
             <dt>الحالة</dt>
             <dd>
-              <Badge
-                tone={
-                  result.state === "online"
-                    ? "success"
-                    : result.state === "offline"
-                      ? "neutral"
-                      : "danger"
-                }
-              >
+              <Badge tone={result.state === "online" ? "success" : result.state === "offline" ? "neutral" : "danger"}>
                 {SUBSCRIBER_STATE_LABEL[result.state]}
               </Badge>
             </dd>
