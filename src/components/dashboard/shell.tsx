@@ -37,6 +37,7 @@ import { bootQuery } from "@/lib/boot";
 import { signOut } from "@/lib/platform.functions";
 import { daysLeft, idleExpired, isoToday, managerSummary, type PlanPermission } from "./rules";
 import { useDemo } from "./store";
+import { ActionConfirmation } from "./confirm-action";
 import { DoneCard } from "./ui";
 
 /** Browser keys: when the account was last active, and why the panel signed it out. */
@@ -72,6 +73,7 @@ export function DashboardShell({
   children: ReactNode;
   title?: string;
 }) {
+  const navigating = useRouterState({ select: (s) => s.isLoading });
   const path = useRouterState({ select: (s) => s.location.pathname });
   const openTab = useRouterState({
     select: (s) => {
@@ -160,21 +162,18 @@ export function DashboardShell({
     return [];
   });
   const home = ownerView ? "/customers" : "/dashboard";
-  const online = (list: { onlineServerId: number | null }[]) =>
-    list.filter((s) => s.onlineServerId !== null).length;
   const groups: NavGroup[] = [
     {
       caption: "المشتركون",
       hint: "حسابات Hotspot و PPPoE الدائمة",
       items: [
         { to: "/subscribers", tab: "overview", label: "نظرة سريعة", icon: ChartPie },
-        { to: "/subscribers", label: "قائمة المشتركين", icon: Users, count: subscribers.length },
+        { to: "/subscribers", label: "قائمة المشتركين", icon: Users },
         {
           to: "/subscribers",
           tab: "online",
           label: "المتصلون الآن",
           icon: Wifi,
-          count: online(subscribers),
         },
         { to: "/packages", label: "الباقات", icon: Gauge },
       ],
@@ -183,13 +182,12 @@ export function DashboardShell({
       caption: "البطاقات اليومية",
       hint: "كروت دخول مؤقتة تُولَّد على دفعات",
       items: [
-        { to: "/cards", label: "البطاقات", icon: Ticket, count: cards.length },
+        { to: "/cards", label: "البطاقات", icon: Ticket },
         {
           to: "/cards",
           tab: "online",
           label: "متصلو الكروت",
           icon: RadioTower,
-          count: online(cards),
         },
         { to: "/card-check", label: "فحص البطاقة", icon: ScanSearch },
         { to: "/designs", label: "التصميمات", icon: Palette, permission: "designs" },
@@ -346,6 +344,7 @@ export function DashboardShell({
         </div>
       </aside>
       <div className="main-area">
+        {navigating && <div className="navigation-progress" role="status" aria-label="جارٍ فتح الصفحة"><span /><span className="sr-only">جارٍ فتح الصفحة</span></div>}
         <header className="topbar">
           <div className="breadcrumb">
             <button
@@ -369,7 +368,7 @@ export function DashboardShell({
             <span className="profile-avatar small">{account.name.charAt(0)}</span>
           </div>
         </header>
-        <main>
+        <main key={path}>
           {ready && (
             <span data-testid="app-ready" className="sr-only">
               جاهز
@@ -394,6 +393,7 @@ export function DashboardShell({
         </footer>
       </div>
       <DoneCard />
+      <ActionConfirmation />
       <Dialog open={notice} onOpenChange={setNotice}>
         <DialogContent dir="rtl">
           <DialogTitle>الإشعارات</DialogTitle>

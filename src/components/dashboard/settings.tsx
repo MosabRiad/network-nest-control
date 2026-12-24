@@ -4,6 +4,7 @@ import { Check, DatabaseBackup, Link2, ShieldCheck, SlidersHorizontal } from "lu
 import { Switch } from "@/components/ui/switch";
 import type { PlatformSettings } from "./data";
 import { DashboardShell, PageHeading } from "./shell";
+import { confirmAction } from "./confirm-action";
 import { hourLabel, MAX_CARD_DELETE_DAYS, networkSettingsOf } from "./rules";
 import { useDemo } from "./store";
 import { FormSelect, NumberInput, Tabs } from "./ui";
@@ -36,15 +37,20 @@ export function SettingsPage() {
         onChange={setTab}
         items={tabs.map((t) => ({ value: t.id, label: t.label, icon: t.icon }))}
       />
-      <section className="panel settings-panel">
+      <section className="panel settings-panel polished-settings">
         <form
-          className="edit-form"
+          className="edit-form settings-form"
           onSubmit={(e) => {
             e.preventDefault();
-            updateSettings(draft);
-            setSaved(true);
+            confirmAction("حفظ إعدادات النظام", "ستُطبق الإعدادات الجديدة على المنصة.", () => {
+              updateSettings(draft);
+              setSaved(true);
+            });
           }}
         >
+          <div className="settings-section-heading" key={tab}>
+            <SlidersHorizontal size={23} /><div><h2>{tabs.find((t) => t.id === tab)?.label}</h2><p>إعدادات مرتّبة حسب القسم المختار</p></div>
+          </div>
           {tab === "identity" && (
             <>
               <label>
@@ -278,11 +284,12 @@ function NetworkSettings() {
         title="إعدادات النظام"
         description={`إعدادات ${owner?.network ?? "شبكتك"} لجميع المشتركين والكروت.`}
       />
-      <section className="panel settings-panel">
+      <section className="panel settings-panel polished-settings">
         <form
-          className="edit-form"
+          className="edit-form settings-form"
           onSubmit={async (e) => {
             e.preventDefault();
+            confirmAction("حفظ إعدادات الشبكة", "ستُطبق سياسة الاتصال والانتهاء والحذف على الشبكة. حذف الكروت نهائي عند تفعيل المدة.", async () => {
             setPending(true);
             setNotice("");
             setError("");
@@ -295,9 +302,11 @@ function NetworkSettings() {
             } finally {
               setPending(false);
             }
+            });
           }}
         >
-          <div className="form-grid">
+          <div className="settings-section-heading"><SlidersHorizontal size={23} /><div><h2>سياسات الشبكة</h2><p>الاتصال، انتهاء الاشتراكات وتنظيف الكروت</p></div></div>
+          <div className="form-grid network-settings-grid">
             <label>
               فصل عند عدم الاستخدام (دقيقة)
               <NumberInput

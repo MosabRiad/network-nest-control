@@ -539,6 +539,9 @@ describe("network subscribers", () => {
       price: 3,
     };
     expect(packageError(base)).toBeNull();
+    expect(packageError({ ...base, downMbps: 0.512, upMbps: 0.256 })).toBeNull();
+    expect(packageError({ ...base, downMbps: -0.001 })).not.toBeNull();
+    expect(packageError({ ...base, downMbps: Number.NaN })).not.toBeNull();
     expect(packageError({ ...base, idleMinutes: 1441 })).toContain("عدم الاستخدام");
     expect(packageError({ ...base, timeMinutes: -1 })).toContain("الوقت");
     expect(packageError({ ...base, timeMinutes: 1.5 })).toContain("الوقت");
@@ -605,7 +608,7 @@ describe("card batches", () => {
     // 4 digits give 10,000 names: too few to keep 500 cards hard to guess.
     expect(batchError({ ...input, userLength: 4, count: 500 }, packages, [])).toContain("قصير");
     expect(batchError({ ...input, userLength: 4, count: 500, charset: "mixed" }, packages, [])).toBeNull();
-    expect(batchError({ ...input, fixedPassword: "ab" }, packages, [])).toContain("الباسورد الثابت");
+    expect(batchError({ ...input, fixedPassword: "ab" }, packages, [])).toBeNull();
   });
 
   it("generates the asked number of different cards with the prefix and lengths", () => {

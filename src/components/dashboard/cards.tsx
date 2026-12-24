@@ -19,9 +19,11 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
+import { confirmAction } from "./confirm-action";
 import { cardsPdf } from "./card-pdf";
 import {
   CARD_STATE_LABEL,
+  onlineSessionRows,
   MAX_BATCH_CARDS,
   SERVICE_LABEL,
   addMinutes,
@@ -604,10 +606,10 @@ function BatchCards({
   const [q, setQ] = useState("");
   const [kicked, setKicked] = useState<string | null>(null);
   const today = isoNow();
-  const kick = async (id: number) => {
+  const kick = (id: number) => confirmAction("فصل الكرت", "سيتم فصل جميع جلسات الكرت. يمكنه العودة إذا كان اشتراكه سارياً.", async () => {
     const result = await store.disconnectSubscribers([id]);
     setKicked(result.ok ? (result.done > 0 ? "تم فصل الكرت عن الشبكة." : "لا توجد جلسة مفتوحة لفصلها.") : result.error);
-  };
+  });
   const pkg = packages.find((p) => p.id === batch.packageId);
   const first = list[0];
   const counts = batchCounts(list, today);
@@ -644,7 +646,7 @@ function BatchCards({
         <button
           className="secondary-button"
           disabled={list.length === 0}
-          onClick={() => store.patchSubscribers(ids, { suspended: !allStopped })}
+          onClick={() => confirmAction(allStopped ? "تفعيل الدفعة" : "إيقاف الدفعة", `سيتم ${allStopped ? "تفعيل" : "إيقاف"} جميع كروت ${batch.name}.`, () => store.patchSubscribers(ids, { suspended: !allStopped }))}
         >
           <TicketX size={16} />
           {allStopped ? "تفعيل الدفعة" : "إيقاف الدفعة"}
@@ -711,8 +713,7 @@ function BatchCards({
           items={CARD_TABS.map((t) => ({
             value: t,
             label: tabLabel[t],
-            count: list.filter((c) => t === "all" || cardState(c, today) === t).length,
-          }))}
+                      }))}
         />
         <div className="table-toolbar">
           <SearchField value={q} onChange={setQ} placeholder="ابحث باسم المستخدم" />
@@ -741,7 +742,7 @@ function BatchCards({
               {rows.map((c) => {
                 const state = cardState(c, today);
                 return (
-                  <tr key={c.id}>
+                  <tr key={c.sessionKey ?? c.id}>
                     <td dir="ltr" className="code-cell">
                       {c.username}
                     </td>
@@ -757,7 +758,7 @@ function BatchCards({
                     <td>
                       <div className="owner-cell">
                         <strong>{connectionTimeLabel(c.usedSeconds)}</strong>
-                        <small>
+                        <small className="remaining-value">
                           المتبقي {leftLabel(accountLeft(c, pkg, isoNow()))}
                         </small>
                       </div>
@@ -770,7 +771,7 @@ function BatchCards({
                         <button
                           className="text-link"
                           aria-label={`${c.suspended ? "تفعيل" : "إيقاف"} ${c.username}`}
-                          onClick={() => store.patchSubscribers([c.id], { suspended: !c.suspended })}
+                          onClick={() => confirmAction(c.suspended ? "تفعيل الكرت" : "إيقاف الكرت", `الكرت ${c.username} — ${c.suspended ? "السماح بالدخول" : "منع الدخول وفصل الجلسات"}.`, () => store.patchSubscribers([c.id], { suspended: !c.suspended }))}
                         >
                           {c.suspended ? "تفعيل" : "إيقاف"}
                         </button>
@@ -788,7 +789,7 @@ function BatchCards({
                           <button
                             className="text-link text-danger"
                             aria-label={`حذف ${c.username}`}
-                            onClick={() => store.removeSubscribers([c.id])}
+                            onClick={() => confirmAction("حذف الكرت", `سيُحذف الكرت ${c.username} نهائياً ولا يمكن التراجع.`, () => store.removeSubscribers([c.id]))}
                           >
                             <Trash2 size={14} />
                           </button>
@@ -817,8 +818,8 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
   const [q, setQ] = useState("");
   const [kicked, setKicked] = useState<{ ok: boolean; text: string } | null>(null);
   const word = q.trim().toLowerCase();
-  const rows = list.filter((c) => `${c.username} ${c.ip} ${c.mac}`.toLowerCase().includes(word));
-  const kick = async (ids: number[]) => {
+  const rows = onlineSessionRows(list).filter((c) => `${c.username} ${c.ip} ${c.mac || c.lastMac}`.toLowerCase().includes(word));
+  const kick = (ids: number[]) => confirmAction("فصل جلسات الكروت", "سيتم فصل جميع الجلسات المفتوحة للكروت المحددة.", async () => {
     setKicked(null);
     const result = await store.disconnectSubscribers(ids);
     setKicked(
@@ -826,7 +827,7 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
         ? { ok: true, text: `تم فصل ${n(result.done)} جلسة.` }
         : { ok: false, text: result.error },
     );
-  };
+  });
   return (
     <>
       <PageHeading
@@ -884,7 +885,7 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
                 const pkg = packages.find((p) => p.id === c.packageId);
                 const batch = batches.find((b) => b.id === c.batchId);
                 return (
-                  <tr key={c.id}>
+                  <tr key={c.sessionKey ?? c.id}>
                     <td dir="ltr" className="code-cell">
                       {c.username}
                     </td>
@@ -904,13 +905,13 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
                     <td dir="ltr">
                       {servers.find((s) => s.id === c.onlineServerId)?.name ?? "—"}
                     </td>
-                    <td dir="ltr">{c.ip || "—"}</td>
+                    <td dir="ltr" className="ip-value">{c.ip || "—"}</td>
                     <td dir="ltr">{c.mac || c.lastMac || "—"}</td>
                     <td dir="ltr">{formatBytes(c.usedBytes)}</td>
                     <td>
                       <div className="owner-cell">
                         <strong>{connectionTimeLabel(c.usedSeconds)}</strong>
-                        <small>
+                        <small className="remaining-value">
                           المتبقي {leftLabel(accountLeft(c, pkg, isoNow()))}
                         </small>
                       </div>
@@ -1135,7 +1136,7 @@ function BatchForm({
               label="طول اسم المستخدم"
               value={String(draft.userLength)}
               onChange={(v) => set({ userLength: Number(v) })}
-              options={lengths(USER_LENGTHS).map((l) => ({ value: String(l), label: `${l} خانات` }))}
+              options={lengths({ ...USER_LENGTHS, max: draft.samePassword ? 7 : 10 }).map((l) => ({ value: String(l), label: `${l} خانات` }))}
             />
             {!draft.samePassword && (
               <FormSelect
@@ -1151,6 +1152,8 @@ function BatchForm({
                 <input
                   dir="ltr"
                   autoComplete="off"
+                  minLength={2}
+                  maxLength={7}
                   value={draft.fixedPassword}
                   onChange={(e) => set({ fixedPassword: e.target.value })}
                 />
@@ -1166,7 +1169,7 @@ function BatchForm({
               dir="ltr"
               aria-labelledby="same-password-label"
               checked={draft.samePassword}
-              onCheckedChange={(samePassword) => set({ samePassword, fixedPassword: "" })}
+              onCheckedChange={(samePassword) => set({ samePassword, fixedPassword: "", userLength: samePassword ? Math.min(draft.userLength, 7) : draft.userLength })}
             />
           </div>
           {draft.samePassword && (

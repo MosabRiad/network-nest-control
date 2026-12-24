@@ -16,9 +16,7 @@ import {
   Smartphone,
   Timer,
   Trash2,
-  UserCheck,
   UserPlus,
-  UserX,
   Users,
   Wifi,
 } from "lucide-react";
@@ -53,6 +51,10 @@ import {
   leftLabel,
   subscriberState,
   subscriberStats,
+  permanentSubscribers,
+  liveSessionCount,
+  onlineSessionRows,
+  monitoringState,
   timeLabel,
   timeLeft,
   toCsv,
@@ -75,6 +77,7 @@ import {
   saveFile,
   type Tone,
 } from "./ui";
+import { confirmAction } from "./confirm-action";
 import { LatestSubscribers, NewSubscribersChart } from "./insights";
 
 const n = (value: number) => value.toLocaleString("en-US");
@@ -108,14 +111,12 @@ const macModes: { value: MacSearch; label: string }[] = [
 
 /** The six figures of one network, or of all networks for the administration. */
 export function SubscriberKpis({ list }: { list: Subscriber[] }) {
-  const stats = subscriberStats(list, isoNow());
+  const permanent = permanentSubscribers(list);
+  const stats = subscriberStats(permanent, isoNow());
   return (
     <div className="kpi-grid">
       <Kpi label="المشتركين" value={n(stats.total)} icon={Users} tone="blue" />
-      <Kpi label="المتصلين" value={n(stats.online)} icon={Wifi} />
-      <Kpi label="مفعلين غير متصلين" value={n(stats.activeOffline)} icon={UserX} tone="violet" />
-      <Kpi label="المشتركين المفعلين" value={n(stats.active)} icon={UserCheck} tone="blue" />
-      <Kpi label="المنتهي اشتراكهم" value={n(stats.expired)} icon={Clock} tone="pink" />
+      <Kpi label="المتصلين" value={n(liveSessionCount(permanent))} icon={Wifi} />
       <Kpi label="ينتهي اشتراكهم اليوم" value={n(stats.expiringToday)} icon={Timer} tone="orange" />
     </div>
   );
@@ -180,7 +181,7 @@ export function SubscribersPage() {
   const day = isoToday();
   // States are judged to the minute: an account that ended an hour ago is already expired.
   const today = isoNow();
-  const kick = async (ids: number[]) => {
+  const kick = (ids: number[]) => confirmAction("فصل الجلسات المحددة", "سيتم فصل جميع الجلسات المفتوحة للحسابات المحددة. يمكنها العودة إذا لم تكن موقوفة.", async () => {
     setKicked(null);
     const result = await store.disconnectSubscribers(ids);
     setKicked(
@@ -194,7 +195,7 @@ export function SubscribersPage() {
           }
         : { ok: false, text: result.error },
     );
-  };
+  });
 
   const scope = own?.id ?? (network === "all" ? undefined : Number(network));
   // Cards have their own pages; this one is for the permanent Hotspot and PPPoE accounts.
@@ -202,9 +203,9 @@ export function SubscribersPage() {
     (s) => s.batchId === null && (scope === undefined || s.managerId === scope),
   );
   const word = q.trim().toLowerCase();
-  const rows = scoped.filter(
+  const rows = (tab === "online" ? onlineSessionRows(scoped) : scoped).filter(
     (s) =>
-      inTab(tab, subscriberState(s, today)) &&
+      (tab === "online" || inTab(tab, subscriberState(s, today))) &&
       `${s.firstName} ${s.lastName} ${s.username} ${s.mobile}`.toLowerCase().includes(word) &&
       macMatches(s.mac || s.lastMac || "", mac, macMode),
   );
@@ -328,7 +329,6 @@ export function SubscribersPage() {
           items={SUBSCRIBER_TABS.map((t) => ({
             value: t,
             label: tabLabel[t],
-            count: scoped.filter((s) => inTab(t, subscriberState(s, today))).length,
           }))}
         />
         <div className="table-toolbar subscriber-toolbar">
@@ -385,19 +385,19 @@ export function SubscribersPage() {
             <strong>تم تحديد {n(chosen.length)}</strong>
             <button
               className="secondary-button small-button"
-              onClick={() => {
+              onClick={() => confirmAction("إيقاف الحسابات المحددة", "سيُمنع دخول الحسابات المحددة وتُفصل جلساتها المفتوحة.", () => {
                 store.patchSubscribers(chosen, { suspended: true });
                 setPicked([]);
-              }}
+              })}
             >
               إيقاف المحددين
             </button>
             <button
               className="secondary-button small-button"
-              onClick={() => {
+              onClick={() => confirmAction("تفعيل الحسابات المحددة", "ستتمكن الحسابات المحددة من الدخول ضمن وقتها وصلاحيتها.", () => {
                 store.patchSubscribers(chosen, { suspended: false });
                 setPicked([]);
-              }}
+              })}
             >
               تفعيل المحددين
             </button>
@@ -446,7 +446,7 @@ export function SubscribersPage() {
                 const pkg = packageOf(s.packageId);
                 const label = `${s.firstName} ${s.lastName}`.trim();
                 return (
-                  <tr key={s.id}>
+                  <tr key={s.sessionKey ?? s.id}>
                     <td>
                       <Checkbox
                         aria-label={`تحديد ${s.username}`}
@@ -480,7 +480,7 @@ export function SubscribersPage() {
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onSelect={() =>
-                              store.patchSubscribers([s.id], { suspended: !s.suspended })
+                              confirmAction(s.suspended ? "تشغيل الحساب" : "إيقاف الحساب", `الحساب ${s.username} — ${s.suspended ? "السماح بالدخول مجدداً" : "منع الدخول وفصل الجلسات المفتوحة"}.`, () => store.patchSubscribers([s.id], { suspended: !s.suspended }))
                             }
                           >
                             {s.suspended ? <LockOpen size={16} /> : <Lock size={16} />}
@@ -535,11 +535,11 @@ export function SubscribersPage() {
                       </div>
                     </td>
                     <td dir="ltr">{SERVICE_LABEL[s.service]}</td>
-                    <td dir="ltr">{serverName(s.serverId)}</td>
+                    <td dir="ltr">{serverName(tab === "online" ? s.onlineServerId : s.serverId)}</td>
                     <td>
                       <Badge tone={stateTone[state]}>{SUBSCRIBER_STATE_LABEL[state]}</Badge>
                       {s.ip && (
-                        <small className="cell-note" dir="ltr">
+                        <small className="cell-note ip-value" dir="ltr">
                           {s.ip}
                         </small>
                       )}
@@ -549,7 +549,7 @@ export function SubscribersPage() {
                     <td>
                       <div className="owner-cell">
                         <strong>{connectionTimeLabel(s.usedSeconds)}</strong>
-                        <small>
+                        <small className="remaining-value">
                           المتبقي {leftLabel(accountLeft(s, pkg, today))}
                         </small>
                       </div>
@@ -692,7 +692,7 @@ function QuickEdit({
             <dl className="detail-grid">
               <dt>الحالة</dt>
               <dd>
-                <Badge tone={stateTone[state]}>{SUBSCRIBER_STATE_LABEL[state]}</Badge>
+                <Badge tone={stateTone[state]}>{monitoringState(sub, isoNow())}</Badge>
               </dd>
               <dt>الباقة</dt>
               <dd>{pkg ? `${pkg.name} — ${speedLabel(pkg)}` : "—"}</dd>
@@ -878,6 +878,8 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
                   dir="ltr"
                   autoComplete="off"
                   disabled={!isNew}
+                  minLength={4}
+                  maxLength={10}
                   value={draft.username}
                   onChange={(e) => set({ username: e.target.value })}
                 />
@@ -888,6 +890,8 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
                   required
                   dir="ltr"
                   autoComplete="off"
+                  minLength={2}
+                  maxLength={7}
                   value={draft.password}
                   onChange={(e) => set({ password: e.target.value })}
                 />

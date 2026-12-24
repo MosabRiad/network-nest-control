@@ -16,7 +16,7 @@ import {
   LatestSubscribers,
   NewSubscribersChart,
 } from "./insights";
-import { daysLeft, isoNow, isoToday, managerSummary, subscriberStats } from "./rules";
+import { daysLeft, isoNow, isoToday, managerSummary, subscriberStats, permanentSubscribers, liveSessionCount } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import {
@@ -41,7 +41,8 @@ export function Overview() {
     manager: m,
     ...managerSummary(m, plans, servers, subscribers, today),
   }));
-  const stats = subscriberStats(subscribers, isoNow());
+  const permanent = permanentSubscribers(subscribers);
+  const stats = subscriberStats(permanent, isoNow());
   // What needs the administration's eye now: accounts about to end or stopped, routers that are down.
   const alerts = [
     ...summaries.flatMap(({ manager, status }) => {
@@ -94,7 +95,7 @@ export function Overview() {
         />
         <Kpi label="المشتركون" value={n(stats.total)} icon={Users} tone="violet" />
         <Kpi label="المشتركون النشطون" value={n(stats.active)} icon={UserCheck} tone="orange" />
-        <Kpi label="المتصلون الآن" value={n(stats.online)} icon={Wifi} tone="pink" />
+        <Kpi label="المتصلون الآن" value={n(liveSessionCount([...permanent, ...cards]))} icon={Wifi} tone="pink" />
         <Kpi label="الكروت" value={n(cards.length)} icon={Ticket} />
       </div>
       <HostResources />
@@ -123,8 +124,8 @@ export function Overview() {
         onSearch={(next) => void navigate({ to: ".", search: next, replace: true, resetScroll: false })}
       />
       <div className="insight-columns">
-        <NewSubscribersChart list={subscribers} />
-        <LatestSubscribers list={subscribers} packages={packages} />
+        <NewSubscribersChart list={permanent} />
+        <LatestSubscribers list={permanent} packages={packages} />
       </div>
       <section className="panel" style={{ marginTop: 22 }}>
         <div className="panel-header">

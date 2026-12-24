@@ -42,5 +42,14 @@
 - [x] 12-hour times, days in durations, remaining = earlier of validity and time, speeds in kilobits with a 1-10 M list.
 - [x] Network settings: subscription end hour, card deletion after validity/time; card check page; Arabic hotspot errors.txt.
 - [ ] User runs git pull + install.sh + update.sh on the VPS and opens the panel once: no VPS access from here.
-- [ ] Not built: per-second local countdown, per-reason Arabic messages from FreeRADIUS, status column in the monitoring log, coloured table columns (remaining/IP), refusing logins at the plan limit inside FreeRADIUS.
+- [ ] Not built: per-second local countdown, per-reason Arabic messages from FreeRADIUS, refusing logins at the plan limit inside FreeRADIUS.
 - [ ] Network settings page not opened in a browser here (owner address is blocked in the dev server); its form has a unit test only.
+
+## Interface and account rules (24 December 2026)
+- [x] Subscriber/card usernames 4–10, passwords 2–7, including fixed/generated passwords; test limits.
+- [x] Separate permanent subscriber figures from cards; show all live sessions without collapsing concurrent sessions; remove tab/sidebar counts and redundant KPIs.
+- [x] Unified speed control; remove NAS selector/display from packages; simplify NAS columns.
+- [x] Group card check details and network/admin settings; polish tables, dialogs, navigation and selection feedback.
+- [x] Confirmation before impactful actions; account status in usage monitoring.
+- [x] Unit tests and browser checks; VPS verification waits for user deployment.
+- [ ] Verify live multi-session readings and router disconnect on user VPS: no access here; 133 tests and desktop/phone browser checks passed locally (3 external PostgreSQL tests skipped).

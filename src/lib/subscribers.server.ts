@@ -177,8 +177,10 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
     const names = list.map((s) => s.username);
     const radius = radiusDb();
     await closeLostSessions(names);
-    const open = await radius<{ username: string; nas: string | null; ip: string | null }[]>`
-      select username, host(nasipaddress) as nas, host(framedipaddress) as ip
+    const open = await radius<{ id: string; username: string; nas: string | null; ip: string | null; mac: string; started: string | null }[]>`
+      select radacctid::text as id, username, host(nasipaddress) as nas, host(framedipaddress) as ip,
+             coalesce(callingstationid, '') as mac,
+             to_char(acctstarttime at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as started
       from radacct where acctstoptime is null and username = any(${names})`;
     const used = await radius<
       { username: string; bytes: string; seconds: string; first: string | null; last: string | null }[]
@@ -198,15 +200,21 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
       select id::int as id, host(tunnel_ip) as ip from servers
       where ${scope}::bigint is null or manager_id = ${scope}`;
     const routerByIp = new Map(routers.map((r) => [r.ip, r.id]));
-    const session = new Map(open.map((o) => [o.username, o]));
+    const session = new Map<string, NonNullable<(typeof open)[number]>[]>();
+    for (const row of open) {
+      if (row) session.set(row.username, [...(session.get(row.username) ?? []), row]);
+    }
     const usage = new Map(used.map((u) => [u.username, u]));
     return list.map((s) => {
-      const now = session.get(s.username);
+      const sessions = session.get(s.username) ?? [];
+      const now = sessions[0];
       const total = usage.get(s.username);
       return {
         ...s,
         onlineServerId: now ? (routerByIp.get(now.nas ?? "") ?? s.serverId ?? 0) : null,
         ip: now?.ip ?? null,
+        liveSessions: sessions.map((r) => ({ id: r.id, serverId: routerByIp.get(r.nas ?? "") ?? s.serverId ?? 0,
+          ip: r.ip, mac: normalizeMac(r.mac), startedAt: r.started })),
         lastMac: deviceOf.get(s.username) ?? "",
         usedBytes: Number(total?.bytes ?? 0),
         usedSeconds: Number(total?.seconds ?? 0),

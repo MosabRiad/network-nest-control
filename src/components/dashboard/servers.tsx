@@ -1,3 +1,4 @@
+import { confirmAction } from "./confirm-action";
 import { useState } from "react";
 import {
   History,
@@ -381,7 +382,7 @@ export function ServersPage() {
                           className="text-link"
                           aria-label={`مزامنة ${s.name}`}
                           disabled={syncing === s.id}
-                          onClick={() => void resync(s)}
+                          onClick={() => confirmAction("مزامنة السيرفر", `إعادة تسجيل ${s.name} على الخادم بإعداداته الحالية.`, () => resync(s))}
                         >
                           <RefreshCcw size={14} />
                           {syncing === s.id ? "جارٍ…" : "مزامنة"}
@@ -725,7 +726,7 @@ export function ServersPage() {
                 <button
                   className="secondary-button small-button"
                   onClick={() =>
-                    updateServer(detail.id, { state: detail.state === "موقوف" ? "مقبول" : "موقوف" })
+                    confirmAction(detail.state === "موقوف" ? "قبول السيرفر" : "إيقاف السيرفر", `السيرفر ${detail.name} — سيؤثر الإجراء على النفق واتصال الحسابات.`, () => updateServer(detail.id, { state: detail.state === "موقوف" ? "مقبول" : "موقوف" }))
                   }
                 >
                   {detail.state === "موقوف" ? "قبول السيرفر" : "إيقاف السيرفر"}
@@ -733,7 +734,7 @@ export function ServersPage() {
                 <button
                   className="secondary-button small-button"
                   disabled={syncing === detail.id}
-                  onClick={() => void resync(detail)}
+                  onClick={() => confirmAction("مزامنة السيرفر", `إعادة تسجيل ${detail.name} على الخادم بإعداداته الحالية.`, () => resync(detail))}
                 >
                   <RefreshCcw size={14} />
                   {syncing === detail.id ? "جارٍ المزامنة…" : "إعادة المزامنة مع الخادم"}

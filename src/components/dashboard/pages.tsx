@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Gauge, Server, ShieldCheck, Ticket, UserCog, Users } from "lucide-react";
 import { CardInsights, LatestSubscribers, NewSubscribersChart } from "./insights";
-import { isoToday, managerSummary } from "./rules";
+import { isoToday, managerSummary, permanentSubscribers } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { SubscriberKpis } from "./subscribers";
@@ -90,7 +90,7 @@ export function CustomerPage() {
           )}
         </div>
       </div>
-      <SubscriberKpis list={subscribers.filter((s) => s.managerId === manager.id)} />
+      <SubscriberKpis list={permanentSubscribers(subscribers).filter((s) => s.managerId === manager.id)} />
       <RouterRefresh />
       <Link
         to="/subscribers"
@@ -122,9 +122,9 @@ export function CustomerPage() {
         onSearch={(next) => void navigate({ to: ".", search: next, replace: true, resetScroll: false })}
       />
       <div className="insight-columns">
-        <NewSubscribersChart list={subscribers.filter((s) => s.managerId === manager.id)} />
+        <NewSubscribersChart list={permanentSubscribers(subscribers).filter((s) => s.managerId === manager.id)} />
         <LatestSubscribers
-          list={subscribers.filter((s) => s.managerId === manager.id)}
+          list={permanentSubscribers(subscribers).filter((s) => s.managerId === manager.id)}
           packages={packages}
         />
       </div>

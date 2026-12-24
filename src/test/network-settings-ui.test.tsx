@@ -1,3 +1,4 @@
+import { ActionConfirmation } from "@/components/dashboard/confirm-action";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ save: vi.fn(async (_settings: unknown) => ({ ok: true } as { ok: true } | { ok: false; error: string })) }));
@@ -7,16 +8,24 @@ vi.mock("@/components/dashboard/store", () => ({ useDemo: () => ({
   saveNetworkSettings: state.save,
 }) }));
 vi.mock("@/components/dashboard/shell", () => ({
-  DashboardShell: ({ children }: { children: import("react").ReactNode }) => <div>{children}</div>,
+  DashboardShell: ({ children }: { children: import("react").ReactNode }) => <div>{children}<ActionConfirmation /></div>,
   PageHeading: () => null,
 }));
 import { SettingsPage } from "@/components/dashboard/settings";
 beforeEach(() => { state.save.mockClear(); state.save.mockResolvedValue({ ok: true }); });
 describe("owner settings form", () => {
+  it("cancels without changing network settings", async () => {
+    render(<SettingsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الإعدادات" }));
+    fireEvent.click(await screen.findByRole("button", { name: "إلغاء" }));
+    expect(state.save).not.toHaveBeenCalled();
+  });
   it("sends the entered network idle minutes and confirms only a successful save", async () => {
     render(<SettingsPage />);
     fireEvent.change(screen.getByLabelText(/فصل عند عدم الاستخدام/), { target: { value: "3" } });
     fireEvent.click(screen.getByRole("button", { name: "حفظ الإعدادات" }));
+    expect(state.save).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "تأكيد" }));
     await waitFor(() => expect(state.save).toHaveBeenCalledWith({ idleMinutes: 3, endHour: null, cardDeleteDays: 0, cardQuotaDeleteDays: 0 }));
     await screen.findByRole("status");
   });
@@ -24,6 +33,7 @@ describe("owner settings form", () => {
     state.save.mockResolvedValue({ ok: false, error: "تعذّرت المزامنة" });
     render(<SettingsPage />);
     fireEvent.click(screen.getByRole("button", { name: "حفظ الإعدادات" }));
+    fireEvent.click(await screen.findByRole("button", { name: "تأكيد" }));
     await screen.findByRole("alert");
     expect(screen.queryByRole("status")).toBeNull();
   });

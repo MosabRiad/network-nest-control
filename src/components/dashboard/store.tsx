@@ -69,6 +69,7 @@ import {
   backupError,
   batchError,
   countsAsSubscriber,
+  liveSessionCount,
   networkSettingsError,
   type NetworkSettings,
   usedUp,
@@ -500,7 +501,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         ...server,
         subscribers: fixed.length,
         activeSubscribers: fixed.filter((s) => ["online", "offline"].includes(state(s))).length,
-        online: accounts.filter((s) => s.onlineServerId === server.id).length,
+        online: liveSessionCount(accounts, server.id),
       };
     });
   }, [rawServers, subscribers, accounts]);
@@ -758,7 +759,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       patchSubscribers: (ids, patch) => {
         if (ids.length === 0) return;
         // A stopped account loses the session it has open; the server ends it on the router.
-        const cut = patch.suspended === true ? { onlineServerId: null, ip: null } : {};
+        const cut = patch.suspended === true ? { onlineServerId: null, ip: null, liveSessions: [] } : {};
         setSubscribers((list) =>
           list.map((s) => (ids.includes(s.id) ? { ...s, ...patch, ...cut } : s)),
         );
@@ -767,11 +768,11 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       disconnectSubscribers: async (ids) => {
         if (ids.length === 0) return { ok: true, done: 0 };
         if (!live) {
-          const done = accounts.filter((s) => ids.includes(s.id) && s.onlineServerId !== null);
+          const done = liveSessionCount(accounts.filter((s) => ids.includes(s.id)));
           setSubscribers((list) =>
-            list.map((s) => (ids.includes(s.id) ? { ...s, onlineServerId: null, ip: null } : s)),
+            list.map((s) => (ids.includes(s.id) ? { ...s, onlineServerId: null, ip: null, liveSessions: [] } : s)),
           );
-          return { ok: true, done: done.length };
+          return { ok: true, done };
         }
         try {
           const result = await sendRef.current.disconnectSubscribers({ data: { ids } });

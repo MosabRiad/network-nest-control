@@ -105,11 +105,11 @@ describe("card batches", () => {
     sessions: 1, count: 10, prefix: "", userLength: 6, passLength: 3, charset: "digits" as const,
     samePassword: false, fixedPassword: "", lockMac: false, firstUse: true, expiresAt: "2027-06-01",
   };
-  it("are hotspot cards only, with a name of 4 to 9 and a password of 2 to 6", () => {
+  it("are hotspot cards only, with a name of 4 to 10 and a password of 2 to 7", () => {
     expect(batchError(input, [{ id: 1 }], [])).toBeNull();
     expect(batchError({ ...input, service: "pppoe" }, [{ id: 1 }], [])).not.toBeNull();
-    expect(batchError({ ...input, userLength: 10 }, [{ id: 1 }], [])).not.toBeNull();
-    expect(batchError({ ...input, passLength: 7 }, [{ id: 1 }], [])).not.toBeNull();
+    expect(batchError({ ...input, userLength: 10 }, [{ id: 1 }], [])).toBeNull();
+    expect(batchError({ ...input, passLength: 7 }, [{ id: 1 }], [])).toBeNull();
     expect(batchError({ ...input, passLength: 2 }, [{ id: 1 }], [])).toBeNull();
     expect(USER_LENGTHS.start).toBe(6);
     expect(PASS_LENGTHS.start).toBe(3);

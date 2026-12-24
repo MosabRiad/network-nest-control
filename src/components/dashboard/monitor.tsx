@@ -2,15 +2,16 @@ import { Cpu, HardDrive, MemoryStick, Network, Play, Power, RotateCw, Square } f
 import { useState } from "react";
 import { SERVICE_KEYS, serviceInfo, type ServiceKey } from "./data";
 import { useHost } from "./host";
-import { isoToday, managerSummary } from "./rules";
+import { isoToday, isoNow, managerSummary, monitoringState, momentLabel, expiryLabel, type Subscriber } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
+import { confirmAction } from "./confirm-action";
 import { Badge, Kpi, Meter, PingValue, RadiusBadge } from "./ui";
 
 const serviceKeys = SERVICE_KEYS;
 
 export function MonitorPage() {
-  const { services, setService, managers, plans, servers, subscribers, updateManager } =
+  const { services, setService, managers, plans, servers, subscribers, cards, settings, updateManager } =
     useDemo();
   const [restarted, setRestarted] = useState<ServiceKey | null>(null);
   const host = useHost(true);
@@ -48,7 +49,7 @@ export function MonitorPage() {
                     className="secondary-button small-button"
                     disabled={running}
                     aria-label={`تشغيل ${serviceInfo[key].name}`}
-                    onClick={() => setService(key, true)}
+                    onClick={() => confirmAction(`تشغيل ${serviceInfo[key].name}`, "سيتم تشغيل الخدمة المحددة.", () => setService(key, true))}
                   >
                     <Play size={14} />
                     تشغيل
@@ -57,7 +58,7 @@ export function MonitorPage() {
                     className="secondary-button small-button danger-button"
                     disabled={!running}
                     aria-label={`إيقاف ${serviceInfo[key].name}`}
-                    onClick={() => setService(key, false)}
+                    onClick={() => confirmAction(`إيقاف ${serviceInfo[key].name}`, "إيقاف الخدمة قد يؤثر على الاتصال. هل تريد المتابعة؟", () => setService(key, false))}
                   >
                     <Square size={14} />
                     إيقاف التشغيل
@@ -65,10 +66,10 @@ export function MonitorPage() {
                   <button
                     className="secondary-button small-button"
                     aria-label={`إعادة تشغيل ${serviceInfo[key].name}`}
-                    onClick={() => {
+                    onClick={() => confirmAction(`إعادة تشغيل ${serviceInfo[key].name}`, "قد ينقطع الاتصال أثناء إعادة التشغيل.", () => {
                       setService(key, true);
                       setRestarted(key);
-                    }}
+                    })}
                   >
                     <RotateCw size={14} />
                     إعادة التشغيل
@@ -125,7 +126,7 @@ export function MonitorPage() {
                       <button
                         className="text-link"
                         aria-label={`${m.suspended ? "تشغيل" : "إيقاف"} ريديس ${m.network}`}
-                        onClick={() => updateManager(m.id, { suspended: !m.suspended })}
+                        onClick={() => confirmAction(m.suspended ? "تشغيل ريديس الشبكة" : "إيقاف ريديس الشبكة", `الشبكة ${m.network} — سيؤثر الإجراء على حساباتها.`, () => updateManager(m.id, { suspended: !m.suspended }))}
                       >
                         <Power size={14} />
                         {m.suspended ? "تشغيل" : "إيقاف"}
@@ -137,6 +138,17 @@ export function MonitorPage() {
             </tbody>
           </table>
         </div>
+      </section>
+      <section className="panel account-monitor-panel" style={{ marginTop: 22 }}>
+        <div className="panel-header"><div><h2>سجل مراقبة الحسابات</h2><p>الحالة الحالية للمشتركين والكروت ووقت آخر دخول</p></div></div>
+        <div className="table-scroll"><table><thead><tr><th>الحساب</th><th>الفئة</th><th>الحالة</th><th>آخر دخول</th><th>انتهاء الاشتراك</th></tr></thead>
+          <tbody>{[...new Map([...subscribers, ...cards].map((s) => [s.id, s])).values()].map((s: Subscriber) => {
+            const label = monitoringState(s, isoNow());
+            return <tr key={s.id}><td dir="ltr">{s.username}</td><td>{s.batchId === null ? "مشترك" : "كرت"}</td>
+              <td><Badge tone={label === "متصل" ? "success" : label === "منتهي" ? "danger" : label === "موقوف" ? "warning" : "neutral"}>{label}</Badge></td>
+              <td dir="ltr">{s.lastLoginAt ? momentLabel(s.lastLoginAt, settings.timezone) : "لم يدخل بعد"}</td>
+              <td dir="ltr">{expiryLabel(s.expiresAt, settings.timezone)}</td></tr>;
+          })}</tbody></table></div>
       </section>
       <section className="panel" style={{ marginTop: 22 }}>
         <div className="panel-header">

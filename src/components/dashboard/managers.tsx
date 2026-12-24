@@ -1,3 +1,4 @@
+import { confirmAction } from "./confirm-action";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -445,9 +446,9 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
         <button
           className="secondary-button"
           onClick={() =>
-            updateManager(manager.id, {
+            confirmAction("تمديد اشتراك الشبكة", `إضافة 30 يوماً لاشتراك ${manager.network}.`, () => updateManager(manager.id, {
               expiresAt: addDays(manager.expiresAt < today ? today : manager.expiresAt, 30),
-            })
+            }))
           }
         >
           <CalendarPlus size={16} />
@@ -455,7 +456,7 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
         </button>
         <button
           className={manager.suspended ? "primary-button" : "secondary-button danger-button"}
-          onClick={() => updateManager(manager.id, { suspended: !manager.suspended })}
+          onClick={() => confirmAction(manager.suspended ? "تشغيل ريديس الشبكة" : "إيقاف ريديس الشبكة", `سيؤثر الإجراء على حسابات ${manager.network}.`, () => updateManager(manager.id, { suspended: !manager.suspended }))}
         >
           <Power size={16} />
           {manager.suspended ? "تشغيل ريديس الشبكة" : "إيقاف ريديس الشبكة"}

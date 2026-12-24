@@ -5,7 +5,6 @@ import {
   Gauge,
   Pencil,
   Plus,
-  Server,
   Trash2,
   Wallet,
 } from "lucide-react";
@@ -13,10 +12,12 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { durationLabel, speedKbps, speedLabel, timeLabel } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo, type PackageDraft } from "./store";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { confirmAction } from "./confirm-action";
 import { DurationInput, EmptyState, FormSelect, NumberInput } from "./ui";
 
 export function PackagesPage() {
-  const { managers, servers, packages, subscribers, cards, session, can, savePackage, removePackage } =
+  const { managers, packages, subscribers, cards, session, can, savePackage, removePackage } =
     useDemo();
   const ownerView = session.user?.role === "manager" || session.label !== null;
   const own = ownerView ? managers[0] : undefined;
@@ -27,8 +28,6 @@ export function PackagesPage() {
   const scope = own?.id ?? (network === "all" ? undefined : Number(network));
   const rows = packages.filter((p) => scope === undefined || p.managerId === scope);
   const networkOf = (id: number) => managers.find((m) => m.id === id)?.network ?? "—";
-  const serverName = (id: number | null) =>
-    id === null ? "كل السيرفرات" : (servers.find((s) => s.id === id)?.name ?? "—");
   const startNew = () => {
     const managerId = scope ?? managers[0]?.id;
     if (managerId === undefined) return;
@@ -47,13 +46,13 @@ export function PackagesPage() {
   };
   const open = (next: PackageDraft) => {
     setError(null);
-    setDraft(next);
+    setDraft({ ...next, serverId: null });
   };
   return (
     <DashboardShell title="باقات المشتركين">
       <PageHeading
         title="باقات المشتركين"
-        description="السرعة والوقت والصلاحية والسعر لكل باقة، والسيرفر الذي تعمل عليه. أي تغيير يصل لمشتركي الباقة عند دخولهم التالي."
+        description="السرعة والوقت والصلاحية لكل باقة. أي تغيير يصل لمشتركي الباقة عند دخولهم التالي."
       >
         <button
           className="primary-button"
@@ -115,12 +114,6 @@ export function PackagesPage() {
               </li>
               <li>
                 <span>
-                  <Server size={14} /> السيرفر (NAS)
-                </span>
-                <b dir="auto">{serverName(p.serverId)}</b>
-              </li>
-              <li>
-                <span>
                   <Wallet size={14} /> السعر
                 </span>
                 <b dir="ltr">{p.price.toLocaleString("en-US")}</b>
@@ -140,7 +133,7 @@ export function PackagesPage() {
                 className="danger-button secondary-button"
                 disabled={!can("packages")}
                 aria-label={`حذف باقة ${p.name}`}
-                onClick={() => setNotice(removePackage(p.id))}
+                onClick={() => confirmAction(`حذف باقة ${p.name}`, "لا يمكن التراجع عن حذف الباقة. الباقات التي عليها حسابات لا تُحذف.", () => setNotice(removePackage(p.id)))}
               >
                 <Trash2 size={15} />
                 حذف
@@ -218,17 +211,6 @@ export function PackagesPage() {
                   value={draft.validMinutes}
                   onChange={(validMinutes) => setDraft({ ...draft, validMinutes })}
                 />
-                <FormSelect
-                  label="السيرفر (NAS)"
-                  value={draft.serverId === null ? "any" : String(draft.serverId)}
-                  onChange={(v) => setDraft({ ...draft, serverId: v === "any" ? null : Number(v) })}
-                  options={[
-                    { value: "any", label: "كل سيرفرات الشبكة" },
-                    ...servers
-                      .filter((s) => s.managerId === draft.managerId)
-                      .map((s) => ({ value: String(s.id), label: `${s.name} فقط` })),
-                  ]}
-                />
                 <label>
                   السعر
                   <NumberInput
@@ -246,9 +228,10 @@ export function PackagesPage() {
                   {error}
                 </p>
               )}
-              <button className="primary-button" type="submit">
-                حفظ الباقة
-              </button>
+              <div className="button-row form-actions">
+                <button className="primary-button" type="submit">حفظ الباقة</button>
+                <button className="secondary-button" type="button" onClick={() => setDraft(null)}>إلغاء</button>
+              </div>
             </form>
           )}
         </DialogContent>
@@ -272,26 +255,18 @@ function SpeedInput({
   const quick = QUICK_SPEEDS.includes(value) ? String(value) : "custom";
   return (
     <div className="form-field speed-field">
-      <label>
-        {label} (كيلوبت/ث)
-        <NumberInput
-          required
-          min={0}
-          max={10_000_000}
-          dir="ltr"
-          value={speedKbps(value)}
-          onChange={(kbps) => onChange(kbps / 1000)}
-        />
-      </label>
-      <FormSelect
-        label={`${label} — اختيار سريع`}
-        value={quick}
-        onChange={(v) => v !== "custom" && onChange(Number(v))}
-        options={[
-          { value: "custom", label: "سرعة أخرى (اكتبها بالكيلو)" },
-          ...QUICK_SPEEDS.map((m) => ({ value: String(m), label: `${m} ميجا` })),
-        ]}
-      />
+      <span>{label} <small>(كيلوبت/ث)</small></span>
+      <div className="speed-control">
+        <NumberInput required min={0} max={10_000_000} dir="ltr" aria-label={label}
+          value={speedKbps(value)} onChange={(kbps) => onChange(kbps / 1000)} />
+        <Select dir="rtl" value={quick} onValueChange={(v) => v !== "custom" && onChange(Number(v))}>
+          <SelectTrigger className="form-select" aria-label={`${label} — اختيار سريع`}><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="custom">مخصص</SelectItem>
+            {QUICK_SPEEDS.map((m) => <SelectItem key={m} value={String(m)}>{m} ميجا</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
     </div>
   );
 }

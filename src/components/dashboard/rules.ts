@@ -836,9 +836,39 @@ export type Subscriber = {
   firstUsedAt: string | null;
   /** The start of the latest session (UTC second), null when never connected. */
   lastLoginAt?: string | null;
+  /** Every open RADIUS session, not just the latest session for this username. */
+  liveSessions?: LiveSession[];
+  sessionKey?: string;
   /** The package's connection time is used up: the account works no more until renewed. */
   timeUp?: boolean;
 };
+
+export type LiveSession = { id: string; serverId: number; ip: string | null; mac: string; startedAt: string | null };
+
+/** Permanent subscribers are separate from card stock and used cards in presentation. */
+export const permanentSubscribers = <T extends Pick<Subscriber, "batchId">>(list: T[]) =>
+  list.filter((s) => s.batchId === null);
+
+/** Counts sessions, including two simultaneous logins of one account. */
+export function liveSessionCount(list: Pick<Subscriber, "onlineServerId" | "liveSessions">[], serverId?: number) {
+  return list.reduce((total, s) => total + (s.liveSessions
+    ? s.liveSessions.filter((r) => serverId === undefined || r.serverId === serverId).length
+    : s.onlineServerId !== null && (serverId === undefined || s.onlineServerId === serverId) ? 1 : 0), 0);
+}
+
+/** One visible row per session; actions still target the account and disconnect all its sessions. */
+export function onlineSessionRows(list: Subscriber[]): Subscriber[] {
+  return list.flatMap((s) => s.liveSessions
+    ? s.liveSessions.map((r) => ({ ...s, liveSessions: [r], sessionKey: r.id, onlineServerId: r.serverId,
+      ip: r.ip, lastMac: r.mac || s.lastMac || "", lastLoginAt: r.startedAt }))
+    : s.onlineServerId === null ? [] : [s]);
+}
+
+/** Monitoring describes account validity separately from its connection. */
+export function monitoringState(s: Standing, now: string): "شغّال" | "متصل" | "منتهي" | "موقوف" {
+  const state = subscriberState(s, now);
+  return state === "online" ? "متصل" : state === "offline" ? "شغّال" : state === "expired" ? "منتهي" : "موقوف";
+}
 
 export type SubscriberState = "online" | "offline" | "expired" | "suspended";
 
@@ -939,12 +969,12 @@ export function subscriberError(
   servers: Pick<Server, "id">[],
 ): string | null {
   if (!draft.firstName.trim()) return "اكتب اسم المشترك.";
-  if (!/^[A-Za-z0-9._@-]{3,32}$/.test(draft.username)) {
-    return "اسم المستخدم من 3 إلى 32 حرفاً إنجليزياً أو رقماً، ويُسمح بـ . _ - @ فقط.";
+  if (!/^[A-Za-z0-9._@-]{4,10}$/.test(draft.username)) {
+    return "اسم المستخدم من 4 إلى 10 أحرف إنجليزية أو أرقام، ويُسمح بـ . _ - @ فقط.";
   }
   if (taken.includes(draft.username)) return "اسم المستخدم مستخدم لمشترك آخر.";
-  if (!/^[\x21-\x7e]{4,64}$/.test(draft.password)) {
-    return "كلمة المرور من 4 إلى 64 حرفاً إنجليزياً أو رقماً أو رمزاً، بلا مسافات.";
+  if (!/^[\x21-\x7e]{2,7}$/.test(draft.password)) {
+    return "كلمة المرور من 2 إلى 7 أحرف إنجليزية أو أرقام أو رموز، بلا مسافات.";
   }
   if (!Number.isInteger(draft.sessions) || draft.sessions < 1 || draft.sessions > 50) {
     return "عدد الاتصالات من 1 إلى 50.";
@@ -971,9 +1001,9 @@ export const MAX_IDLE_MINUTES = 1440;
 
 export function packageError(pkg: Omit<Package, "id" | "managerId">): string | null {
   if (!pkg.name.trim()) return "اكتب اسم الباقة.";
-  const whole = (n: number) => Number.isInteger(n) && n >= 0;
-  if (!whole(pkg.downMbps) || !whole(pkg.upMbps) || pkg.downMbps > 10000 || pkg.upMbps > 10000) {
-    return "السرعة رقم صحيح بالميجابت، و0 يعني بلا حد.";
+  const speed = (n: number) => Number.isFinite(n) && n >= 0 && n <= 10000;
+  if (!speed(pkg.downMbps) || !speed(pkg.upMbps)) {
+    return "السرعة من 0 إلى 10000000 كيلوبت/ث، و0 يعني بلا حد.";
   }
   if (!Number.isInteger(pkg.validMinutes) || pkg.validMinutes < 1 || pkg.validMinutes > MAX_PACKAGE_MINUTES) {
     return "الصلاحية من دقيقة واحدة إلى 10 سنوات.";
@@ -1207,8 +1237,8 @@ export function batchCounts(cards: (Standing & Reading)[], now: string) {
 
 export const MAX_BATCH_CARDS = 1000;
 /** Lengths a card's name and password may have, and the ones a new batch starts with. */
-export const USER_LENGTHS = { min: 4, max: 9, start: 6 } as const;
-export const PASS_LENGTHS = { min: 2, max: 6, start: 3 } as const;
+export const USER_LENGTHS = { min: 4, max: 10, start: 6 } as const;
+export const PASS_LENGTHS = { min: 2, max: 7, start: 3 } as const;
 
 /** Arabic reason a batch cannot be generated, or null. */
 export function batchError(
@@ -1233,6 +1263,11 @@ export function batchError(
   if (!whole(input.userLength, USER_LENGTHS.min, USER_LENGTHS.max)) {
     return `طول اسم المستخدم من ${USER_LENGTHS.min} إلى ${USER_LENGTHS.max}.`;
   }
+  const fullLength = input.prefix.length + input.userLength;
+  if (fullLength > USER_LENGTHS.max) return "اسم المستخدم مع البادئة لا يتجاوز 10 خانات.";
+  if (input.samePassword && fullLength > PASS_LENGTHS.max) {
+    return "عند مطابقة كلمة المرور لاسم المستخدم لا يتجاوز مجموعهما 7 خانات.";
+  }
   if (!input.samePassword && !input.fixedPassword && !whole(input.passLength, PASS_LENGTHS.min, PASS_LENGTHS.max)) {
     return `طول كلمة المرور من ${PASS_LENGTHS.min} إلى ${PASS_LENGTHS.max}.`;
   }
@@ -1240,8 +1275,8 @@ export function batchError(
   if (CARD_ALPHABET[input.charset].length ** input.userLength < input.count * 100) {
     return "طول اسم المستخدم قصير لهذا العدد من الكروت. زد الطول أو اختر أحرفاً وأرقاماً.";
   }
-  if (input.fixedPassword !== "" && !/^[\x21-\x7e]{4,64}$/.test(input.fixedPassword)) {
-    return "الباسورد الثابت من 4 إلى 64 حرفاً إنجليزياً أو رقماً أو رمزاً، بلا مسافات.";
+  if (!input.samePassword && input.fixedPassword !== "" && !/^[\x21-\x7e]{2,7}$/.test(input.fixedPassword)) {
+    return "الباسورد الثابت من 2 إلى 7 أحرف إنجليزية أو أرقام أو رموز، بلا مسافات.";
   }
   if (!isExpiry(input.expiresAt)) {
     return input.firstUse ? "اختر آخر موعد لتفعيل الكروت." : "اختر تاريخ انتهاء الكروت.";
@@ -1910,8 +1945,8 @@ export function parseForeignDate(value: string, timeZone: string): string | null
   return isExpiry(end) ? end : null;
 }
 
-const USERNAME_OK = /^[A-Za-z0-9._@-]{3,32}$/;
-const PASSWORD_OK = /^[\x21-\x7e]{4,64}$/;
+const USERNAME_OK = /^[A-Za-z0-9._@-]{4,10}$/;
+const PASSWORD_OK = /^[\x21-\x7e]{2,7}$/;
 const HEADS: Record<keyof ImportedAccount, RegExp> = {
   username: /^(user ?name|user|login|اسم المستخدم|المستخدم)$/i,
   password: /^(pass ?word|pass|secret|كلمة المرور|الباسورد)$/i,
