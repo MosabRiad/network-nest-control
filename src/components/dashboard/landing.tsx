@@ -121,8 +121,8 @@ export function LandingPage() {
             <p className="lp-eyebrow">RADIUS لشبكات MikroTik</p>
             <h1>كل شبكاتك. لوحة واحدة. تحكّم أوضح.</h1>
             <p>
-              كرتي اونلاين منصة عربية تربط راوترات MikroTik بخادم RADIUS مركزي عبر نفق مشفّر: حسابات
-              المشتركين، السرعات، الاستهلاك وتواريخ الانتهاء لكل شبكة من لوحة واحدة.
+              كرتي اونلاين منصة عربية تربط راوترات MikroTik بخادم RADIUS مركزي عبر نفق مشفّر: حسابات المشتركين، السرعات،
+              الاستهلاك وتواريخ الانتهاء لكل شبكة من لوحة واحدة.
             </p>
             <div className="lp-actions">
               <Link to="/usage" className="primary-button">
@@ -160,8 +160,8 @@ export function LandingPage() {
         <section className="lp-section" id="radius">
           <h2>ما هو الريديس؟</h2>
           <p className="lp-lead">
-            RADIUS هو الخادم الذي يسأله الراوتر قبل أن يسمح لأي مشترك بالاتصال. بدلاً من حفظ
-            المشتركين داخل كل راوتر، تُحفظ حساباتهم في مكان واحد، ويقوم الريديس بثلاث مهام:
+            RADIUS هو الخادم الذي يسأله الراوتر قبل أن يسمح لأي مشترك بالاتصال. بدلاً من حفظ المشتركين داخل كل راوتر،
+            تُحفظ حساباتهم في مكان واحد، ويقوم الريديس بثلاث مهام:
           </p>
           <div className="lp-pillars">
             {pillars.map((p, i) => (
@@ -207,10 +207,7 @@ export function LandingPage() {
         <section className="lp-band">
           <div>
             <h2>صاحب شبكة؟</h2>
-            <p>
-              ادخل من رابط شبكتك الخاص الذي أعطتك إياه الإدارة، وهو على الشكل{" "}
-              <span dir="ltr">network.{settings.domain}</span>
-            </p>
+            <p> تواصل معنا </p>
           </div>
           <Link to="/usage" className="lp-band-link">
             متابعة استهلاك اشتراكي
