@@ -180,16 +180,7 @@ function BatchDownload({
   const excel = () => {
     if (!batch) return;
     const csv = toCsv([
-      [
-        "اسم المستخدم",
-        "كلمة المرور",
-        "الدفعة",
-        "الباقة",
-        "السعر",
-        "الحالة",
-        "بدأت الصلاحية",
-        "تنتهي في",
-      ],
+      ["اسم المستخدم", "كلمة المرور", "الدفعة", "الباقة", "السعر", "الحالة", "بدأت الصلاحية", "تنتهي في"],
       ...list.map((c) => [
         c.username,
         c.password,
@@ -262,22 +253,12 @@ function BatchDownload({
                 <strong>PDF حسب التصميم</strong>
                 <small>أوراق A4 جاهزة للطباعة</small>
               </button>
-              <button
-                type="button"
-                className="download-option"
-                disabled={none || busy !== null}
-                onClick={excel}
-              >
+              <button type="button" className="download-option" disabled={none || busy !== null} onClick={excel}>
                 <FileSpreadsheet size={22} />
                 <strong>Excel (CSV)</strong>
                 <small>جدول بكل بيانات الكروت</small>
               </button>
-              <button
-                type="button"
-                className="download-option"
-                disabled={none || busy !== null}
-                onClick={plain}
-              >
+              <button type="button" className="download-option" disabled={none || busy !== null} onClick={plain}>
                 <FileText size={22} />
                 <strong>نص TXT</strong>
                 <small dir="ltr">username:password</small>
@@ -345,9 +326,7 @@ export function CardsPage() {
   const networkOf = (id: number) => managers.find((m) => m.id === id)?.network ?? "—";
   const opened = batches.find((b) => b.id === asked);
 
-  const madeBatch = made
-    ? batches.find((b) => b.managerId === made.managerId && b.name === made.name)
-    : undefined;
+  const madeBatch = made ? batches.find((b) => b.managerId === made.managerId && b.name === made.name) : undefined;
   const downloads =
     made && !(saveError && !madeBatch) ? (
       <BatchDownload batch={madeBatch} fresh onClose={() => setMade(null)} />
@@ -364,8 +343,7 @@ export function CardsPage() {
       <DialogContent dir="rtl">
         <DialogTitle>حذف دفعة «{removing?.name}»</DialogTitle>
         <DialogDescription>
-          تُحذف الدفعة وكل كروتها من اللوحة ومن الريديس، والكروت المستخدمة منها تتوقف عن العمل. لا
-          يمكن التراجع.
+          تُحذف الدفعة وكل كروتها من اللوحة ومن الريديس، والكروت المستخدمة منها تتوقف عن العمل. لا يمكن التراجع.
         </DialogDescription>
         <div className="button-row">
           <button
@@ -422,14 +400,10 @@ export function CardsPage() {
     <DashboardShell title="الكروت">
       <PageHeading
         title="الكروت"
-        description="ولّد كروت الدخول على دفعات: كل كرت حساب جاهز يعمل على الهوتسبوت أو PPPoE فور توليده."
+        description="ولّد كروت الدخول على دفعات: كل كرت حساب جاهز يعمل على الهوتسبوت فور توليده."
       >
         {store.can("cards") && (
-          <button
-            className="primary-button"
-            onClick={() => setCreating(true)}
-            disabled={managers.length === 0}
-          >
+          <button className="primary-button" onClick={() => setCreating(true)} disabled={managers.length === 0}>
             <Plus size={17} />
             توليد دفعة كروت
           </button>
@@ -464,121 +438,125 @@ export function CardsPage() {
         )}
         {shown.length > 0 && (
           <>
-          <TableTools name="batches" />
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>إجراءات</th>
-                  <th>الدفعة</th>
-                  {!ownerView && <th>الشبكة</th>}
-                  <th>الباقة</th>
-                  <th>السعر</th>
-                  <th>عدد بطاقات الدفعة</th>
-                  <th>البطاقات المستخدمة</th>
-                  <th>الصلاحية</th>
-                </tr>
-              </thead>
-              <tbody>
-                {batchPages.rows.map((b) => {
-                  const list = cardsOf(b.id);
-                  const counts = batchCounts(list, today);
-                  const pkg = packageOf(b.packageId);
-                  const sample = list[0];
-                  return (
-                    <tr key={b.id}>
-                      <td>
-                        <DropdownMenu dir="rtl">
-                          <DropdownMenuTrigger asChild>
-                            <button className="action-trigger" aria-label={`إجراءات ${b.name}`}>
-                              إجراءات
-                              <ChevronDown size={15} />
-                            </button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="start" className="action-menu">
-                            <DropdownMenuItem onSelect={() => void navigate({ to: "/cards", search: { batch: b.id } })}>
-                              <Layers size={16} />
-                              عرض الكروت
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onSelect={() => void navigate({ to: "/print", search: { batch: b.id } })}>
-                              <Printer size={16} />
-                              طباعة
-                            </DropdownMenuItem>
-                            {store.can("cards") && (
-                              <DropdownMenuItem onSelect={() => setDownloading(b.id)}>
-                                <Download size={16} />
-                                تنزيل
+            <TableTools name="batches" />
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>إجراءات</th>
+                    <th>الدفعة</th>
+                    {!ownerView && <th>الشبكة</th>}
+                    <th>الباقة</th>
+                    <th>السعر</th>
+                    <th>عدد بطاقات الدفعة</th>
+                    <th>البطاقات المستخدمة</th>
+                    <th>الصلاحية</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {batchPages.rows.map((b) => {
+                    const list = cardsOf(b.id);
+                    const counts = batchCounts(list, today);
+                    const pkg = packageOf(b.packageId);
+                    const sample = list[0];
+                    return (
+                      <tr key={b.id}>
+                        <td>
+                          <DropdownMenu dir="rtl">
+                            <DropdownMenuTrigger asChild>
+                              <button className="action-trigger" aria-label={`إجراءات ${b.name}`}>
+                                إجراءات
+                                <ChevronDown size={15} />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start" className="action-menu">
+                              <DropdownMenuItem
+                                onSelect={() => void navigate({ to: "/cards", search: { batch: b.id } })}
+                              >
+                                <Layers size={16} />
+                                عرض الكروت
                               </DropdownMenuItem>
-                            )}
-                            {store.can("deleteAccounts") && (
-                              <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem className="danger-item" onSelect={() => setRemoving(b)}>
-                                  <Trash2 size={16} />
-                                  حذف الدفعة
+                              <DropdownMenuItem
+                                onSelect={() => void navigate({ to: "/print", search: { batch: b.id } })}
+                              >
+                                <Printer size={16} />
+                                طباعة
+                              </DropdownMenuItem>
+                              {store.can("cards") && (
+                                <DropdownMenuItem onSelect={() => setDownloading(b.id)}>
+                                  <Download size={16} />
+                                  تنزيل
                                 </DropdownMenuItem>
-                              </>
+                              )}
+                              {store.can("deleteAccounts") && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem className="danger-item" onSelect={() => setRemoving(b)}>
+                                    <Trash2 size={16} />
+                                    حذف الدفعة
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </td>
+                        <td>
+                          <div className="owner-cell">
+                            <Link to="/cards" search={{ batch: b.id }} className="text-link">
+                              {b.name}
+                            </Link>
+                            <small dir="ltr">{b.createdAt}</small>
+                          </div>
+                        </td>
+                        {!ownerView && <td>{networkOf(b.managerId)}</td>}
+                        <td>
+                          <div className="owner-cell">
+                            <strong>{pkg?.name ?? "—"}</strong>
+                            {pkg && (
+                              <small>
+                                <span dir="ltr">{speedLabel(pkg)}</span> · {timeLabel(pkg.timeMinutes)}
+                              </small>
                             )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </td>
-                      <td>
-                        <div className="owner-cell">
-                          <Link to="/cards" search={{ batch: b.id }} className="text-link">
-                            {b.name}
-                          </Link>
-                          <small dir="ltr">{b.createdAt}</small>
-                        </div>
-                      </td>
-                      {!ownerView && <td>{networkOf(b.managerId)}</td>}
-                      <td>
-                        <div className="owner-cell">
-                          <strong>{pkg?.name ?? "—"}</strong>
-                          {pkg && (
-                            <small>
-                              <span dir="ltr">{speedLabel(pkg)}</span> · {timeLabel(pkg.timeMinutes)}
-                            </small>
+                          </div>
+                        </td>
+                        <td dir="ltr">{b.price.toLocaleString("en-US")}</td>
+                        <td>
+                          <strong className="count-cell" data-testid={`batch-total-${b.id}`}>
+                            {n(counts.total)}
+                          </strong>
+                        </td>
+                        <td>
+                          <div className="meter-line batch-meter">
+                            <b dir="ltr" data-testid={`batch-used-${b.id}`}>
+                              {n(counts.used)}
+                            </b>
+                            <Meter
+                              value={counts.total ? (counts.used / counts.total) * 100 : 0}
+                              label={`المستخدم من ${b.name}`}
+                            />
+                          </div>
+                        </td>
+                        <td className="date-cell">
+                          {!sample ? (
+                            "—"
+                          ) : sample.firstUse ? (
+                            <>من أول دخول{pkg ? ` · ${durationLabel(pkg.validMinutes)}` : ""}</>
+                          ) : (
+                            <span dir="ltr">{expiryLabel(sample.expiresAt, settings.timezone)}</span>
                           )}
-                        </div>
-                      </td>
-                      <td dir="ltr">{b.price.toLocaleString("en-US")}</td>
-                      <td>
-                        <strong className="count-cell" data-testid={`batch-total-${b.id}`}>
-                          {n(counts.total)}
-                        </strong>
-                      </td>
-                      <td>
-                        <div className="meter-line batch-meter">
-                          <b dir="ltr" data-testid={`batch-used-${b.id}`}>
-                            {n(counts.used)}
-                          </b>
-                          <Meter
-                            value={counts.total ? (counts.used / counts.total) * 100 : 0}
-                            label={`المستخدم من ${b.name}`}
-                          />
-                        </div>
-                      </td>
-                      <td className="date-cell">
-                        {!sample ? (
-                          "—"
-                        ) : sample.firstUse ? (
-                          <>من أول دخول{pkg ? ` · ${durationLabel(pkg.validMinutes)}` : ""}</>
-                        ) : (
-                          <span dir="ltr">{expiryLabel(sample.expiresAt, settings.timezone)}</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <Pager
-            page={batchPages.page}
-            pages={batchPages.pages}
-            total={batchPages.total}
-            onPage={batchPages.setPage}
-          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <Pager
+              page={batchPages.page}
+              pages={batchPages.pages}
+              total={batchPages.total}
+              onPage={batchPages.setPage}
+            />
           </>
         )}
         {shown.length === 0 && (
@@ -588,11 +566,7 @@ export function CardsPage() {
             text="اختر الباقة والعدد وطول اسم المستخدم، فتتولّد الكروت جاهزة للبيع والتنزيل PDF أو Excel أو نصاً."
           >
             {store.can("cards") && (
-              <button
-                className="primary-button"
-                onClick={() => setCreating(true)}
-                disabled={managers.length === 0}
-              >
+              <button className="primary-button" onClick={() => setCreating(true)} disabled={managers.length === 0}>
                 <Plus size={17} />
                 توليد دفعة كروت
               </button>
@@ -636,10 +610,13 @@ function BatchCards({
   const [q, setQ] = useState("");
   const [kicked, setKicked] = useState<string | null>(null);
   const today = isoNow();
-  const kick = (id: number) => confirmAction("فصل الكرت", "سيتم فصل جميع جلسات الكرت. يمكنه العودة إذا كان اشتراكه سارياً.", async () => {
-    const result = await store.disconnectSubscribers([id]);
-    setKicked(result.ok ? (result.done > 0 ? "تم فصل الكرت عن الشبكة." : "لا توجد جلسة مفتوحة لفصلها.") : result.error);
-  });
+  const kick = (id: number) =>
+    confirmAction("فصل الكرت", "سيتم فصل جميع جلسات الكرت. يمكنه العودة إذا كان اشتراكه سارياً.", async () => {
+      const result = await store.disconnectSubscribers([id]);
+      setKicked(
+        result.ok ? (result.done > 0 ? "تم فصل الكرت عن الشبكة." : "لا توجد جلسة مفتوحة لفصلها.") : result.error,
+      );
+    });
   const pkg = packages.find((p) => p.id === batch.packageId);
   const first = list[0];
   const counts = batchCounts(list, today);
@@ -651,19 +628,14 @@ function BatchCards({
   const ids = list.map((c) => c.id);
   const allStopped = list.length > 0 && list.every((c) => c.suspended);
   const router =
-    first?.serverId == null
-      ? "أي سيرفر في الشبكة"
-      : (servers.find((s) => s.id === first.serverId)?.name ?? "—");
+    first?.serverId == null ? "أي سيرفر في الشبكة" : (servers.find((s) => s.id === first.serverId)?.name ?? "—");
   return (
     <>
       <Link to="/cards" search={{}} className="back-link">
         <ArrowRight size={14} />
         كل الدفعات
       </Link>
-      <PageHeading
-        title={batch.name}
-        description={`دفعة من ${n(list.length)} كرت، وُلّدت بتاريخ ${batch.createdAt}.`}
-      >
+      <PageHeading title={batch.name} description={`دفعة من ${n(list.length)} كرت، وُلّدت بتاريخ ${batch.createdAt}.`}>
         <Link to="/print" search={{ batch: batch.id }} className="primary-button">
           <Printer size={16} />
           طباعة الكروت
@@ -677,7 +649,13 @@ function BatchCards({
         <button
           className="secondary-button"
           disabled={list.length === 0}
-          onClick={() => confirmAction(allStopped ? "تفعيل الدفعة" : "إيقاف الدفعة", `سيتم ${allStopped ? "تفعيل" : "إيقاف"} جميع كروت ${batch.name}.`, () => store.patchSubscribers(ids, { suspended: !allStopped }))}
+          onClick={() =>
+            confirmAction(
+              allStopped ? "تفعيل الدفعة" : "إيقاف الدفعة",
+              `سيتم ${allStopped ? "تفعيل" : "إيقاف"} جميع كروت ${batch.name}.`,
+              () => store.patchSubscribers(ids, { suspended: !allStopped }),
+            )
+          }
         >
           <TicketX size={16} />
           {allStopped ? "تفعيل الدفعة" : "إيقاف الدفعة"}
@@ -715,11 +693,7 @@ function BatchCards({
         <div>
           <dt>{first?.firstUse ? "بداية الصلاحية" : "ينتهي في"}</dt>
           <dd dir="auto">
-            {!first
-              ? "—"
-              : first.firstUse
-                ? "من أول دخول لكل كرت"
-                : expiryLabel(first.expiresAt, settings.timezone)}
+            {!first ? "—" : first.firstUse ? "من أول دخول لكل كرت" : expiryLabel(first.expiresAt, settings.timezone)}
           </dd>
         </div>
         <div>
@@ -744,7 +718,7 @@ function BatchCards({
           items={CARD_TABS.map((t) => ({
             value: t,
             label: tabLabel[t],
-                      }))}
+          }))}
         />
         <div className="table-toolbar">
           <SearchField value={q} onChange={setQ} placeholder="ابحث باسم المستخدم" />
@@ -783,16 +757,16 @@ function BatchCards({
                     </td>
                     <td>
                       <Badge tone={stateTone[state]}>{CARD_STATE_LABEL[state]}</Badge>
-                      {c.onlineServerId !== null && <Globe2 size={19} role="img" aria-label="متصل الآن" className="card-online-globe" />}
+                      {c.onlineServerId !== null && (
+                        <Globe2 size={19} role="img" aria-label="متصل الآن" className="card-online-globe" />
+                      )}
                     </td>
                     <td dir="ltr">{c.mac || c.lastMac || (c.lockMac ? "أول جهاز" : "—")}</td>
                     <td dir="ltr">{formatBytes(c.usedBytes)}</td>
                     <td>
                       <div className="owner-cell">
                         <strong>{connectionTimeLabel(c.usedSeconds)}</strong>
-                        <small className="remaining-value">
-                          المتبقي {leftLabel(accountLeft(c, pkg, isoNow()))}
-                        </small>
+                        <small className="remaining-value">المتبقي {leftLabel(accountLeft(c, pkg, isoNow()))}</small>
                       </div>
                     </td>
                     <td>
@@ -803,7 +777,13 @@ function BatchCards({
                         <button
                           className="text-link"
                           aria-label={`${c.suspended ? "تفعيل" : "إيقاف"} ${c.username}`}
-                          onClick={() => confirmAction(c.suspended ? "تفعيل الكرت" : "إيقاف الكرت", `الكرت ${c.username} — ${c.suspended ? "السماح بالدخول" : "منع الدخول وفصل الجلسات"}.`, () => store.patchSubscribers([c.id], { suspended: !c.suspended }))}
+                          onClick={() =>
+                            confirmAction(
+                              c.suspended ? "تفعيل الكرت" : "إيقاف الكرت",
+                              `الكرت ${c.username} — ${c.suspended ? "السماح بالدخول" : "منع الدخول وفصل الجلسات"}.`,
+                              () => store.patchSubscribers([c.id], { suspended: !c.suspended }),
+                            )
+                          }
                         >
                           {c.suspended ? "تفعيل" : "إيقاف"}
                         </button>
@@ -821,7 +801,11 @@ function BatchCards({
                           <button
                             className="text-link text-danger"
                             aria-label={`حذف ${c.username}`}
-                            onClick={() => confirmAction("حذف الكرت", `سيُحذف الكرت ${c.username} نهائياً ولا يمكن التراجع.`, () => store.removeSubscribers([c.id]))}
+                            onClick={() =>
+                              confirmAction("حذف الكرت", `سيُحذف الكرت ${c.username} نهائياً ولا يمكن التراجع.`, () =>
+                                store.removeSubscribers([c.id]),
+                              )
+                            }
                           >
                             <Trash2 size={14} />
                           </button>
@@ -833,9 +817,7 @@ function BatchCards({
               })}
             </tbody>
           </table>
-          {rows.length === 0 && (
-            <EmptyState icon={Ticket} title="لا توجد كروت تطابق هذه التصفية" />
-          )}
+          {rows.length === 0 && <EmptyState icon={Ticket} title="لا توجد كروت تطابق هذه التصفية" />}
         </div>
         <Pager page={paged.page} pages={paged.pages} total={paged.total} onPage={paged.setPage} />
       </section>
@@ -851,23 +833,19 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
   const [q, setQ] = useState("");
   const [kicked, setKicked] = useState<{ ok: boolean; text: string } | null>(null);
   const word = q.trim().toLowerCase();
-  const rows = onlineSessionRows(list).filter((c) => `${c.username} ${c.ip} ${c.mac || c.lastMac}`.toLowerCase().includes(word));
+  const rows = onlineSessionRows(list).filter((c) =>
+    `${c.username} ${c.ip} ${c.mac || c.lastMac}`.toLowerCase().includes(word),
+  );
   const paged = usePaged(rows, word);
-  const kick = (ids: number[]) => confirmAction("فصل جلسات الكروت", "سيتم فصل جميع الجلسات المفتوحة للكروت المحددة.", async () => {
-    setKicked(null);
-    const result = await store.disconnectSubscribers(ids);
-    setKicked(
-      result.ok
-        ? { ok: true, text: `تم فصل ${n(result.done)} جلسة.` }
-        : { ok: false, text: result.error },
-    );
-  });
+  const kick = (ids: number[]) =>
+    confirmAction("فصل جلسات الكروت", "سيتم فصل جميع الجلسات المفتوحة للكروت المحددة.", async () => {
+      setKicked(null);
+      const result = await store.disconnectSubscribers(ids);
+      setKicked(result.ok ? { ok: true, text: `تم فصل ${n(result.done)} جلسة.` } : { ok: false, text: result.error });
+    });
   return (
     <>
-      <PageHeading
-        title="متصلو الكروت"
-        description="البطاقات التي لها جلسة مفتوحة الآن على راوترات الشبكة."
-      >
+      <PageHeading title="متصلو الكروت" description="البطاقات التي لها جلسة مفتوحة الآن على راوترات الشبكة.">
         <Link to="/cards" search={{}} className="secondary-button">
           <Ticket size={16} />
           كل الدفعات
@@ -889,11 +867,7 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
           <SearchField value={q} onChange={setQ} placeholder="ابحث برقم الكرت أو IP أو الماك" />
         </div>
         {kicked && (
-          <p
-            className={kicked.ok ? "form-success" : "form-error"}
-            role="status"
-            style={{ margin: "0 18px 12px" }}
-          >
+          <p className={kicked.ok ? "form-success" : "form-error"} role="status" style={{ margin: "0 18px 12px" }}>
             {kicked.text}
           </p>
         )}
@@ -933,22 +907,18 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
                         "—"
                       )}
                     </td>
-                    {!ownerView && (
-                      <td>{managers.find((m) => m.id === c.managerId)?.network ?? "—"}</td>
-                    )}
+                    {!ownerView && <td>{managers.find((m) => m.id === c.managerId)?.network ?? "—"}</td>}
                     <td>{pkg?.name ?? "—"}</td>
-                    <td dir="ltr">
-                      {servers.find((s) => s.id === c.onlineServerId)?.name ?? "—"}
+                    <td dir="ltr">{servers.find((s) => s.id === c.onlineServerId)?.name ?? "—"}</td>
+                    <td dir="ltr" className="ip-value">
+                      {c.ip || "—"}
                     </td>
-                    <td dir="ltr" className="ip-value">{c.ip || "—"}</td>
                     <td dir="ltr">{c.mac || c.lastMac || "—"}</td>
                     <td dir="ltr">{formatBytes(c.usedBytes)}</td>
                     <td>
                       <div className="owner-cell">
                         <strong>{connectionTimeLabel(c.usedSeconds)}</strong>
-                        <small className="remaining-value">
-                          المتبقي {leftLabel(accountLeft(c, pkg, isoNow()))}
-                        </small>
+                        <small className="remaining-value">المتبقي {leftLabel(accountLeft(c, pkg, isoNow()))}</small>
                       </div>
                     </td>
                     <td>
@@ -1041,8 +1011,8 @@ function BatchForm({
       <DialogContent dir="rtl" className="wide-dialog">
         <DialogTitle>توليد دفعة كروت</DialogTitle>
         <DialogDescription>
-          كل كرت يُكتب في الريديس فور التوليد. صلاحيته تبدأ من أول تسجيل دخول به أو تنتهي في موعد
-          ثابت تختاره. حتى {n(MAX_BATCH_CARDS)} كرت في الدفعة.
+          كل كرت يُكتب في الريديس فور التوليد. صلاحيته تبدأ من أول تسجيل دخول به أو تنتهي في موعد ثابت تختاره. حتى{" "}
+          {n(MAX_BATCH_CARDS)} كرت في الدفعة.
         </DialogDescription>
         <form
           className="edit-form"
@@ -1152,12 +1122,7 @@ function BatchForm({
             </div>
             <label>
               بادئة (اختياري)
-              <input
-                dir="ltr"
-                maxLength={12}
-                value={draft.prefix}
-                onChange={(e) => set({ prefix: e.target.value })}
-              />
+              <input dir="ltr" maxLength={12} value={draft.prefix} onChange={(e) => set({ prefix: e.target.value })} />
             </label>
             <FormSelect
               label="أحرف الكرت"
@@ -1172,7 +1137,10 @@ function BatchForm({
               label="طول اسم المستخدم"
               value={String(draft.userLength)}
               onChange={(v) => set({ userLength: Number(v) })}
-              options={lengths({ ...USER_LENGTHS, max: draft.samePassword ? 7 : 10 }).map((l) => ({ value: String(l), label: `${l} خانات` }))}
+              options={lengths({ ...USER_LENGTHS, max: draft.samePassword ? 7 : 10 }).map((l) => ({
+                value: String(l),
+                label: `${l} خانات`,
+              }))}
             />
             {!draft.samePassword && (
               <FormSelect
@@ -1205,7 +1173,13 @@ function BatchForm({
               dir="ltr"
               aria-labelledby="same-password-label"
               checked={draft.samePassword}
-              onCheckedChange={(samePassword) => set({ samePassword, fixedPassword: "", userLength: samePassword ? Math.min(draft.userLength, 7) : draft.userLength })}
+              onCheckedChange={(samePassword) =>
+                set({
+                  samePassword,
+                  fixedPassword: "",
+                  userLength: samePassword ? Math.min(draft.userLength, 7) : draft.userLength,
+                })
+              }
             />
           </div>
           {draft.samePassword && (
@@ -1227,8 +1201,8 @@ function BatchForm({
           </div>
           {draft.firstUse && (
             <div className="info-box" data-testid="first-use-note">
-              كل كرت يبدأ عدّ صلاحيته ({durationLabel(validity)}) من لحظة أول دخول به، ويُحفظ وقت
-              البداية والانتهاء بالثانية. الكرت الذي لا يُستخدم حتى آخر موعد للتفعيل يتوقف.
+              كل كرت يبدأ عدّ صلاحيته ({durationLabel(validity)}) من لحظة أول دخول به، ويُحفظ وقت البداية والانتهاء
+              بالثانية. الكرت الذي لا يُستخدم حتى آخر موعد للتفعيل يتوقف.
             </div>
           )}
           {error && (
