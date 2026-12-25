@@ -353,7 +353,7 @@ export function HostResources() {
               <strong dir="ltr">{m.value}</strong>
             </div>
             <Meter value={m.percent} label={m.label} />
-            <small dir="ltr">{m.detail}</small>
+            <small dir="auto">{m.detail}</small>
           </div>
         ))}
         <div className="resource-card">

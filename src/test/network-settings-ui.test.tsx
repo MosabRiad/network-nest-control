@@ -37,4 +37,13 @@ describe("owner settings form", () => {
     await screen.findByRole("alert");
     expect(screen.queryByRole("status")).toBeNull();
   });
+  it("never offers 0 days for card cleanup and sends the history choice", async () => {
+    render(<SettingsPage />);
+    expect(screen.getByLabelText(/حذف الكرت بعد انتهاء صلاحيته/)).toHaveAttribute("min", "1");
+    expect(screen.getByLabelText(/حذف الكرت بعد انتهاء وقته/)).toHaveAttribute("min", "1");
+    fireEvent.click(screen.getByRole("switch", { name: /حذف سجل الجلسات والتفعيل/ }));
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الإعدادات" }));
+    fireEvent.click(await screen.findByRole("button", { name: "تأكيد" }));
+    await waitFor(() => expect(state.save).toHaveBeenCalledWith(expect.objectContaining({ purgeHistory: false, cardDeleteDays: 30 })));
+  });
 });

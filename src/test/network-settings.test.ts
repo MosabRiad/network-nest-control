@@ -24,7 +24,7 @@ describe("network idle settings", () => {
   it("saves only the session owner's network and resynchronizes its accounts", async () => {
     state.user = { role: "manager", username: "owner", managerId: 7, subdomain: "net" };
     expect(await saveNetworkSettings({ idleMinutes: 3, endHour: null, cardDeleteDays: 30, cardQuotaDeleteDays: 30, purgeHistory: true })).toEqual({ ok: true });
-    expect(state.sql.mock.calls[0]?.slice(1)).toEqual([3, null, 0, 0, 7]);
+    expect(state.sql.mock.calls[0]?.slice(1)).toEqual([3, null, 30, 30, true, 7]);
     expect(state.sync).toHaveBeenCalledWith(7);
   });
   it("accepts one minute and zero, but refuses fractions and out-of-range settings", async () => {

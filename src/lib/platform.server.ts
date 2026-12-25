@@ -180,9 +180,15 @@ async function loadSettings(): Promise<PlatformSettings> {
 export async function loadData(user: SessionUser): Promise<PlatformData | null> {
   const sql = db();
   const scope = user.role === "manager" ? user.managerId : null;
-  const managers = await sql<ManagerRow[]>`
+  const readManagers = () => sql<ManagerRow[]>`
     select ${sql.unsafe(MANAGER_COLUMNS)}
     from managers where ${scope}::bigint is null or id = ${scope} order by id`;
+  let managers = await readManagers();
+  // A network that came without a licence number (an older record) gets its own, once.
+  if (managers.some((m) => !m.license_no)) {
+    await fillLicenses();
+    managers = await readManagers();
+  }
   if (scope !== null && managers.length === 0) return null;
   let servers: ServerRow[] = await sql<ServerRow[]>`
     select ${sql.unsafe(SERVER_COLUMNS)}

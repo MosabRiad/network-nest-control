@@ -81,11 +81,16 @@
 - [ ] Not built yet: page-by-page layout redesign beyond the shared styling, table tools on smaller tables (NAS, log, monitoring), owner activity log, licence tab, admin table cleaner, delete-history option.
 
 ## Smoothness, compact tables, licence, cleaner (25 December 2026)
-- [ ] Lag: stable rows, paged tables, lighter menus/effects, headings read once.
-- [ ] Compact default without button; distinct row lines; clearer box borders/colours; dialog X always visible.
-- [ ] Subscriber add/edit as its own page; package pickers show the name only.
-- [ ] Owner dashboard: broadband + subscribers together, "both services" row removed; server uptime and readings checked.
-- [ ] Batches table headings; fresh column removed.
-- [ ] Owner card-cleanup days minimum 1; delete-history option with same-name protection and test.
-- [ ] Owner backup/restore tab; owner activity log; licence tab; admin table cleaner.
+- [x] Lag: unchanged accounts keep their objects, tables drawn 50 rows a page, batches grouped once, menus open without motion, blur removed, headings read on change only.
+- [x] Compact tables everywhere without the density button; distinct row lines; clearer box borders/colours; window X fixed in a frame.
+- [x] Subscriber add/edit as its own page (`/subscriber`); package pickers show the name only.
+- [x] Dashboards: broadband + ordinary subscribers in one panel, hotspot under it; "both services" row removed.
+- [x] Server readings: processor measured from /proc/stat, uptime worded with two parts and readable at laptop width; router meters hidden when never read.
+- [x] Batches table headings; fresh column removed (the top "كروت جديدة" figure stays: user did not answer).
+- [x] Owner card-cleanup days 1-365 (new networks default 30); delete-history option; a reused username always starts clean; verified on PostgreSQL.
+- [x] Owner backup/restore tab, owner activity log, licence tab, admin table cleaner; verified in a browser against PostgreSQL (owner and administration sign-in).
+- [x] 176 tests pass with the two local PostgreSQL test databases (KARTY_TEST_PLATFORM_URL / KARTY_TEST_RADIUS_URL); 166 without them.
+- [ ] User runs git pull + install.sh (new columns and indexes) + update.sh on the VPS: no VPS access here; the server could not pull the private repository last time.
+- [ ] Existing networks keep "no card deletion" until their owner saves the settings page once (deleting cards cannot be undone).
+- [ ] Router uptime/CPU for a network's own router is not read (needs the MikroTik API reading); only the VPS's own uptime is shown, to the administration.
 - [ ] Later phase (not started): same username in different networks.

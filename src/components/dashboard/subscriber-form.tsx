@@ -103,7 +103,7 @@ export function SubscriberFormPage() {
 }
 
 function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: () => void }) {
-  const { managers, servers, packages, session, settings, saveSubscriber } = useDemo();
+  const { managers, servers, packages, subscribers, session, saveSubscriber } = useDemo();
   const [draft, setDraft] = useState(start);
   const [error, setError] = useState<string | null>(null);
   const isNew = start.id === null;
@@ -125,8 +125,14 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
           setError("الماك أدرس غير صحيح. مثال: AA:BB:CC:DD:EE:FF");
           return;
         }
+        // A subscriber added a moment ago gets its saved number once the server answers; the
+        // username never changes, so it names the account whatever number the page opened with.
+        const id = isNew
+          ? null
+          : (subscribers.find((s) => s.username === start.username)?.id ?? start.id);
         const problem = saveSubscriber({
           ...draft,
+          id,
           mac,
           username: draft.username.trim(),
           staticIp: draft.staticIp.trim(),

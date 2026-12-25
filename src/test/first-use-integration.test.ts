@@ -161,7 +161,7 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
       await r`select value from radreply where username = '5946' and attribute = 'Idle-Timeout'`,
     ).toEqual([{ value: "180" }]);
     await r`insert into radacct(acctsessionid,acctuniqueid,username,nasipaddress,acctstarttime,callingstationid,acctsessiontime,acctinputoctets,acctoutputoctets)
-      values('usage-s','usage-u','5946','10.143.11.2','2026-12-23T14:00:00Z','AA-BB-CC-11-22-33',65,1024,2048)`;
+      values('usage-s','usage-u','5946','10.143.11.2',${new Date(Date.now() - 30_000).toISOString()},'AA-BB-CC-11-22-33',65,1024,2048)`;
     const loaded = (await loadNetworkData(1)).subscribers.find(s => s.username === '5946');
     expect(loaded).toMatchObject({ lastMac: 'AA:BB:CC:11:22:33', mac: '', usedBytes: 3072, usedSeconds: 65, onlineServerId: 1 });
     expect(await r`select 1 from radcheck where username='5946' and attribute='Calling-Station-Id'`).toHaveLength(0);
