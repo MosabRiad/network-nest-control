@@ -25,7 +25,7 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
     const r = postgres(process.env["RADIUS_DATABASE_URL"], { onnotice: () => {} });
     clients.push(p, r);
     await p`truncate subscribers, packages, managers, servers, plans cascade`;
-    await r`truncate radcheck, radreply, radacct, karty_first_use`;
+    await r`truncate radcheck, radreply, radacct, karty_first_use, karty_meta, karty_nas`;
     await p`insert into plans(id,name) values ('test','test')`;
     await p`insert into managers(id,name,username,network,subdomain,plan_id,expires_at) values (1,'test','tester','test','testnet','test','2027-01-10')`;
     await p`insert into servers(id,manager_id,name,tunnel_ip,routeros,tunnel,api_port,state) values(1,1,'test-router','10.143.11.2','v7','l2tp',29434,'accepted')`;
@@ -122,7 +122,7 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
     const r = postgres(process.env["RADIUS_DATABASE_URL"] ?? "", { onnotice: () => {} });
     clients.push(p, r);
     await p`truncate subscribers, packages, managers, servers, plans cascade`;
-    await r`truncate radcheck, radreply, radacct, radusergroup, radgroupcheck, karty_first_use`;
+    await r`truncate radcheck, radreply, radacct, radusergroup, radgroupcheck, karty_first_use, karty_meta, karty_nas`;
     await p`insert into plans(id,name) values ('test','test')`;
     await p`insert into managers(id,name,username,network,subdomain,plan_id,expires_at) values (1,'test','tester','test','testnet','test','2027-01-10')`;
     await p`insert into servers(id,manager_id,name,tunnel_ip,routeros,tunnel,api_port,state) values

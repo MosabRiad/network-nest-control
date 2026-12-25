@@ -83,7 +83,8 @@ CREATE TABLE IF NOT EXISTS subscribers (
   package_id bigint NOT NULL REFERENCES packages(id) ON DELETE RESTRICT,
   server_id  bigint REFERENCES servers(id) ON DELETE SET NULL,     -- NULL = any router of the network
   service    text NOT NULL DEFAULT 'any' CHECK (service IN ('any','hotspot','pppoe')),
-  username   text NOT NULL UNIQUE CHECK (username ~ '^[A-Za-z0-9._@-]{3,32}$'),
+  -- Unique inside its network only (subscribers_manager_username_key below).
+  username   text NOT NULL CHECK (username ~ '^[A-Za-z0-9._@-]{3,32}$'),
   password   text NOT NULL,                 -- RADIUS needs the password itself (CHAP), not a hash
   first_name text NOT NULL,
   last_name  text NOT NULL DEFAULT '',
@@ -265,3 +266,8 @@ FROM (SELECT id, md5(id::text || clock_timestamp()::text || random()::text) AS h
       FROM managers WHERE license_no IS NULL) x
 WHERE m.id = x.id;
 CREATE UNIQUE INDEX IF NOT EXISTS managers_license_no_key ON managers (license_no);
+
+-- A username belongs to one network: two networks may hold the same name, one network never
+-- holds it twice. FreeRADIUS tells them apart by the router that asks (karty_nas in radius_db).
+ALTER TABLE subscribers DROP CONSTRAINT IF EXISTS subscribers_username_key;
+CREATE UNIQUE INDEX IF NOT EXISTS subscribers_manager_username_key ON subscribers (manager_id, username);

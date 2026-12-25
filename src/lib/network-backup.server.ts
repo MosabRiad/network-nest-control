@@ -12,7 +12,7 @@ import {
 import { readUser } from "./auth.server";
 import { db } from "./db.server";
 import type { BackupResult, SaveResult } from "./platform.types";
-import { syncRadius } from "./subscribers.server";
+import { namesScoped, syncRadius } from "./subscribers.server";
 
 const OWNER_ONLY = "انتهت جلسة الدخول. سجّل الدخول إلى لوحة شبكتك من جديد.";
 
@@ -50,8 +50,8 @@ export async function exportNetworkBackup(): Promise<BackupResult> {
 
 /**
  * Replaces the signed-in network's packages, batches, accounts and designs with the file's, in
- * one transaction. Rows never keep another network's number or router, and a username another
- * network holds refuses the whole restore, so no other network is touched.
+ * one transaction. Rows never keep another network's number or router, so no other network is
+ * touched; until usernames are told apart per network, a name another network holds refuses it.
  */
 export async function restoreNetworkBackup(file: unknown, word: string): Promise<SaveResult> {
   const user = await readUser();
@@ -63,11 +63,15 @@ export async function restoreNetworkBackup(file: unknown, word: string): Promise
   const own = user.managerId;
   const names = tables.subscribers.map((row) => String(row["username"] ?? ""));
   const sql = db();
+  const scoped = await namesScoped();
   let removed: string[] = [];
   try {
     const refused = await sql.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(${own}::bigint)`;
-      const taken = await tx<{ username: string }[]>`
+      // Another network's names matter only while FreeRADIUS cannot tell networks apart.
+      const taken = scoped
+        ? []
+        : await tx<{ username: string }[]>`
         select username from subscribers where manager_id <> ${own} and username = any(${names})`;
       const clash = restoreConflicts(names, taken.map((t) => t.username));
       if (clash.length > 0) {

@@ -1,3 +1,4 @@
+import { useRouterState } from "@tanstack/react-router";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -288,33 +289,34 @@ export function SettingsPage() {
 
 const END_HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
-const ownerTabs = [
-  { id: "policy", label: "سياسات الشبكة", icon: SlidersHorizontal },
-  { id: "license", label: "الترخيص", icon: BadgeCheck },
-  { id: "backup", label: "النسخ الاحتياطي", icon: DatabaseBackup },
-] as const;
-type OwnerTab = (typeof ownerTabs)[number]["id"];
-
 function NetworkSettings() {
   const { managers } = useDemo();
   const owner = managers[0];
-  const [tab, setTab] = useState<OwnerTab>("policy");
+  // The side menu opens each section: /settings (policies) or /settings?tab=backup.
+  const backup = useRouterState({
+    select: (s) => (s.location.search as Record<string, unknown>)["tab"] === "backup",
+  });
   return (
-    <DashboardShell title="إعدادات النظام">
+    <DashboardShell title={backup ? "النسخ الاحتياطي" : "إعدادات النظام"}>
       <PageHeading
-        title="إعدادات النظام"
-        description={`إعدادات ${owner?.network ?? "شبكتك"} لجميع المشتركين والكروت.`}
+        title={backup ? "النسخ الاحتياطي" : "سياسات الشبكة"}
+        description={
+          backup
+            ? `نسخة من سجلات ${owner?.network ?? "شبكتك"} فقط: تنزيلها أو استعادتها.`
+            : `إعدادات ${owner?.network ?? "شبكتك"} لجميع المشتركين والكروت.`
+        }
       />
-      <Tabs
-        className="page-tabs"
-        label="أقسام إعدادات الشبكة"
-        value={tab}
-        onChange={setTab}
-        items={ownerTabs.map((t) => ({ value: t.id, label: t.label, icon: t.icon }))}
-      />
-      {tab === "policy" && <NetworkPolicy />}
-      {tab === "license" && <LicenseTab />}
-      {tab === "backup" && <NetworkBackupTab />}
+      {backup ? <NetworkBackupTab /> : <NetworkPolicy />}
+    </DashboardShell>
+  );
+}
+
+/** The network's licence as its own page of the side menu. */
+export function LicensePage() {
+  return (
+    <DashboardShell title="الترخيص">
+      <PageHeading title="الترخيص" description="رقم رخصة شبكتك وحالتها وحدّها وتواريخها." />
+      <LicenseTab />
     </DashboardShell>
   );
 }

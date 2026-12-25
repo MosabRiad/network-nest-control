@@ -3,7 +3,9 @@
 #   - the sql module with every table name and the stock queries (accounts, groups, routers);
 #   - open-session counting (devices per account) and the connection-time counter
 #     (Max-All-Session, which FreeRADIUS does not know until the counter is enabled), sent to
-#     the router as the session's length so it ends the moment the time runs out.
+#     the router as the session's length so it ends the moment the time runs out;
+#   - usernames per network: the account is "<network>/<username>", the network being the one
+#     of the router that asks (karty_nas in radius_db), so two networks may hold one name.
 # Safe to run again. A configuration FreeRADIUS refuses is rolled back to what was there.
 #   sudo karty-radius-setup
 set -euo pipefail
@@ -21,7 +23,15 @@ URL=$(grep -E '^RADIUS_DATABASE_URL=' "$ENV_FILE" | head -n 1 | cut -d= -f2-)
   || { echo "RADIUS_DATABASE_URL in $ENV_FILE is missing or has characters this script cannot write." >&2; exit 1; }
 DB_USER=${BASH_REMATCH[2]} DB_PASS=${BASH_REMATCH[3]} DB_HOST=${BASH_REMATCH[4]} DB_PORT=${BASH_REMATCH[5]} DB_NAME=${BASH_REMATCH[6]}
 
+# radius_db must already hold the router list FreeRADIUS is about to read (install.sh adds it).
+PSQL=${KARTY_PSQL:-psql}
+radius_sql() { PGPASSWORD=$DB_PASS "$PSQL" -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -qtAc "$1"; }
+radius_sql "select to_regclass('public.karty_nas'), to_regclass('public.karty_meta')" 2>/dev/null | grep -q 'karty_nas|karty_meta' \
+  || { echo "radius_db has no karty_nas/karty_meta tables yet. Run: sudo bash /opt/karty/deploy/install.sh" >&2; exit 1; }
+
 SQL_FILE=$RADDB/mods-available/sql
+QUERIES=$RADDB/mods-config/sql/main/$DIALECT/queries.conf
+[[ -f $QUERIES ]] || { echo "FreeRADIUS has no $QUERIES (install freeradius-postgresql)." >&2; exit 1; }
 SITE=$(readlink -f "$RADDB/sites-enabled/default")
 OWNER=$(stat -c '%U:%G' "$RADDB/radiusd.conf")
 umask 077
@@ -30,6 +40,7 @@ restore() {
   [[ -f $KEEP/sql ]] && cp -p "$KEEP/sql" "$SQL_FILE"
   cp -p "$KEEP/default" "$SITE"
   cp -p "$KEEP/sqlcounter" "$COUNTER_FILE"
+  cp -p "$KEEP/queries" "$QUERIES"
   [[ -e $KEEP/had-sql ]] || rm -f "$RADDB/mods-enabled/sql"
   [[ -e $KEEP/had-counter ]] || rm -f "$RADDB/mods-enabled/sqlcounter"
 }
@@ -38,6 +49,7 @@ COUNTER_FILE=$RADDB/mods-available/sqlcounter
 cp -p "$COUNTER_FILE" "$KEEP/sqlcounter"
 [[ -f $SQL_FILE ]] && cp -p "$SQL_FILE" "$KEEP/sql"
 cp -p "$SITE" "$KEEP/default"
+cp -p "$QUERIES" "$KEEP/queries"
 [[ -e $RADDB/mods-enabled/sql ]] && touch "$KEEP/had-sql"
 [[ -e $RADDB/mods-enabled/sqlcounter ]] && touch "$KEEP/had-counter"
 
@@ -93,18 +105,49 @@ sed -i '/^sqlcounter noresetcounter {/,/^}/ { /^[[:space:]]*reply_name[[:space:]
 grep -q 'reply_name = Session-Timeout' <(sed -n '/^sqlcounter noresetcounter {/,/^}/p' "$COUNTER_FILE") \
   || { restore; echo "The noresetcounter block of $COUNTER_FILE is not the stock one; add 'reply_name = Session-Timeout' to it and run this again." >&2; exit 1; }
 
+# The counter and every query name the account by its network (Tmp-String-5, set below;
+# the stock policies use Tmp-String-0 and Tmp-String-9 themselves).
+sed -i '/^sqlcounter noresetcounter {/,/^}/ s/^\([[:space:]]*\)key[[:space:]]*=.*$/\1key = Tmp-String-5/' "$COUNTER_FILE"
+grep -q 'key = Tmp-String-5' <(sed -n '/^sqlcounter noresetcounter {/,/^}/p' "$COUNTER_FILE") \
+  || { restore; echo "The noresetcounter block of $COUNTER_FILE has no 'key' line; set 'key = Tmp-String-5' in it and run this again." >&2; exit 1; }
+sed -i 's/^\([[:space:]]*\)sql_user_name[[:space:]]*=.*$/\1sql_user_name = "%{%{Tmp-String-5}:-%{User-Name}}"/' "$QUERIES"
+grep -Eq '^[[:space:]]*sql_user_name = "%\{%\{Tmp-String-5\}:-%\{User-Name\}\}"' "$QUERIES" \
+  || { restore; echo "$QUERIES has no sql_user_name line; this is not the stock file." >&2; exit 1; }
+
+# Read through <( ), never a pipe: grep -q leaving early would fail the pipe under pipefail.
 in_section() { sed -n "/^$1 {/,/^}/p" "$SITE"; }
-in_section authorize | grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' \
+# Before anything reads the account: its name in radius_db is "<network>/<username>" when the
+# asking router is listed in karty_nas, and the bare username otherwise.
+NAMES=$(cat <<'UNLANG'
+	# karty-names (written by karty-radius-setup)
+	update request {
+		&Tmp-String-5 := "%{sql:SELECT COALESCE((SELECT scope FROM karty_nas WHERE nasip = '%{NAS-IP-Address}') || '/', '') || '%{User-Name}'}"
+	}
+	if (&User-Name && (!&Tmp-String-5 || (&Tmp-String-5 == ""))) {
+		update request {
+			&Tmp-String-5 := &User-Name
+		}
+	}
+UNLANG
+)
+for PART in authorize preacct; do
+  grep -q . <(in_section "$PART") \
+    || { restore; echo "$SITE has no '$PART' section; this is not the stock site." >&2; exit 1; }
+  grep -q 'karty_nas' <(in_section "$PART") && continue
+  awk -v sec="$PART {" -v block="$NAMES" '{ print } $0 == sec && !done { print block; done = 1 }' "$SITE" > "$KEEP/site.new"
+  cat "$KEEP/site.new" > "$SITE"
+done
+grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' <(in_section authorize) \
   || { restore; echo "The authorize section of $SITE has no 'sql' line; add one and run this again." >&2; exit 1; }
 # Connection time: the counter must come after sql, which loads the account's limit.
-in_section authorize | grep -Eq '^[[:space:]]*noresetcounter[[:space:]]*$' \
+grep -Eq '^[[:space:]]*noresetcounter[[:space:]]*$' <(in_section authorize) \
   || sed -i '/^authorize {/,/^}/ s/^\([[:space:]]*\)-\{0,1\}sql[[:space:]]*$/&\n\1noresetcounter/' "$SITE"
 # Devices per account: FreeRADIUS counts open sessions only when sql is in "session".
 sed -i '/^session {/,/^}/ s/^#[[:space:]]*sql[[:space:]]*$/\tsql/' "$SITE"
-in_section session | grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' \
+grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' <(in_section session) \
   || sed -i '/^session {/ a\	sql' "$SITE"
 for PART in accounting post-auth; do
-  in_section "$PART" | grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' \
+  grep -Eq '^[[:space:]]*-?sql[[:space:]]*$' <(in_section "$PART") \
     || sed -i "/^$PART {/ a\\	sql" "$SITE"
 done
 
@@ -116,4 +159,7 @@ if ! OUT=$("$BIN" -XC -d "$RADDB" 2>&1); then
   exit 1
 fi
 [[ -n ${KARTY_NO_RESTART:-} ]] || systemctl restart freeradius
-echo "FreeRADIUS reads accounts, router groups and connection time from $DB_NAME."
+# Tells the panel FreeRADIUS now reads karty_nas; the panel then renames the accounts once.
+radius_sql "insert into karty_meta (name, value) values ('radius', 'scoped') on conflict (name) do update set value = excluded.value" \
+  || { echo "FreeRADIUS is ready, but radius_db refused the note for the panel; run this again." >&2; exit 1; }
+echo "FreeRADIUS reads accounts per network, router groups and connection time from $DB_NAME."

@@ -591,7 +591,9 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
       if (!manager) return "اختر الشبكة التي يتبع لها المشترك.";
       const problem = subscriberError(
         input,
-        accounts.filter((s) => s.id !== input.id).map((s) => s.username),
+        accounts
+          .filter((s) => s.id !== input.id && s.managerId === input.managerId)
+          .map((s) => s.username),
         packages.filter((p) => p.managerId === input.managerId),
         rawServers.filter((s) => s.managerId === input.managerId),
       );
@@ -649,7 +651,9 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         return null;
       }
       note("batch_created", name);
-      const names = new Set(accounts.map((s) => s.username));
+      const names = new Set(
+        accounts.filter((s) => s.managerId === input.managerId).map((s) => s.username),
+      );
       const drawn = generateCards(
         input,
         (username) => names.has(username),
@@ -896,7 +900,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
           }
         }
         const mine = new Set(accounts.filter((s) => s.managerId === input.managerId).map((s) => s.username));
-        const others = new Set(accounts.filter((s) => s.managerId !== input.managerId).map((s) => s.username));
+        // A username belongs to its network: another network's names never stand in the way.
+        const others = new Set<string>();
         const plan = importPlan(input.accounts, mine, others, input.update);
         const firstId = accounts.reduce((max, s) => Math.max(max, s.id), 0) + 1;
         const changed = new Map(plan.update.map((a) => [a.username, a]));
@@ -1067,7 +1072,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         };
         const clash = restoreConflicts(
           tables.subscribers.map((s) => s.username),
-          accounts.filter((s) => s.managerId !== owner.id).map((s) => s.username),
+          // Usernames belong to their network; only the server knows when they cannot yet.
+          [],
         );
         if (clash.length > 0) {
           return {

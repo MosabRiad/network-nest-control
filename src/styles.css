@@ -6195,3 +6195,21 @@ tbody tr {
     width: 100%;
   }
 }
+
+/* Side-menu entry that opens its own pages under an arrow. */
+.nav-parent .nav-arrow {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+.nav-parent.is-open .nav-arrow {
+  transform: rotate(180deg);
+}
+.nav-children {
+  margin-inline-start: 16px;
+  padding-inline-start: 6px;
+  border-inline-start: 2px solid var(--border);
+}
+.nav-children .nav-item {
+  min-height: 38px;
+  font-size: 13px;
+}

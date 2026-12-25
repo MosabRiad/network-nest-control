@@ -7,7 +7,7 @@ import {
 import { readUser } from "./auth.server";
 import { db, hasRadius, radiusDb } from "./db.server";
 import type { CleanResult } from "./platform.types";
-import { firstUseReady, syncRadius } from "./subscribers.server";
+import { firstUseReady, namer, syncRadius } from "./subscribers.server";
 
 const chunks = <T>(list: T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
@@ -23,10 +23,13 @@ async function cleanLeftovers(): Promise<number> {
     ? await radius<{ username: string }[]>`select username from karty_first_use`
     : [];
   // The panel's accounts are read after FreeRADIUS's, so an account added meanwhile is known.
-  const known = await db()<{ username: string }[]>`select username from subscribers`;
+  const key = await namer();
+  const name = (row: { manager_id: number; username: string }) => key(row.manager_id, row.username);
+  const known = await db()<{ manager_id: number; username: string }[]>`
+    select manager_id::int as manager_id, username from subscribers`;
   const gone = orphanNames(
     [...held, ...waiting].map((r) => r.username),
-    known.map((k) => k.username),
+    known.map(name),
   );
   let deleted = 0;
   for (const part of chunks(gone, 2000)) {
@@ -40,20 +43,25 @@ async function cleanLeftovers(): Promise<number> {
     }
   }
   // A name taken by a new account during the cleaning gets its RADIUS rows written again.
-  const reused = await db()<{ manager_id: number }[]>`
-    select distinct manager_id::int as manager_id from subscribers where username = any(${gone})`;
-  for (const row of reused) await syncRadius(row.manager_id);
+  const removed = new Set(gone);
+  const now = await db()<{ manager_id: number; username: string }[]>`
+    select manager_id::int as manager_id, username from subscribers`;
+  const reused = new Set(now.filter((row) => removed.has(name(row))).map((row) => row.manager_id));
+  for (const managerId of reused) await syncRadius(managerId);
   return deleted;
 }
 
 /** Closed sessions older than `days`, only of accounts nothing is counted from any more. */
 async function cleanSessions(days: number): Promise<number> {
-  const accounts = await db()<{ username: string; time_minutes: number; started_at: string | null }[]>`
-    select s.username, p.time_minutes, s.started_at
+  const key = await namer();
+  const accounts = await db()<
+    { manager_id: number; username: string; time_minutes: number; started_at: string | null }[]
+  >`
+    select s.manager_id::int as manager_id, s.username, p.time_minutes, s.started_at
     from subscribers s join packages p on p.id = s.package_id`;
   const names = accounts
     .filter((a) => sessionsCleanable({ timeMinutes: a.time_minutes, startedAt: a.started_at }))
-    .map((a) => a.username);
+    .map((a) => key(a.manager_id, a.username));
   const radius = radiusDb();
   let deleted = 0;
   for (const part of chunks(names, 2000)) {

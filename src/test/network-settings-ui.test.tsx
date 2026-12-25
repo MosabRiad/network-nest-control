@@ -11,6 +11,8 @@ vi.mock("@/components/dashboard/shell", () => ({
   DashboardShell: ({ children }: { children: import("react").ReactNode }) => <div>{children}<ActionConfirmation /></div>,
   PageHeading: () => null,
 }));
+// The policies section is /settings without a tab.
+vi.mock("@tanstack/react-router", () => ({ useRouterState: () => false }));
 import { SettingsPage } from "@/components/dashboard/settings";
 beforeEach(() => { state.save.mockClear(); state.save.mockResolvedValue({ ok: true }); });
 describe("owner settings form", () => {

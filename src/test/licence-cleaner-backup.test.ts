@@ -167,3 +167,16 @@ describe("activity log, pages and server readings", () => {
     expect(cpuUsage("", after)).toBeNull();
   });
 });
+
+describe("usernames per network", () => {
+  it("names an account for FreeRADIUS by its network and reads the username back", async () => {
+    const { radiusName, bareName, accessRedirect, ACTIVITY_KEEP } = await import("@/components/dashboard/rules");
+    expect(radiusName(7, "ali")).toBe("7/ali");
+    expect(radiusName(8, "ali")).not.toBe(radiusName(7, "ali"));
+    expect(bareName("7/ali")).toBe("ali");
+    expect(bareName("ali")).toBe("ali");
+    expect(ACTIVITY_KEEP).toBe(20);
+    const owner = { role: "manager" as const, username: "o", managerId: 7, subdomain: "net" };
+    expect(accessRedirect({ guarded: true, user: owner, label: "net", admin: false, path: "/license" })).toBeNull();
+  });
+});

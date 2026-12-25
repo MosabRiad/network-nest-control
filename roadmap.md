@@ -93,4 +93,11 @@
 - [ ] User runs git pull + install.sh (new columns and indexes) + update.sh on the VPS: no VPS access here; the server could not pull the private repository last time.
 - [ ] Existing networks keep "no card deletion" until their owner saves the settings page once (deleting cards cannot be undone).
 - [ ] Router uptime/CPU for a network's own router is not read (needs the MikroTik API reading); only the VPS's own uptime is shown, to the administration.
-- [ ] Later phase (not started): same username in different networks.
+- [x] Same username in different networks: see the section below.
+
+## Usernames per manager, sidebar settings, short activity log (25 December 2026)
+- [x] Usernames unique inside one manager only; existing accounts renamed once under their manager in radius_db (history kept); FreeRADIUS resolves the account from the asking router. Verified on FreeRADIUS 3.2.11 (sqlite driver) with radclient and on PostgreSQL through the panel in a browser.
+- [x] Owner sidebar: settings entry with an arrow (policies, backup); licence as its own sidebar entry and page.
+- [x] Owner activity log keeps the latest 20 records (older rows are deleted, for the administration's log too).
+- [x] 182 tests pass with the two PostgreSQL test databases.
+- [ ] User runs git pull + install.sh + update.sh on the VPS, in that order and without a pause: until both ran, usernames stay unique across the platform. Not verified on the VPS's own FreeRADIUS (PostgreSQL driver) from here.

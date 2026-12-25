@@ -18,6 +18,7 @@ import { Route as CleanerRouteImport } from './routes/cleaner'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DesignsRouteImport } from './routes/designs'
+import { Route as LicenseRouteImport } from './routes/license'
 import { Route as LogRouteImport } from './routes/log'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MonitorRouteImport } from './routes/monitor'
@@ -78,6 +79,11 @@ const DashboardRoute = DashboardRouteImport.update({
 const DesignsRoute = DesignsRouteImport.update({
   id: '/designs',
   path: '/designs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LicenseRoute = LicenseRouteImport.update({
+  id: '/license',
+  path: '/license',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LogRoute = LogRouteImport.update({
@@ -171,6 +177,7 @@ export interface FileRoutesByFullPath {
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/designs': typeof DesignsRoute
+  '/license': typeof LicenseRoute
   '/log': typeof LogRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
@@ -198,6 +205,7 @@ export interface FileRoutesByTo {
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/designs': typeof DesignsRoute
+  '/license': typeof LicenseRoute
   '/log': typeof LogRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/designs': typeof DesignsRoute
+  '/license': typeof LicenseRoute
   '/log': typeof LogRoute
   '/login': typeof LoginRoute
   '/monitor': typeof MonitorRoute
@@ -255,6 +264,7 @@ export interface FileRouteTypes {
     | '/customers'
     | '/dashboard'
     | '/designs'
+    | '/license'
     | '/log'
     | '/login'
     | '/monitor'
@@ -282,6 +292,7 @@ export interface FileRouteTypes {
     | '/customers'
     | '/dashboard'
     | '/designs'
+    | '/license'
     | '/log'
     | '/login'
     | '/monitor'
@@ -309,6 +320,7 @@ export interface FileRouteTypes {
     | '/customers'
     | '/dashboard'
     | '/designs'
+    | '/license'
     | '/log'
     | '/login'
     | '/monitor'
@@ -337,6 +349,7 @@ export interface RootRouteChildren {
   CustomersRoute: typeof CustomersRoute
   DashboardRoute: typeof DashboardRoute
   DesignsRoute: typeof DesignsRoute
+  LicenseRoute: typeof LicenseRoute
   LogRoute: typeof LogRoute
   LoginRoute: typeof LoginRoute
   MonitorRoute: typeof MonitorRoute
@@ -418,6 +431,13 @@ declare module '@tanstack/react-router' {
       path: '/designs'
       fullPath: '/designs'
       preLoaderRoute: typeof DesignsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/license': {
+      id: '/license'
+      path: '/license'
+      fullPath: '/license'
+      preLoaderRoute: typeof LicenseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/log': {
@@ -545,6 +565,7 @@ const rootRouteChildren: RootRouteChildren = {
   CustomersRoute: CustomersRoute,
   DashboardRoute: DashboardRoute,
   DesignsRoute: DesignsRoute,
+  LicenseRoute: LicenseRoute,
   LogRoute: LogRoute,
   LoginRoute: LoginRoute,
   MonitorRoute: MonitorRoute,

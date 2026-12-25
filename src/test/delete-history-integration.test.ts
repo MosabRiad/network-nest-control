@@ -73,7 +73,7 @@ describe.skipIf(!enabled)("deleting accounts, same-name protection, network back
     r = postgres(process.env["RADIUS_DATABASE_URL"], { onnotice: () => {} });
     clients.push(p, r);
     await p`truncate subscribers, card_batches, packages, card_designs, managers, servers, plans, audit_log cascade`;
-    await r`truncate radcheck, radreply, radacct, radusergroup, radgroupcheck, karty_first_use`;
+    await r`truncate radcheck, radreply, radacct, radusergroup, radgroupcheck, karty_first_use, karty_meta, karty_nas`;
     await p`insert into plans(id,name) values ('test','test')`;
     for (const id of [1, 2]) {
       await p`insert into managers(id,name,username,network,subdomain,plan_id,expires_at)

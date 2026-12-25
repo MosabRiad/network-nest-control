@@ -3,7 +3,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { useState } from "react";
 import { History, RefreshCw } from "lucide-react";
 import { getLog, getNetworkLog } from "@/lib/platform.functions";
-import { actionLabel, momentLabel } from "./rules";
+import { ACTIVITY_KEEP, actionLabel, momentLabel } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
 import { Pager, usePaged } from "./table-tools";
@@ -122,7 +122,7 @@ export function ActivityPage() {
     <DashboardShell title="سجل النشاط">
       <PageHeading
         title="سجل النشاط"
-        description="ما جرى على شبكتك فقط: المشتركون والكروت والباقات والإعدادات، ومن نفّذه ومتى."
+        description={`آخر ${ACTIVITY_KEEP} عملية على شبكتك فقط؛ الأقدم منها يُحذف تلقائياً.`}
       >
         <button
           className="secondary-button"

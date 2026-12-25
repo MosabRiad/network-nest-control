@@ -208,6 +208,7 @@ const MANAGER_PATHS = [
   "/print",
   "/subscriber",
   "/activity",
+  "/license",
 ];
 
 /**
@@ -1848,6 +1849,7 @@ export const ACTION_LABEL: Record<string, string> = {
   network_backup_exported: "تنزيل نسخة احتياطية للشبكة",
   network_backup_restored: "استعادة نسخة احتياطية للشبكة",
   tables_cleaned: "تنظيف الجداول",
+  names_scoped: "فصل أسماء المستخدمين لكل شبكة",
   usage_failed: "محاولة خاطئة في صفحة الاستهلاك",
 };
 
@@ -2373,6 +2375,17 @@ export const CLEAN_INFO: Record<CleanTask, { title: string; text: string }> = {
   },
 };
 export const MIN_CLEAN_DAYS = 7;
+
+/**
+ * How FreeRADIUS names an account once it tells networks apart: "<network>/<username>".
+ * "/" is never part of a username, so two networks may hold the same name.
+ */
+export const radiusName = (managerId: number, username: string) => `${managerId}/${username}`;
+/** The username inside a FreeRADIUS name (or the name itself when it carries no network). */
+export const bareName = (name: string) => name.slice(name.indexOf("/") + 1);
+
+/** A network's own activity log keeps this many of its latest operations. */
+export const ACTIVITY_KEEP = 20;
 
 /** Usernames FreeRADIUS still holds rows for although the panel no longer has the account. */
 export function orphanNames(inRadius: string[], known: Iterable<string>): string[] {

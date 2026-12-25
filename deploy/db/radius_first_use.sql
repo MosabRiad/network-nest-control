@@ -54,3 +54,17 @@ CREATE TRIGGER karty_first_use_start AFTER INSERT OR UPDATE OF acctstarttime ON 
 -- The panel reads and clears sessions by username and by when they closed.
 CREATE INDEX IF NOT EXISTS radacct_karty_username_idx ON radacct (username);
 CREATE INDEX IF NOT EXISTS radacct_karty_stop_idx ON radacct (acctstoptime) WHERE acctstoptime IS NOT NULL;
+
+-- Usernames per network. FreeRADIUS names an account "<scope>/<username>", the scope being the
+-- network of the router that asks (karty_nas, kept by the panel). A router that is not listed
+-- keeps the bare username, so nothing changes until the panel has renamed the accounts.
+CREATE TABLE IF NOT EXISTS karty_nas (
+  nasip text PRIMARY KEY,   -- the router's tunnel address, as it arrives in NAS-IP-Address
+  scope text NOT NULL       -- the network's number in platform_db
+);
+-- 'radius' = 'scoped': karty-radius-setup taught FreeRADIUS to read karty_nas.
+-- 'names'  = 'scoped': the panel renamed every account and filled karty_nas.
+CREATE TABLE IF NOT EXISTS karty_meta (
+  name  text PRIMARY KEY,
+  value text NOT NULL
+);

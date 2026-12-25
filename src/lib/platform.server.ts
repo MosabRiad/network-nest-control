@@ -25,6 +25,7 @@ import {
   type SessionUser,
   networkSettingsError,
   type NetworkSettings,
+  ACTIVITY_KEEP,
   OWNER_ACTIONS,
   activityActor,
   formatLicense,
@@ -42,7 +43,7 @@ import type {
   SignInResult,
 } from "./platform.types";
 import { controlTunnel, routerReading, syncRouter } from "./routers.server";
-import { loadNetworkData, syncRadius } from "./subscribers.server";
+import { loadNetworkData, namer, syncRadius } from "./subscribers.server";
 
 type ManagerRow = {
   id: number;
@@ -676,6 +677,15 @@ export async function readNetworkLog(): Promise<LogResult> {
   const user = await readUser();
   if (user?.role !== "manager") return { ok: false, error: SIGNED_OUT };
   const own = String(user.managerId);
+  const login = `${user.subdomain}:${user.username}`;
+  // The network keeps its latest operations only; older ones leave the database.
+  await db()`
+    delete from audit_log where id in (
+      select a.id from audit_log a
+      where a.action = any(${[...OWNER_ACTIONS]})
+        and (a.target = ${own} or a.target like ${`${own}:%`}
+             or (a.action = 'login' and a.target = ${login}))
+      order by a.id desc offset ${ACTIVITY_KEEP})`;
   const rows = await db()<LogEntry[]>`
     select a.id::int as id, to_char(a.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at,
            a.actor, a.action,
@@ -685,7 +695,7 @@ export async function readNetworkLog(): Promise<LogResult> {
     where a.action = any(${[...OWNER_ACTIONS]})
       and (a.target = ${own} or a.target like ${`${own}:%`}
            or (a.action = 'login' and a.target = ${`${user.subdomain}:${user.username}`}))
-    order by a.id desc limit 300`;
+    order by a.id desc limit ${ACTIVITY_KEEP}`;
   return {
     ok: true,
     entries: rows.map((row) => ({ ...row, actor: activityActor(row.actor, user.username) })),
@@ -746,7 +756,11 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
   const sql = db();
   let committed = false;
   try {
-    const before = await sql<{ username: string }[]>`select username from subscribers`;
+    const key = await namer();
+    const before = (
+      await sql<{ manager_id: number; username: string }[]>`
+        select manager_id::int as manager_id, username from subscribers`
+    ).map((b) => ({ username: key(b.manager_id, b.username) }));
     const oldRouters = await sql<{ ip: string }[]>`select host(tunnel_ip) as ip from servers`;
     await sql.begin(async (tx) => {
       await tx`truncate ${tx([...BACKUP_TABLES].reverse())} restart identity cascade`;
@@ -806,7 +820,10 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
         await radius`delete from radusergroup where username = any(${part})`;
         await radius`delete from karty_first_use where username = any(${part})`;
       }
-      const restoredNames = await sql<{ username: string }[]>`select username from subscribers`;
+      const restoredNames = (
+        await sql<{ manager_id: number; username: string }[]>`
+          select manager_id::int as manager_id, username from subscribers`
+      ).map((b) => ({ username: key(b.manager_id, b.username) }));
       for (let i = 0; i < restoredNames.length; i += 5000) {
         await radius`delete from karty_first_use where username = any(${restoredNames.slice(i, i + 5000).map((s) => s.username)})`;
       }

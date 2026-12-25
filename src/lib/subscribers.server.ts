@@ -19,6 +19,8 @@ import {
   packageActivation,
   pendingValidity,
   planAllows,
+  bareName,
+  radiusName,
   radiusRows,
   routerGroup,
   ROUTER_GROUP_PREFIX,
@@ -157,6 +159,89 @@ const toSubscriber = (row: SubscriberRow): Subscriber => ({
   firstUsedAt: null,
 });
 
+let scopedNames = false;
+let namesCheckedAt = 0;
+
+/**
+ * True once FreeRADIUS on this server tells networks apart (karty-radius-setup) and the panel
+ * has renamed every account to "<network>/<username>" in radius_db. Until then an account keeps
+ * its bare username there and a username stays unique across the whole platform.
+ */
+export async function namesScoped(): Promise<boolean> {
+  if (scopedNames) return true;
+  if (!hasRadius() || Date.now() - namesCheckedAt < 5000) return false;
+  namesCheckedAt = Date.now();
+  try {
+    const radius = radiusDb();
+    const found = await radius<{ ok: boolean }[]>`
+      select to_regclass('public.karty_meta') is not null
+         and to_regclass('public.karty_nas') is not null as ok`;
+    if (found[0]?.ok !== true) return false;
+    const notes = await radius<{ name: string }[]>`
+      select name from karty_meta where value = 'scoped'`;
+    if (notes.some((n) => n.name === "names")) return (scopedNames = true);
+    if (!notes.some((n) => n.name === "radius")) return false;
+    await scopeNames();
+    return scopedNames;
+  } catch (error) {
+    console.error("usernames per network could not be switched on", error);
+    return false;
+  }
+}
+
+/**
+ * Once: every account's rows in radius_db (checks, replies, groups, sessions, first login) take
+ * the name "<network>/<username>" and the routers are listed for FreeRADIUS, in one transaction,
+ * so no login falls between the old names and the new ones.
+ */
+async function scopeNames(): Promise<void> {
+  const sql = db();
+  const accounts = await sql<{ manager_id: number; username: string }[]>`
+    select manager_id::int as manager_id, username from subscribers`;
+  const routers = await networkRouters();
+  const firstUse = await firstUseReady();
+  await radiusDb().begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(74260143)`;
+    const done = await tx`select 1 from karty_meta where name = 'names' and value = 'scoped'`;
+    if (done.length > 0) return;
+    await tx`create temp table karty_rename (old text, new text) on commit drop`;
+    for (const part of chunks(accounts, 5000)) {
+      await tx`insert into karty_rename ${tx(
+        part.map((a) => ({ old: a.username, new: radiusName(a.manager_id, a.username) })),
+      )}`;
+    }
+    await tx`create index on karty_rename (old)`;
+    for (const table of ["radcheck", "radreply", "radusergroup", "radacct"] as const) {
+      await tx`update ${tx(table)} t set username = r.new from karty_rename r where t.username = r.old`;
+    }
+    if (firstUse) {
+      await tx`update karty_first_use t set username = r.new from karty_rename r where t.username = r.old`;
+    }
+    await tx`delete from karty_nas`;
+    if (routers.length > 0) await tx`insert into karty_nas ${tx(routers)}`;
+    await tx`insert into karty_meta (name, value) values ('names', 'scoped')
+             on conflict (name) do update set value = excluded.value`;
+  });
+  scopedNames = true;
+  await sql`insert into audit_log (actor, action, target) values ('system', 'names_scoped', ${String(accounts.length)})`;
+  // Anything saved while the names were changing is written again under its new name.
+  const managers = await sql<{ id: number }[]>`select id::int as id from managers`;
+  for (const manager of managers) await syncRadius(manager.id);
+}
+
+/** Every router with its network, as FreeRADIUS reads them from karty_nas. */
+async function networkRouters(): Promise<{ nasip: string; scope: string }[]> {
+  const rows = await db()<{ nasip: string; scope: string }[]>`
+    select host(tunnel_ip) as nasip, manager_id::text as scope from servers
+    where manager_id is not null`;
+  return [...rows];
+}
+
+/** FreeRADIUS's name of an account: (network, username) to the name in radius_db. */
+export async function namer(): Promise<(managerId: number, username: string) => string> {
+  return (await namesScoped()) ? radiusName : (_managerId, username) => username;
+}
+
 const routerState = (state: RouterRow["state"]): ServerState =>
   state === "stopped" ? "موقوف" : state === "pending" ? "بانتظار الربط" : "مقبول";
 
@@ -175,7 +260,8 @@ async function readSubscribers(scope: number | null, ids?: number[]): Promise<Su
 async function addReadings(list: Subscriber[], scope: number | null): Promise<Subscriber[]> {
   if (!hasRadius() || list.length === 0) return list;
   try {
-    const names = list.map((s) => s.username);
+    const key = await namer();
+    const names = list.map((s) => key(s.managerId, s.username));
     const radius = radiusDb();
     await closeLostSessions(names);
     const open = await radius<{ id: string; username: string; nas: string | null; ip: string | null; mac: string; started: string | null }[]>`
@@ -207,16 +293,17 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
     }
     const usage = new Map(used.map((u) => [u.username, u]));
     return list.map((s) => {
-      const sessions = session.get(s.username) ?? [];
+      const name = key(s.managerId, s.username);
+      const sessions = session.get(name) ?? [];
       const now = sessions[0];
-      const total = usage.get(s.username);
+      const total = usage.get(name);
       return {
         ...s,
         onlineServerId: now ? (routerByIp.get(now.nas ?? "") ?? s.serverId ?? 0) : null,
         ip: now?.ip ?? null,
         liveSessions: sessions.map((r) => ({ id: r.id, serverId: routerByIp.get(r.nas ?? "") ?? s.serverId ?? 0,
           ip: r.ip, mac: normalizeMac(r.mac), startedAt: r.started })),
-        lastMac: deviceOf.get(s.username) ?? "",
+        lastMac: deviceOf.get(name) ?? "",
         usedBytes: Number(total?.bytes ?? 0),
         usedSeconds: Number(total?.seconds ?? 0),
         firstUsedAt: total?.first ?? null,
@@ -231,7 +318,7 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
 }
 
 /**
- * Closes the open sessions of these accounts whose router stopped reporting them, so a device
+ * Closes the open sessions of these accounts (FreeRADIUS names) whose router stopped reporting them, so a device
  * that left without a recorded stop is not shown as connected and does not hold its account's
  * place. The session ends at its last report.
  */
@@ -256,6 +343,8 @@ async function closeLostSessions(names: string[]): Promise<void> {
 export async function loadNetworkData(
   scope: number | null,
 ): Promise<{ packages: Package[]; subscribers: Subscriber[]; batches: CardBatch[] }> {
+  // First, so everything below reads FreeRADIUS by the names it holds now.
+  await namesScoped();
   await healRouterChecks();
   await convertPackageAccounts(scope);
   const sql = db();
@@ -324,16 +413,18 @@ async function bindCardDevices(list: Subscriber[]): Promise<Subscriber[]> {
   const waiting = list.filter((s) => s.lockMac && s.mac === "" && cardUsed(s));
   if (!hasRadius() || waiting.length === 0) return list;
   try {
+    const key = await namer();
     const first = await radiusDb()<{ username: string; mac: string }[]>`
       select distinct on (username) username, callingstationid as mac from radacct
-      where username = any(${waiting.map((s) => s.username)}) and callingstationid <> ''
+      where username = any(${waiting.map((s) => key(s.managerId, s.username))}) and callingstationid <> ''
       order by username, acctstarttime`;
-    const macOf = new Map(first.map((f) => [f.username, normalizeMac(f.mac)]));
-    const bound = waiting.filter((s) => macOf.get(s.username));
+    const seen = new Map(first.map((f) => [f.username, normalizeMac(f.mac)]));
+    const macOf = { get: (s: Subscriber) => seen.get(key(s.managerId, s.username)) };
+    const bound = waiting.filter((s) => macOf.get(s));
     if (bound.length === 0) return list;
     const sql = db();
     for (const s of bound) {
-      await sql`update subscribers set mac = ${macOf.get(s.username) ?? ""} where id = ${s.id}`;
+      await sql`update subscribers set mac = ${macOf.get(s) ?? ""} where id = ${s.id}`;
     }
     for (const managerId of new Set(bound.map((s) => s.managerId))) {
       await syncRadius(
@@ -342,8 +433,8 @@ async function bindCardDevices(list: Subscriber[]): Promise<Subscriber[]> {
       );
     }
     return list.map((s) =>
-      macOf.get(s.username) && s.lockMac && s.mac === ""
-        ? { ...s, mac: macOf.get(s.username) ?? "" }
+      macOf.get(s) && s.lockMac && s.mac === ""
+        ? { ...s, mac: macOf.get(s) ?? "" }
         : s,
     );
   } catch (error) {
@@ -372,6 +463,7 @@ export async function firstUseReady(): Promise<boolean> {
 async function convertPackageAccounts(scope: number | null): Promise<void> {
   if (!(await firstUseReady())) return;
   const sql = db();
+  const key = await namer();
   let cursor = 0;
   for (;;) {
     const rows = await sql<{ id: number; manager_id: number; username: string; valid_minutes: number; network_end: string }[]>`
@@ -386,11 +478,11 @@ async function convertPackageAccounts(scope: number | null): Promise<void> {
     // Unlike optional usage readings, failure here aborts conversion rather than resetting activation.
     const starts = await radiusDb()<{ username: string; at: string | null }[]>`
       select username, to_char(min(acctstarttime) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at
-      from radacct where username = any(${rows.map((r) => r.username)}) group by username`;
+      from radacct where username = any(${rows.map((r) => key(r.manager_id, r.username))}) group by username`;
     const first = new Map(starts.map((r) => [r.username, r.at]));
     const owners = new Map<number, number[]>();
     for (const r of rows) {
-      const activation = packageActivation(r.valid_minutes, first.get(r.username) ?? null, r.network_end);
+      const activation = packageActivation(r.valid_minutes, first.get(key(r.manager_id, r.username)) ?? null, r.network_end);
       const changed = await sql`update subscribers set first_use = true,
         started_at = ${activation.startedAt}, expires_at = ${activation.expiresAt}
         where id = ${r.id} and not first_use returning id`;
@@ -415,11 +507,13 @@ async function absorbFirstUse(scope: number | null): Promise<number[]> {
   if (!(await firstUseReady())) return [];
   try {
     const sql = db();
-    const waiting = await sql<{ id: number; username: string }[]>`
-      select s.id::int as id, s.username
+    const key = await namer();
+    const found = await sql<{ id: number; manager_id: number; username: string }[]>`
+      select s.id::int as id, s.manager_id::int as manager_id, s.username
       from subscribers s
       where s.first_use and s.started_at is null
         and (${scope}::bigint is null or s.manager_id = ${scope})`;
+    const waiting = found.map((w) => ({ id: w.id, username: key(w.manager_id, w.username) }));
     if (waiting.length === 0) return [];
     const radius = radiusDb();
     const started = await radius<{ username: string; at: string; ends: string }[]>`
@@ -454,7 +548,8 @@ const chunks = <T>(list: T[], size: number): T[][] =>
 
 /**
  * Rewrites what FreeRADIUS checks for a network's subscribers (all of them, or only `ids`)
- * and removes the accounts in `removed`. Returns false when radius_db refused.
+ * and removes the accounts in `removed` (usernames of this network). Returns false when
+ * radius_db refused.
  */
 export async function syncRadius(
   managerId: number,
@@ -464,6 +559,10 @@ export async function syncRadius(
   if (!hasRadius()) return true;
   try {
     const sql = db();
+    const key = await namer();
+    const scoped = await namesScoped();
+    const name = (username: string) => key(managerId, username);
+    const listed = scoped ? await networkRouters() : [];
     const ready = await firstUseReady();
     await absorbFirstUse(managerId);
     const managers = await sql<{ expires_at: string; suspended: boolean; idle_minutes: number }[]>`
@@ -484,8 +583,16 @@ export async function syncRadius(
       idleMinutes: manager?.idle_minutes ?? 0,
     };
     type Row = { username: string; attribute: string; op: string; value: string };
-    const names = [...subscribers.map((s) => s.username), ...removed];
+    const names = [...subscribers.map((s) => name(s.username)), ...removed.map(name)];
     await radiusDb().begin(async (tx) => {
+      if (scoped) {
+        // FreeRADIUS finds an account's network through the router that asks.
+        await tx`delete from karty_nas where not (nasip = any(${listed.map((l) => l.nasip)}))`;
+        if (listed.length > 0) {
+          await tx`insert into karty_nas ${tx(listed)}
+                   on conflict (nasip) do update set scope = excluded.scope`;
+        }
+      }
       const activations = new Map<string, { at: string; ends: string }>();
       if (ready) {
         // Converted accounts already have an Accounting start: retain it under the same locks
@@ -494,7 +601,7 @@ export async function syncRadius(
           const pkg = byId.get(s.packageId);
           if (!s.firstUse || !pkg) continue;
           await tx`insert into karty_first_use (username, valid_seconds, tz, not_after, started_at, ends_at)
-            values (${s.username}, ${pkg.validMinutes * 60}, ${serverZone()},
+            values (${name(s.username)}, ${pkg.validMinutes * 60}, ${serverZone()},
               ${new Date(Math.min(expiryMs(network.expiresAt), expiryMs(s.expiresAt)))},
               ${s.startedAt ? new Date(s.startedAt + 'Z') : null}, ${s.startedAt ? new Date(expiryMs(s.expiresAt)) : null})
             on conflict (username) do update set started_at = excluded.started_at,
@@ -527,7 +634,7 @@ export async function syncRadius(
       const waiting: { username: string; valid_seconds: number; tz: string; not_after: Date }[] =
         [];
       for (const original of subscribers) {
-        const activation = original.firstUse ? activations.get(original.username) : undefined;
+        const activation = original.firstUse ? activations.get(name(original.username)) : undefined;
         const sub = activation
           ? { ...original, startedAt: activation.at, expiresAt: activation.ends }
           : original;
@@ -542,19 +649,19 @@ export async function syncRadius(
           serverOffset,
         );
         if (rows.group) {
-          members.push({ username: sub.username, groupname: rows.group, priority: 0 });
+          members.push({ username: name(sub.username), groupname: rows.group, priority: 0 });
           if (!groups.has(rows.group))
             groups.set(
               rows.group,
               routerGroup(routerIps).check.map((row) => ({ groupname: rows.group ?? "", ...row })),
             );
         }
-        check.push(...rows.check.map((row) => ({ username: sub.username, ...row })));
-        reply.push(...rows.reply.map((row) => ({ username: sub.username, ...row })));
+        check.push(...rows.check.map((row) => ({ username: name(sub.username), ...row })));
+        reply.push(...rows.reply.map((row) => ({ username: name(sub.username), ...row })));
         const seconds = pendingValidity(sub, pkg);
         if (seconds !== null)
           waiting.push({
-            username: sub.username,
+            username: name(sub.username),
             valid_seconds: seconds,
             tz: serverZone(),
             not_after: new Date(Math.min(expiryMs(sub.expiresAt), expiryMs(network.expiresAt))),
@@ -581,8 +688,8 @@ export async function syncRadius(
         const still = [
           ...waiting.map((row) => row.username),
           ...subscribers
-            .filter((s) => s.firstUse && (s.startedAt || activations.has(s.username)))
-            .map((s) => s.username),
+            .filter((s) => s.firstUse && (s.startedAt || activations.has(name(s.username))))
+            .map((s) => name(s.username)),
         ];
         for (const part of chunks(names, 5000))
           await tx`delete from karty_first_use
@@ -620,7 +727,7 @@ export async function healRouterChecks(): Promise<void> {
     if (stale.length > 0) {
       const owners = await db()<{ id: number }[]>`
         select distinct manager_id::int as id from subscribers
-        where username = any(${stale})`;
+        where username = any(${stale.map(bareName)})`;
       for (const owner of owners) if (!(await syncRadius(owner.id))) return;
     }
     healed = true;
@@ -637,6 +744,7 @@ const NOT_YOURS = "هذا السجل ليس من شبكتك.";
 type PgError = { code?: string; constraint_name?: string };
 const DUPLICATE: Record<string, string> = {
   subscribers_username_key: "اسم المستخدم مستخدم لمشترك آخر. اختر اسماً مختلفاً.",
+  subscribers_manager_username_key: "اسم المستخدم مستخدم لمشترك آخر في هذه الشبكة. اختر اسماً مختلفاً.",
   packages_manager_id_name_key: "يوجد باقة بهذا الاسم في الشبكة.",
   card_batches_manager_id_name_key: "يوجد دفعة بهذا الاسم في الشبكة.",
 };
@@ -694,13 +802,15 @@ const namesNote = (names: string[]) =>
   names.length <= 3 ? names.join("، ") : `${names.slice(0, 3).join("، ")} و${names.length - 3} غيرها`;
 
 /**
- * Removes what FreeRADIUS still remembers of these usernames: their sessions and first login.
+ * Removes what FreeRADIUS still remembers of these usernames of one network: their sessions and first login.
  * Run for every new account too, so a name that was used before starts with no time, usage
  * or validity of the account that held it.
  */
-export async function clearHistory(names: string[]): Promise<void> {
-  if (!hasRadius() || names.length === 0) return;
+export async function clearHistory(managerId: number, usernames: string[]): Promise<void> {
+  if (!hasRadius() || usernames.length === 0) return;
   try {
+    const key = await namer();
+    const names = usernames.map((username) => key(managerId, username));
     const radius = radiusDb();
     const firstUse = await firstUseReady();
     for (const part of chunks(names, 2000)) {
@@ -717,7 +827,7 @@ async function forgetDeleted(managerId: number, names: string[]): Promise<void> 
   try {
     const rows = await db()<{ purge: boolean }[]>`
       select purge_history as purge from managers where id = ${managerId}`;
-    if (rows[0]?.purge !== false) await clearHistory(names);
+    if (rows[0]?.purge !== false) await clearHistory(managerId, names);
   } catch (error) {
     console.error("history of deleted accounts was kept", error);
   }
@@ -819,7 +929,7 @@ export const saveSubscriber = (input: SubscriberInput) =>
     const old = input.id === null ? undefined : (await readSubscribers(input.managerId, [input.id]))[0];
     const recorded = old && !old.startedAt && hasRadius() ? await radiusDb()<{ at: string | null }[]>`
       select to_char(min(acctstarttime) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at
-      from radacct where username = ${old.username}` : [];
+      from radacct where username = ${(await namer())(input.managerId, old.username)}` : [];
     const activation = packageActivation(pkg.valid_minutes, old?.startedAt ?? recorded[0]?.at ?? null, pkg.network_end);
     const row = {
       package_id: input.packageId,
@@ -850,13 +960,28 @@ export const saveSubscriber = (input: SubscriberInput) =>
     }
     const block = await newSubscriberBlock(input.managerId);
     if (block) return block;
+    if (await heldElsewhere(input.managerId, [input.username])) return HELD_ELSEWHERE;
     const made = await sql<{ id: number }[]>`
       insert into subscribers ${sql({ ...row, manager_id: input.managerId, username: input.username })}
       returning id::int as id`;
     // The name may have belonged to a deleted account: nothing of it reaches the new one.
-    await clearHistory([input.username]);
+    await clearHistory(input.managerId, [input.username]);
     return { managerId: input.managerId, ids: made.map((m) => m.id), note: input.username };
   });
+
+const HELD_ELSEWHERE = "اسم المستخدم مستخدم لمشترك آخر. اختر اسماً مختلفاً.";
+
+/**
+ * Until FreeRADIUS on this server tells networks apart, a username another network holds
+ * cannot be given to this one: both would be the same account to FreeRADIUS.
+ */
+export async function heldElsewhere(managerId: number, usernames: string[]): Promise<boolean> {
+  if (usernames.length === 0 || (await namesScoped())) return false;
+  const rows = await db()`
+    select 1 from subscribers
+    where manager_id <> ${managerId} and username = any(${usernames}) limit 1`;
+  return rows.length > 0;
+}
 
 /** Arabic reason the network takes no new subscriber now (expired, suspended or at its limit). */
 async function newSubscriberBlock(managerId: number): Promise<string | null> {
@@ -900,7 +1025,8 @@ async function onlineNow(managerId: number): Promise<number> {
   const own = await db()<{ username: string }[]>`
     select username from subscribers where manager_id = ${managerId}`;
   if (own.length === 0) return 0;
-  const names = own.map((o) => o.username);
+  const key = await namer();
+  const names = own.map((o) => key(managerId, o.username));
   await closeLostSessions(names);
   const open = await radiusDb()<{ n: number }[]>`
     select count(distinct username)::int as n from radacct
@@ -926,14 +1052,17 @@ export const createBatch = (input: BatchInput) =>
       if (input.firstUse && hasRadius() && !(await firstUseReady())) {
         return "صلاحية «من أول دخول» تحتاج تحديث قاعدة الريديس على الخادم: نفّذ sudo bash deploy/install.sh ثم أعد المحاولة.";
       }
-      // Names are drawn a little wide, then the ones another account holds are dropped.
+      // Names are drawn a little wide, then the ones another account holds are dropped: an
+      // account of this network, or of any network while FreeRADIUS cannot tell them apart.
+      const scoped = await namesScoped();
       const drawn = generateCards(
         { ...input, count: Math.ceil(input.count * 1.2) + 5 },
         () => false,
         randomInt,
       );
       const held = await sql<{ username: string }[]>`
-      select username from subscribers where username = any(${drawn.map((c) => c.username)})`;
+      select username from subscribers where username = any(${drawn.map((c) => c.username)})
+        and (not ${scoped}::boolean or manager_id = ${input.managerId})`;
       const busy = new Set(held.map((h) => h.username));
       const cards = drawn.filter((c) => !busy.has(c.username)).slice(0, input.count);
       if (cards.length < input.count) {
@@ -968,7 +1097,7 @@ export const createBatch = (input: BatchInput) =>
         }
         return out;
       });
-      await clearHistory(cards.map((card) => card.username));
+      await clearHistory(input.managerId, cards.map((card) => card.username));
       return { managerId: input.managerId, ids, note: `${name} (${cards.length} كرت)` };
     },
     "cards",
@@ -1060,12 +1189,14 @@ async function openSessions(user: SessionUser, ids: number[]): Promise<RouterSes
   if (!hasRadius()) return [];
   const mine = await owned(user, ids);
   if (typeof mine === "string") return [];
+  const key = await namer();
   const open = await radiusDb()<
     { username: string; nas: string | null; session: string | null; ip: string | null }[]
   >`
     select username, host(nasipaddress) as nas, acctsessionid as session,
            host(framedipaddress) as ip
-    from radacct where acctstoptime is null and username = any(${mine.usernames})`;
+    from radacct where acctstoptime is null
+      and username = any(${mine.usernames.map((u) => key(mine.managerId, u))})`;
   if (open.length === 0) return [];
   const routers = await db()<{ ip: string; secret: string }[]>`
     select host(s.tunnel_ip) as ip, c.radius_secret as secret
@@ -1079,7 +1210,8 @@ async function openSessions(user: SessionUser, ids: number[]): Promise<RouterSes
           {
             routerIp: o.nas,
             secret,
-            session: { username: o.username, sessionId: o.session ?? "", ip: o.ip },
+            // The router knows the account by its own username.
+            session: { username: bareName(o.username), sessionId: o.session ?? "", ip: o.ip },
           },
         ]
       : [];
@@ -1168,8 +1300,9 @@ export async function lookupUsage(username: string, password: string): Promise<U
     select ${sql.unsafe(SUBSCRIBER_COLUMNS)}, p.down_mbps::float8 as down_mbps,
            p.up_mbps::float8 as up_mbps, p.time_minutes
     from subscribers s join packages p on p.id = s.package_id where s.username = ${username}`;
-  const row = rows[0];
-  if (!row || row.password !== password) {
+  // Two networks may hold this username: the password says whose account it is.
+  const row = rows.find((r) => r.password === password);
+  if (!row) {
     await sql`insert into audit_log (actor, action, target) values (${username}, 'usage_failed', ${key})`;
     return { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة." };
   }
@@ -1198,8 +1331,8 @@ export type ImportInput = {
 };
 
 /**
- * Brings the accounts of another RADIUS system into one network. A name another network holds
- * is always skipped: usernames are unique across the platform.
+ * Brings the accounts of another RADIUS system into one network. While FreeRADIUS cannot tell
+ * networks apart, a name another network holds is skipped.
  */
 export async function importAccounts(input: ImportInput): Promise<ImportResult> {
   const counts = { added: 0, updated: 0, skipped: 0 };
@@ -1212,9 +1345,11 @@ export async function importAccounts(input: ImportInput): Promise<ImportResult> 
       select 1 from packages where id = ${input.packageId} and manager_id = ${input.managerId}`;
     if (packages.length === 0) return "اختر باقة من باقات هذه الشبكة.";
     const names = input.accounts.map((a) => a.username);
+    const scoped = await namesScoped();
     const held = await sql<{ username: string; manager_id: number }[]>`
       select username, manager_id::int as manager_id from subscribers
-      where username = any(${names})`;
+      where username = any(${names}) and (not ${scoped}::boolean or manager_id = ${input.managerId})
+      order by (manager_id = ${input.managerId})`;
     const owner = new Map(held.map((h) => [h.username, h.manager_id]));
     const ids: number[] = [];
     await sql.begin(async (tx) => {
@@ -1254,6 +1389,7 @@ export async function importAccounts(input: ImportInput): Promise<ImportResult> 
       }
     });
     await clearHistory(
+      input.managerId,
       input.accounts.filter((a) => !owner.has(a.username)).map((a) => a.username),
     );
     return { managerId: input.managerId, ids, note: `${counts.added} جديد، ${counts.updated} محدّث` };

@@ -12,7 +12,10 @@ import {
   BellRing,
   CircleCheck,
   TriangleAlert,
+  BadgeCheck,
+  ChevronDown,
   ChevronLeft,
+  SlidersHorizontal,
   CircleHelp,
   FileChartColumn,
   Gauge,
@@ -59,7 +62,7 @@ type PlainPath =
   | "/backup"
   | "/log"
   | "/customers"
-  | "/settings"
+  | "/license"
   | "/activity"
   | "/cleaner"
   | "/nas";
@@ -68,7 +71,13 @@ type NavItem = {
   icon: LucideIcon;
   count?: number;
   permission?: PlanPermission;
-} & ({ to: PlainPath } | { to: "/subscribers" | "/cards"; tab?: "overview" | "online" });
+  /** Pages opened from under this entry; the entry itself then only opens and closes them. */
+  children?: NavItem[];
+} & (
+  | { to: PlainPath }
+  | { to: "/subscribers" | "/cards"; tab?: "overview" | "online" }
+  | { to: "/settings"; tab?: "backup" }
+);
 type NavGroup = { caption: string; hint: string; items: NavItem[] };
 
 export function DashboardShell({
@@ -153,6 +162,8 @@ export function DashboardShell({
     if (expired) void leave(true);
   }, [expired, leave]);
   const [mobile, setMobile] = useState(false);
+  // The settings entry opens by itself on its own pages; a click overrides that.
+  const [branch, setBranch] = useState<boolean | null>(null);
   const [notice, setNotice] = useState(false);
   const [help, setHelp] = useState(false);
   const [ready, setReady] = useState(false);
@@ -218,7 +229,21 @@ export function DashboardShell({
                 permission: "nas" as const,
               },
               { to: "/activity" as const, label: "سجل النشاط", icon: History },
-              { to: "/settings" as const, label: "إعدادات النظام", icon: Settings2 },
+              { to: "/license" as const, label: "الترخيص", icon: BadgeCheck },
+              {
+                to: "/settings" as const,
+                label: "إعدادات النظام",
+                icon: Settings2,
+                children: [
+                  { to: "/settings" as const, label: "سياسات الشبكة", icon: SlidersHorizontal },
+                  {
+                    to: "/settings" as const,
+                    tab: "backup" as const,
+                    label: "النسخ الاحتياطي",
+                    icon: DatabaseBackup,
+                  },
+                ],
+              },
             ],
           },
         ]
@@ -257,6 +282,7 @@ export function DashboardShell({
     // Adding or editing a subscriber belongs to the subscribers list.
     const at = path === "/subscriber" ? "/subscribers" : path;
     if (!at.startsWith(item.to)) return false;
+    if (item.to === "/settings") return (item.tab ?? "") === (openTab === "backup" ? "backup" : "");
     if (item.to !== "/subscribers" && item.to !== "/cards") return true;
     const special = openTab === "overview" || openTab === "online" ? openTab : "";
     return (item.tab ?? "") === (item.to === "/cards" && openTab === "overview" ? "" : special);
@@ -272,6 +298,39 @@ export function DashboardShell({
   const link = (item: NavItem) => {
     const className = `nav-item ${isActive(item) ? "active" : ""}`;
     const key = `${item.to}:${"tab" in item ? (item.tab ?? "") : ""}`;
+    if (item.children) {
+      const open = branch ?? path.startsWith(item.to);
+      return (
+        <div className="nav-branch" key={`${key}:branch`}>
+          <button
+            type="button"
+            className={`nav-item nav-parent ${open ? "is-open" : ""}`}
+            aria-expanded={open}
+            onClick={() => setBranch(!open)}
+          >
+            {inner(item)}
+            <ChevronDown className="nav-arrow" size={16} />
+          </button>
+          {open && <div className="nav-children">{item.children.map(link)}</div>}
+        </div>
+      );
+    }
+    if (item.to === "/settings") {
+      return (
+        <Link
+          key={key}
+          preload="intent"
+          to="/settings"
+          search={item.tab ? { tab: item.tab } : {}}
+          // The router marks a link active by its path alone; the two sections share one path.
+          activeOptions={{ exact: true, includeSearch: true }}
+          onClick={close}
+          className={className}
+        >
+          {inner(item)}
+        </Link>
+      );
+    }
     if (item.to === "/subscribers" || item.to === "/cards") {
       return (
         <Link
