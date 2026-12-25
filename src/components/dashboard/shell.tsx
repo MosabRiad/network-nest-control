@@ -202,7 +202,7 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
       ? [
           {
             caption: "الشبكة",
-            hint: "الراوترات المربوطة بشبكتك",
+            hint: "السيرفرات المربوطة بشبكتك",
             items: [
               {
                 to: "/nas" as const,
