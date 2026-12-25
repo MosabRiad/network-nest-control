@@ -19,17 +19,22 @@ export function NasPage() {
   const own = ownerView ? managers[0] : undefined;
   const rows = servers.filter((s) => own === undefined || s.managerId === own.id);
   const networkOf = (id: number) => managers.find((m) => m.id === id)?.network ?? "—";
-  if (!can("nas")) return <DashboardShell title="سيرفرات NAS"><p className="info-box">{NOT_IN_PLAN}</p></DashboardShell>;
+  if (!can("nas"))
+    return (
+      <DashboardShell title="سيرفرات NAS">
+        <p className="info-box">{NOT_IN_PLAN}</p>
+      </DashboardShell>
+    );
   return (
     <DashboardShell title="سيرفرات NAS">
-      <PageHeading
-        title="سيرفرات NAS"
-        description="سيرفرات شبكتك، حالة النفق والجلسات المتصلة بكل سيرفر."
-      />
+      <PageHeading title="سيرفرات NAS" description="سيرفرات شبكتك، حالة النفق والجلسات المتصلة بكل سيرفر." />
       <RouterRefresh />
       <section className="panel nas-panel">
         <div className="panel-header">
-          <div><h2>سيرفرات الشبكة</h2><p>حالة الاتصال والجلسات الحالية</p></div>
+          <div>
+            <h2>سيرفرات الشبكة</h2>
+            <p>حالة الاتصال والجلسات الحالية</p>
+          </div>
           <Badge tone="neutral">{n(rows.length)} سيرفر</Badge>
         </div>
         {rows.length > 0 && (
@@ -39,9 +44,9 @@ export function NasPage() {
                 <tr>
                   <th>السيرفر</th>
                   {!ownerView && <th>الشبكة</th>}
-                  <th>عنوان NAS</th>
+                  <th>الايبي/الهوست</th>
                   <th>الحالة</th>
-                  <th>اتصال النفق</th>
+                  <th>حالة الاتصال</th>
                   <th>Ping</th>
                   <th>الأونلاين</th>
                 </tr>
@@ -68,7 +73,11 @@ export function NasPage() {
                     <td>
                       <PingValue ping={s.ping} />
                     </td>
-                    <td><span className="session-number" dir="ltr">{n(s.online)}</span></td>
+                    <td>
+                      <span className="session-number" dir="ltr">
+                        {n(s.online)}
+                      </span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -79,7 +88,7 @@ export function NasPage() {
           <EmptyState
             icon={Server}
             title="لا يوجد سيرفر لهذه الشبكة بعد"
-            text="إضافة السيرفرات تتم من إدارة المنصة. بعد إضافة أول راوتر يظهر هنا بعنوانه داخل النفق."
+            text="إضافة السيرفرات تتم من إدارة المنصة. بعد إضافة أول سيرفر يظهر هنا بعنوانه داخل الهوست."
           />
         )}
       </section>
