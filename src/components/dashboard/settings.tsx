@@ -71,17 +71,17 @@ export function SettingsPage() {
           }}
         >
           <div className="settings-section-heading" key={tab}>
-            <SlidersHorizontal size={23} /><div><h2>{tabs.find((t) => t.id === tab)?.label}</h2><p>إعدادات مرتّبة حسب القسم المختار</p></div>
+            <SlidersHorizontal size={23} />
+            <div>
+              <h2>{tabs.find((t) => t.id === tab)?.label}</h2>
+              <p>إعدادات مرتّبة حسب القسم المختار</p>
+            </div>
           </div>
           {tab === "identity" && (
             <>
               <label>
                 اسم المنصة
-                <input
-                  required
-                  value={draft.platformName}
-                  onChange={(e) => set({ platformName: e.target.value })}
-                />
+                <input required value={draft.platformName} onChange={(e) => set({ platformName: e.target.value })} />
               </label>
               <label>
                 الدومين الرئيسي
@@ -94,12 +94,7 @@ export function SettingsPage() {
               </label>
               <label>
                 المنطقة الزمنية
-                <input
-                  required
-                  dir="ltr"
-                  value={draft.timezone}
-                  onChange={(e) => set({ timezone: e.target.value })}
-                />
+                <input required dir="ltr" value={draft.timezone} onChange={(e) => set({ timezone: e.target.value })} />
               </label>
               <div className="form-field">
                 <span>اللغة والمظهر</span>
@@ -111,7 +106,7 @@ export function SettingsPage() {
             <>
               <div className="form-grid">
                 <label>
-                  عنوان خادم النفق (الذي تتصل به الراوترات)
+                  عنوان خادم VPN (الذي تتصل به السيرفرات)
                   <input
                     required
                     dir="ltr"
@@ -203,9 +198,8 @@ export function SettingsPage() {
                 />
               </div>
               <div className="info-box">
-                لكل سيرفر حساب نفق ومفتاح RADIUS خاصان به وحساب API محدود الصلاحية لا يقبل الاتصال
-                إلا من عنوان الريديس داخل النفق. مفتاح IPsec واحد لخادم النفق، ومنفذ 443 على الخادم
-                مخصص للموقع لذلك يعمل SSTP على منفذ آخر.
+                لكل سيرفر حساب نفق ومفتاح RADIUS خاصان به وحساب API محدود الصلاحية لا يقبل الاتصال إلا من عنوان الريديس
+                داخل النفق. مفتاح IPsec واحد لخادم النفق، ومنفذ 443 على الخادم مخصص للموقع لذلك يعمل SSTP على منفذ آخر.
               </div>
             </>
           )}
@@ -213,8 +207,7 @@ export function SettingsPage() {
             <>
               <div className="form-grid">
                 <div className="info-box" role="note">
-                  تبقى الجلسة محفوظة بعد تحديث الصفحة، ويُسجَّل الخروج تلقائياً بعد ساعة كاملة من عدم
-                  النشاط.
+                  تبقى الجلسة محفوظة بعد تحديث الصفحة، ويُسجَّل الخروج تلقائياً بعد ساعة كاملة من عدم النشاط.
                 </div>
                 <label>
                   قفل الحساب بعد محاولات خاطئة
@@ -244,9 +237,8 @@ export function SettingsPage() {
           {tab === "backup" && (
             <>
               <div className="info-box">
-                <strong>platform_db</strong> للمدراء والسيرفرات والإعدادات، و
-                <strong>radius_db</strong> لـ FreeRADIUS فقط. لتنزيل نسخة كاملة أو استعادتها أو
-                استيراد حسابات من ريديس آخر افتح{" "}
+                <strong>platform_db</strong> للمدراء والسيرفرات والإعدادات، و<strong>radius_db</strong> لـ FreeRADIUS
+                فقط. لتنزيل نسخة كاملة أو استعادتها أو استيراد حسابات من ريديس آخر افتح{" "}
                 <Link to="/backup" className="text-link">
                   صفحة النسخ الاحتياطي والاستيراد
                 </Link>
@@ -333,124 +325,130 @@ function NetworkPolicy() {
     setNotice("");
   };
   return (
-      <section className="panel settings-panel polished-settings">
-        <form
-          className="edit-form settings-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            confirmAction("حفظ إعدادات الشبكة", "ستُطبق سياسة الاتصال والانتهاء والحذف على الشبكة. حذف الكروت المنتهية نهائي.", async () => {
-            setPending(true);
-            setNotice("");
-            setError("");
-            try {
-              const result = await saveNetworkSettings(draft);
-              if (result.ok) setNotice("تم حفظ إعدادات الشبكة.");
-              else setError(result.error);
-            } catch {
-              setError("تعذّر الاتصال بالخادم. أعد المحاولة.");
-            } finally {
-              setPending(false);
-            }
-            });
-          }}
-        >
-          <div className="settings-section-heading"><SlidersHorizontal size={23} /><div><h2>سياسات الشبكة</h2><p>الاتصال، انتهاء الاشتراكات وتنظيف الكروت</p></div></div>
-          <div className="form-grid network-settings-grid">
-            <label>
-              فصل عند عدم الاستخدام (دقيقة)
-              <NumberInput
-                required
-                min={0}
-                max={1440}
-                dir="ltr"
-                value={draft.idleMinutes}
-                onChange={(idleMinutes) => set({ idleMinutes })}
-              />
-              <small className="field-hint">
-                0 = بلا فصل. يقبل دقيقة واحدة ويُطبق على جميع مشتركي وكروت الشبكة.
-              </small>
-            </label>
-            <div className="form-field">
-              <FormSelect
-                label="انتهاء اشتراك المشترك الساعة"
-                value={draft.endHour === null ? "none" : String(draft.endHour)}
-                onChange={(v) => set({ endHour: v === "none" ? null : Number(v) })}
-                options={[
-                  { value: "none", label: "بلا ساعة موحّدة" },
-                  ...END_HOURS.map((h) => ({ value: String(h), label: hourLabel(h) })),
-                ]}
-              />
-              <small className="field-hint">
-                عند إضافة مشترك أو تجديده ينتهي اشتراكه في هذه الساعة من يوم الانتهاء. لا يغيّر
-                الكروت ولا الاشتراكات الأقصر من يوم.
-              </small>
-            </div>
-            <label>
-              حذف الكرت بعد انتهاء صلاحيته (يوم)
-              <NumberInput
-                required
-                min={1}
-                max={MAX_CARD_DELETE_DAYS}
-                dir="ltr"
-                value={draft.cardDeleteDays}
-                onChange={(cardDeleteDays) => set({ cardDeleteDays })}
-              />
-              <small className="field-hint">
-                من 1 إلى {MAX_CARD_DELETE_DAYS} يوماً. يُحذف الكرت نهائياً بعد هذه الأيام حتى لا
-                تمتلئ قاعدة البيانات.
-              </small>
-            </label>
-            <label>
-              حذف الكرت بعد انتهاء وقته (يوم)
-              <NumberInput
-                required
-                min={1}
-                max={MAX_CARD_DELETE_DAYS}
-                dir="ltr"
-                value={draft.cardQuotaDeleteDays}
-                onChange={(cardQuotaDeleteDays) => set({ cardQuotaDeleteDays })}
-              />
-              <small className="field-hint">
-                من 1 إلى {MAX_CARD_DELETE_DAYS} يوماً. تُحسب الأيام من آخر اتصال للكرت الذي استهلك
-                وقته كله.
-              </small>
-            </label>
+    <section className="panel settings-panel polished-settings">
+      <form
+        className="edit-form settings-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          confirmAction(
+            "حفظ إعدادات الشبكة",
+            "ستُطبق سياسة الاتصال والانتهاء والحذف على الشبكة. حذف الكروت المنتهية نهائي.",
+            async () => {
+              setPending(true);
+              setNotice("");
+              setError("");
+              try {
+                const result = await saveNetworkSettings(draft);
+                if (result.ok) setNotice("تم حفظ إعدادات الشبكة.");
+                else setError(result.error);
+              } catch {
+                setError("تعذّر الاتصال بالخادم. أعد المحاولة.");
+              } finally {
+                setPending(false);
+              }
+            },
+          );
+        }}
+      >
+        <div className="settings-section-heading">
+          <SlidersHorizontal size={23} />
+          <div>
+            <h2>سياسات الشبكة</h2>
+            <p>الاتصال، انتهاء الاشتراكات وتنظيف الكروت</p>
           </div>
-          <div className="switch-row">
-            <span id="purge-history-label">
-              حذف سجل الجلسات والتفعيل عند حذف مشترك أو كرت
-              <small>
-                يُمسح مع الحساب استهلاكه ووقته وتاريخ أول دخول له. وفي كل الأحوال يبدأ أي حساب جديد
-                بنفس الاسم من الصفر دون أن يرث شيئاً من الحساب المحذوف.
-              </small>
-            </span>
-            <Switch
+        </div>
+        <div className="form-grid network-settings-grid">
+          <label>
+            فصل عند عدم الاستخدام (دقيقة)
+            <NumberInput
+              required
+              min={0}
+              max={1440}
               dir="ltr"
-              aria-labelledby="purge-history-label"
-              checked={draft.purgeHistory}
-              onCheckedChange={(purgeHistory) => set({ purgeHistory })}
+              value={draft.idleMinutes}
+              onChange={(idleMinutes) => set({ idleMinutes })}
             />
+            <small className="field-hint">0 = بلا فصل. يقبل دقيقة واحدة ويُطبق على جميع مشتركي وكروت الشبكة.</small>
+          </label>
+          <div className="form-field">
+            <FormSelect
+              label="انتهاء اشتراك المشترك الساعة"
+              value={draft.endHour === null ? "none" : String(draft.endHour)}
+              onChange={(v) => set({ endHour: v === "none" ? null : Number(v) })}
+              options={[
+                { value: "none", label: "بلا ساعة موحّدة" },
+                ...END_HOURS.map((h) => ({ value: String(h), label: hourLabel(h) })),
+              ]}
+            />
+            <small className="field-hint">
+              عند إضافة مشترك أو تجديده ينتهي اشتراكه في هذه الساعة من يوم الانتهاء. لا يغيّر الكروت ولا الاشتراكات
+              الأقصر من يوم.
+            </small>
           </div>
-          <div className="info-box">
-            يُغلق الراوتر جلسة الجهاز عند توقف استخدام الإنترنت للمدة المحددة. يصل التغيير
-            للجلسات عند تسجيل الدخول التالي؛ لا يغير مدة اشتراك الحساب.
-          </div>
-          <button className="primary-button" disabled={pending || !owner} type="submit">
-            <Check size={17} />
-            {pending ? "جارٍ الحفظ…" : "حفظ الإعدادات"}
-          </button>
-          {notice && (
-            <p className="form-success" role="status">
-              {notice}
-            </p>
-          )}
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-        </form>
-      </section>
+          <label>
+            حذف الكرت بعد انتهاء صلاحيته (يوم)
+            <NumberInput
+              required
+              min={1}
+              max={MAX_CARD_DELETE_DAYS}
+              dir="ltr"
+              value={draft.cardDeleteDays}
+              onChange={(cardDeleteDays) => set({ cardDeleteDays })}
+            />
+            <small className="field-hint">
+              من 1 إلى {MAX_CARD_DELETE_DAYS} يوماً. يُحذف الكرت نهائياً بعد هذه الأيام حتى لا تمتلئ قاعدة البيانات.
+            </small>
+          </label>
+          <label>
+            حذف الكرت بعد انتهاء وقته (يوم)
+            <NumberInput
+              required
+              min={1}
+              max={MAX_CARD_DELETE_DAYS}
+              dir="ltr"
+              value={draft.cardQuotaDeleteDays}
+              onChange={(cardQuotaDeleteDays) => set({ cardQuotaDeleteDays })}
+            />
+            <small className="field-hint">
+              من 1 إلى {MAX_CARD_DELETE_DAYS} يوماً. تُحسب الأيام من آخر اتصال للكرت الذي استهلك وقته كله.
+            </small>
+          </label>
+        </div>
+        <div className="switch-row">
+          <span id="purge-history-label">
+            حذف سجل الجلسات والتفعيل عند حذف مشترك أو كرت
+            <small>
+              يُمسح مع الحساب استهلاكه ووقته وتاريخ أول دخول له. وفي كل الأحوال يبدأ أي حساب جديد بنفس الاسم من الصفر
+              دون أن يرث شيئاً من الحساب المحذوف.
+            </small>
+          </span>
+          <Switch
+            dir="ltr"
+            aria-labelledby="purge-history-label"
+            checked={draft.purgeHistory}
+            onCheckedChange={(purgeHistory) => set({ purgeHistory })}
+          />
+        </div>
+        <div className="info-box">
+          يُغلق الراوتر جلسة الجهاز عند توقف استخدام الإنترنت للمدة المحددة. يصل التغيير للجلسات عند تسجيل الدخول
+          التالي؛ لا يغير مدة اشتراك الحساب.
+        </div>
+        <button className="primary-button" disabled={pending || !owner} type="submit">
+          <Check size={17} />
+          {pending ? "جارٍ الحفظ…" : "حفظ الإعدادات"}
+        </button>
+        {notice && (
+          <p className="form-success" role="status">
+            {notice}
+          </p>
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </form>
+    </section>
   );
 }
 
@@ -530,9 +528,7 @@ function LicenseTab() {
           <dd>{owner.network}</dd>
         </div>
       </dl>
-      <p className="license-note">
-        رقم الرخصة ثابت لشبكتك ولا يتغير. اذكره لإدارة المنصة عند التجديد أو طلب الدعم.
-      </p>
+      <p className="license-note">رقم الرخصة ثابت لشبكتك ولا يتغير. اذكره لإدارة المنصة عند التجديد أو طلب الدعم.</p>
     </section>
   );
 }
@@ -581,8 +577,8 @@ function NetworkBackupTab() {
           <div className="backup-body">
             <p>ملف JSON فيه باقات شبكتك ومشتركوها ودفعات الكروت والكروت والتصميمات فقط.</p>
             <div className="info-box">
-              <ShieldAlert size={18} /> يحتوي الملف على كلمات مرور المشتركين والكروت. احتفظ به في
-              مكان آمن. لا يشمل سجل الجلسات والاستهلاك ولا إعدادات السيرفرات.
+              <ShieldAlert size={18} /> يحتوي الملف على كلمات مرور المشتركين والكروت. احتفظ به في مكان آمن. لا يشمل سجل
+              الجلسات والاستهلاك ولا إعدادات السيرفرات.
             </div>
             <button
               className="primary-button"
@@ -614,8 +610,8 @@ function NetworkBackupTab() {
           </div>
           <div className="backup-body edit-form">
             <p>
-              الاستعادة تستبدل باقات شبكتك ومشتركيها وكروتها وتصميماتها بما في الملف، ولا تمس أي
-              شبكة أخرى. خذ نسخة أولاً.
+              الاستعادة تستبدل باقات شبكتك ومشتركيها وكروتها وتصميماتها بما في الملف، ولا تمس أي شبكة أخرى. خذ نسخة
+              أولاً.
             </p>
             <label className="file-field">
               ملف النسخة (JSON)
@@ -657,12 +653,7 @@ function NetworkBackupTab() {
                 </dl>
                 <label>
                   اكتب <span dir="ltr">{RESTORE_WORD}</span> لتأكيد استبدال سجلات شبكتك
-                  <input
-                    dir="ltr"
-                    autoComplete="off"
-                    value={word}
-                    onChange={(e) => setWord(e.target.value)}
-                  />
+                  <input dir="ltr" autoComplete="off" value={word} onChange={(e) => setWord(e.target.value)} />
                 </label>
                 <button
                   type="button"
