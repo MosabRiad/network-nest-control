@@ -94,8 +94,7 @@ type PlanRow = {
   block_new_at_limit: boolean;
   permissions: Plan["permissions"] | null;
 };
-const PLAN_COLUMNS =
-  "id, name, max_active_subscribers, max_servers, block_new_at_limit, permissions";
+const PLAN_COLUMNS = "id, name, max_active_subscribers, max_servers, block_new_at_limit, permissions";
 
 const STATE_LABEL: Record<ServerRow["state"], ServerState> = {
   accepted: "مقبول",
@@ -210,11 +209,7 @@ export async function loadData(user: SessionUser): Promise<PlatformData | null> 
   const readings: Server[] = [];
   // Probe no more than four routers at once, per request, with a short timeout.
   for (let offset = 0; offset < servers.length; offset += 4) {
-    readings.push(
-      ...(await Promise.all(
-        servers.slice(offset, offset + 4).map((row) => routerReading(toServer(row))),
-      )),
-    );
+    readings.push(...(await Promise.all(servers.slice(offset, offset + 4).map((row) => routerReading(toServer(row))))));
   }
   return {
     plans: plans.map(toPlan),
@@ -366,8 +361,7 @@ export type ManagerPatch = {
   password?: string;
 };
 
-export const updateManager = async (id: number, patch: ManagerPatch) =>
-  thenSync(await changeManager(id, patch), id);
+export const updateManager = async (id: number, patch: ManagerPatch) => thenSync(await changeManager(id, patch), id);
 
 const changeManager = (id: number, patch: ManagerPatch) =>
   asAdmin("manager_updated", String(id), async () => {
@@ -401,16 +395,7 @@ const changeManager = (id: number, patch: ManagerPatch) =>
 
 export type ServerInput = Pick<
   Server,
-  | "id"
-  | "managerId"
-  | "name"
-  | "ip"
-  | "routeros"
-  | "tunnel"
-  | "model"
-  | "apiPort"
-  | "apiEnabled"
-  | "snmpEnabled"
+  "id" | "managerId" | "name" | "ip" | "routeros" | "tunnel" | "model" | "apiPort" | "apiEnabled" | "snmpEnabled"
 > & {
   /** The administration chose to pass the plan's server limit for this router. */
   overLimit: boolean;
@@ -471,7 +456,7 @@ export const resyncServer = (id: number) =>
 
 const addServer = (input: ServerInput) =>
   asAdmin("server_created", input.name, async () => {
-    if (!validTunnelIp(input.ip)) return "عنوان النفق خارج نطاق عناوين الراوترات.";
+    if (!validTunnelIp(input.ip)) return "عنوان VPN خارج نطاق عناوين السيرفرات.";
     const sql = db();
     const managers = await sql<ManagerRow[]>`
       select ${sql.unsafe(MANAGER_COLUMNS)} from managers where id = ${input.managerId}`;
@@ -791,8 +776,7 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
     if (!written)
       return {
         ok: false,
-        error:
-          "استُعيدت السجلات، لكن تعذّر حذف بعض حسابات النفق القديمة. أوقف التشغيل وراجع الخادم قبل المزامنة.",
+        error: "استُعيدت السجلات، لكن تعذّر حذف بعض حسابات النفق القديمة. أوقف التشغيل وراجع الخادم قبل المزامنة.",
       };
     const restoredRouters = await sql<
       { id: number; ip: string; state: string }[]
