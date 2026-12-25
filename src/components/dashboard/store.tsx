@@ -23,7 +23,10 @@ import {
   deleteServer,
   deleteSubscribers,
   disconnectSubscribers as disconnectSubscribersFn,
+  cleanTables as cleanTablesFn,
   exportBackup as exportBackupFn,
+  exportNetworkBackup as exportNetworkBackupFn,
+  restoreNetworkBackup as restoreNetworkBackupFn,
   getLog,
   importAccounts as importAccountsFn,
   resyncServer as resyncServerFn,
@@ -41,6 +44,7 @@ import {
 import type {
   BackupResult,
   Boot,
+  CleanResult,
   CredentialsResult,
   DisconnectResult,
   ImportResult,
@@ -86,10 +90,12 @@ import {
   nextServerIp,
   packageError,
   planAllows,
+  restoreConflicts,
   serverLimitError,
   subscriberError,
   subscriberState,
   type BackupFile,
+  type CleanTask,
   type BatchInput,
   type CardBatch,
   type CardDesign,
@@ -208,6 +214,11 @@ type DemoStore = {
   exportBackup: () => Promise<BackupResult>;
   /** Replaces every record with the file's; `word` must be RESTORE. */
   restoreBackup: (file: unknown, word: string) => Promise<SaveResult>;
+  /** The signed-in network's own records as a file, and their replacement from one. */
+  exportNetworkBackup: () => Promise<BackupResult>;
+  restoreNetworkBackup: (file: unknown, word: string) => Promise<SaveResult>;
+  /** One task of the administration's table cleaner. */
+  cleanTables: (task: CleanTask, days: number) => Promise<CleanResult>;
   loadLog: () => Promise<LogResult>;
   logEntries: LogEntry[];
   savePlan: (plan: Plan) => void;
@@ -287,9 +298,18 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   const [batches, setBatches] = useState(seed.batches);
   const [designs, setDesigns] = useState(seed.designs);
   // An account whose connection time is used up has ended, whatever its validity says.
+  // An unchanged account keeps the same object between refreshes, so its row is not drawn again.
+  const judged = useRef(new WeakMap<Subscriber, { pkg: Package | undefined; out: Subscriber }>());
   const accounts = useMemo(() => {
     const byId = new Map(packages.map((p) => [p.id, p]));
-    return savedAccounts.map((s) => ({ ...s, timeUp: usedUp(s, byId.get(s.packageId)) }));
+    return savedAccounts.map((s) => {
+      const pkg = byId.get(s.packageId);
+      const kept = judged.current.get(s);
+      if (kept && kept.pkg === pkg) return kept.out;
+      const out = { ...s, timeUp: usedUp(s, pkg) };
+      judged.current.set(s, { pkg, out });
+      return out;
+    });
   }, [savedAccounts, packages]);
   const subscribers = useMemo(() => accounts.filter(countsAsSubscriber), [accounts]);
   const cards = useMemo(() => accounts.filter((s) => s.batchId !== null), [accounts]);
@@ -358,6 +378,9 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     importAccounts: useServerFn(importAccountsFn),
     exportBackup: useServerFn(exportBackupFn),
     restoreBackup: useServerFn(restoreBackupFn),
+    exportNetworkBackup: useServerFn(exportNetworkBackupFn),
+    restoreNetworkBackup: useServerFn(restoreNetworkBackupFn),
+    cleanTables: useServerFn(cleanTablesFn),
     getLog: useServerFn(getLog),
   };
   const sendRef = useRef(send);
@@ -990,6 +1013,89 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         if (saved) setSettings(saved);
         note("backup_restored", "اللوحة");
         return { ok: true };
+      },
+      exportNetworkBackup: async () => {
+        if (live) {
+          try {
+            return await sendRef.current.exportNetworkBackup();
+          } catch {
+            return { ok: false, error: "تعذّر الاتصال بالخادم، لم تُجهّز النسخة." };
+          }
+        }
+        const owner = managers[0];
+        if (!owner) return { ok: false, error: "الشبكة غير موجودة." };
+        note("network_backup_exported", owner.network);
+        const mine = <T extends { managerId: number }>(list: T[]) =>
+          list.filter((row) => row.managerId === owner.id);
+        const file: BackupFile = {
+          app: BACKUP_APP,
+          version: BACKUP_VERSION,
+          kind: "network-panel",
+          exportedAt: new Date().toISOString(),
+          tables: {
+            packages: mine(packages),
+            card_batches: mine(batches),
+            subscribers: mine(accounts),
+            card_designs: mine(designs),
+          },
+        };
+        return { ok: true, json: JSON.stringify(file) };
+      },
+      restoreNetworkBackup: async (file, word) => {
+        if (word !== RESTORE_WORD) return { ok: false, error: `اكتب ${RESTORE_WORD} لتأكيد الاستعادة.` };
+        const problem = backupError(file, live ? "network" : "network-panel");
+        if (problem) return { ok: false, error: problem };
+        if (live) {
+          try {
+            const result = await sendRef.current.restoreNetworkBackup({
+              data: { json: JSON.stringify(file), word },
+            });
+            await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
+            await router.invalidate();
+            return result;
+          } catch {
+            return { ok: false, error: "تعذّر الاتصال بالخادم، لم تُنفّذ الاستعادة." };
+          }
+        }
+        const owner = managers[0];
+        if (!owner) return { ok: false, error: "الشبكة غير موجودة." };
+        const tables = (file as BackupFile).tables as {
+          packages: Package[];
+          card_batches: CardBatch[];
+          subscribers: Subscriber[];
+          card_designs: CardDesign[];
+        };
+        const clash = restoreConflicts(
+          tables.subscribers.map((s) => s.username),
+          accounts.filter((s) => s.managerId !== owner.id).map((s) => s.username),
+        );
+        if (clash.length > 0) {
+          return {
+            ok: false,
+            error: `لم تُنفّذ الاستعادة: ${clash.length} اسم مستخدم في النسخة مستخدم الآن في شبكة أخرى.`,
+          };
+        }
+        const others = <T extends { managerId: number }>(list: T[]) =>
+          list.filter((row) => row.managerId !== owner.id);
+        const own = <T extends { managerId: number }>(list: T[]) =>
+          list.map((row) => ({ ...row, managerId: owner.id }));
+        setPackages((list) => [...others(list), ...own(tables.packages)]);
+        setBatches((list) => [...own(tables.card_batches), ...others(list)]);
+        setSubscribers((list) => [...own(tables.subscribers), ...others(list)]);
+        setDesigns((list) => [...own(tables.card_designs), ...others(list)]);
+        note("network_backup_restored", owner.network);
+        return { ok: true };
+      },
+      cleanTables: async (task, days) => {
+        if (!live) {
+          note("tables_cleaned", task);
+          return { ok: true, deleted: 0 };
+        }
+        try {
+          return await sendRef.current.cleanTables({ data: { task, days } });
+        } catch {
+          return { ok: false, error: "تعذّر الاتصال بالخادم، لم تُنفّذ المهمة." };
+        }
       },
       loadLog: async () => {
         if (!live) return { ok: true, entries: log };

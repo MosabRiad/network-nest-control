@@ -25,6 +25,9 @@ import {
   type SessionUser,
   networkSettingsError,
   type NetworkSettings,
+  OWNER_ACTIONS,
+  activityActor,
+  formatLicense,
 } from "@/components/dashboard/rules";
 import { endSession, readUser, requestIsAdmin, requestLabel, startSession } from "./auth.server";
 import { db, hasRadius, radiusDb } from "./db.server";
@@ -54,7 +57,14 @@ type ManagerRow = {
   end_hour: number | null;
   card_delete_days: number;
   card_quota_delete_days: number;
+  purge_history: boolean;
+  license_no: string | null;
+  created_at: string;
 };
+const MANAGER_COLUMNS = `id::int as id, name, username, network, subdomain, plan_id,
+  to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, idle_minutes,
+  end_hour::int as end_hour, card_delete_days, card_quota_delete_days, purge_history,
+  license_no, to_char(created_at, 'YYYY-MM-DD') as created_at`;
 type ServerRow = {
   id: number;
   manager_id: number;
@@ -119,7 +129,25 @@ const toManager = (row: ManagerRow): Manager => ({
   endHour: row.end_hour,
   cardDeleteDays: row.card_delete_days,
   cardQuotaDeleteDays: row.card_quota_delete_days,
+  purgeHistory: row.purge_history,
+  ...(row.license_no ? { licenseNo: row.license_no } : {}),
+  createdAt: row.created_at,
 });
+
+/** A licence number is drawn once per network and never changes afterwards. */
+async function drawLicense(): Promise<string> {
+  const { randomBytes } = await import("node:crypto");
+  return formatLicense(randomBytes(6).toString("hex"));
+}
+
+/** Networks restored from an older file get the licence number they lack. */
+async function fillLicenses(): Promise<void> {
+  const sql = db();
+  const rows = await sql<{ id: number }[]>`select id::int as id from managers where license_no is null`;
+  for (const row of rows) {
+    await sql`update managers set license_no = ${await drawLicense()} where id = ${row.id} and license_no is null`;
+  }
+}
 
 // Subscriber counts are filled in by the panel from the subscriber list. Router readings come
 // from the router API, which is not read yet: they stay at zero instead of invented numbers.
@@ -153,9 +181,7 @@ export async function loadData(user: SessionUser): Promise<PlatformData | null> 
   const sql = db();
   const scope = user.role === "manager" ? user.managerId : null;
   const managers = await sql<ManagerRow[]>`
-    select id::int as id, name, username, network, subdomain, plan_id,
-           to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, idle_minutes,
-           end_hour::int as end_hour, card_delete_days, card_quota_delete_days
+    select ${sql.unsafe(MANAGER_COLUMNS)}
     from managers where ${scope}::bigint is null or id = ${scope} order by id`;
   if (scope !== null && managers.length === 0) return null;
   let servers: ServerRow[] = await sql<ServerRow[]>`
@@ -316,9 +342,10 @@ export const createManager = (input: ManagerInput) =>
     const hash = await hashPassword(input.password);
     const sql = db();
     await sql`
-      insert into managers (id, name, username, password_hash, network, subdomain, plan_id, expires_at)
+      insert into managers (id, name, username, password_hash, network, subdomain, plan_id,
+                            expires_at, license_no)
       values (${input.id}, ${input.name}, ${input.username}, ${hash}, ${input.network},
-              ${input.subdomain}, ${input.planId}, ${input.expiresAt})`;
+              ${input.subdomain}, ${input.planId}, ${input.expiresAt}, ${await drawLicense()})`;
     await sql`select setval(pg_get_serial_sequence('managers', 'id'), (select max(id) from managers))`;
     return undefined;
   });
@@ -440,10 +467,7 @@ const addServer = (input: ServerInput) =>
     if (!validTunnelIp(input.ip)) return "عنوان النفق خارج نطاق عناوين الراوترات.";
     const sql = db();
     const managers = await sql<ManagerRow[]>`
-      select id::int as id, name, username, network, subdomain, plan_id,
-             to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, idle_minutes,
-           end_hour::int as end_hour, card_delete_days, card_quota_delete_days
-      from managers where id = ${input.managerId}`;
+      select ${sql.unsafe(MANAGER_COLUMNS)} from managers where id = ${input.managerId}`;
     const manager = managers[0];
     if (!manager) return "اختر المدير الذي يتبع له السيرفر.";
     const plans = await sql<PlanRow[]>`
@@ -602,7 +626,8 @@ export async function saveNetworkSettings(input: NetworkSettings): Promise<SaveR
   try {
     const changed = await db()`update managers set idle_minutes = ${input.idleMinutes},
         end_hour = ${input.endHour}, card_delete_days = ${input.cardDeleteDays},
-        card_quota_delete_days = ${input.cardQuotaDeleteDays}
+        card_quota_delete_days = ${input.cardQuotaDeleteDays},
+        purge_history = ${input.purgeHistory}
       where id = ${user.managerId} returning id`;
     if (changed.length === 0) return { ok: false, error: "الشبكة غير موجودة." };
     await audit(user.username, "settings_saved", String(user.managerId));
@@ -633,10 +658,32 @@ export async function readLog(): Promise<LogResult> {
   if (user?.role !== "admin") return { ok: false, error: SIGNED_OUT };
   const rows = await db()<LogEntry[]>`
     select a.id::int as id, to_char(a.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at,
-           a.actor, a.action, coalesce(m.network, a.target, '') as target
+           a.actor, a.action,
+           coalesce(nullif(concat_ws(' — ', m.network, a.details->>'note'), ''), a.target, '') as target
     from audit_log a left join managers m on m.id::text = a.target
     order by a.id desc limit 400`;
   return { ok: true, entries: [...rows] };
+}
+
+/** The last operations on one network, newest first, for its own manager only. */
+export async function readNetworkLog(): Promise<LogResult> {
+  const user = await readUser();
+  if (user?.role !== "manager") return { ok: false, error: SIGNED_OUT };
+  const own = String(user.managerId);
+  const rows = await db()<LogEntry[]>`
+    select a.id::int as id, to_char(a.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at,
+           a.actor, a.action,
+           case when a.action = 'cards_deleted' then split_part(a.target, ':', 2) || ' كرت'
+                else coalesce(a.details->>'note', '') end as target
+    from audit_log a
+    where a.action = any(${[...OWNER_ACTIONS]})
+      and (a.target = ${own} or a.target like ${`${own}:%`}
+           or (a.action = 'login' and a.target = ${`${user.subdomain}:${user.username}`}))
+    order by a.id desc limit 300`;
+  return {
+    ok: true,
+    entries: rows.map((row) => ({ ...row, actor: activityActor(row.actor, user.username) })),
+  };
 }
 
 /** Tables whose numbers come from a counter that must continue after a restore. */
@@ -713,6 +760,7 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
       await tx`update servers set synced_at = null, sync_error = ''`;
     });
     committed = true;
+    await fillLicenses();
     await audit(user.username, "backup_restored", "platform_db");
     let written = true;
     // Retire all previous tunnel credentials before registering the restored ones.

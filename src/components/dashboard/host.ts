@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { getHostStatus } from "@/lib/platform.functions";
 import type { HostStatus } from "@/lib/platform.types";
 import { demoHost, type ServiceKey } from "./data";
+import { uptimeLabel } from "./rules";
 import { useDemo } from "./store";
 
 export type HostView = {
@@ -25,13 +26,6 @@ export type HostView = {
 };
 
 const gb = (bytes: number) => (bytes / 1024 ** 3).toFixed(1);
-
-function uptimeLabel(seconds: number): string {
-  const days = Math.floor(seconds / 86_400);
-  const hours = Math.floor((seconds % 86_400) / 3600);
-  if (days > 0) return `${days} يوم و${hours} ساعة`;
-  return hours > 0 ? `${hours} ساعة` : `${Math.floor(seconds / 60)} دقيقة`;
-}
 
 function view(data: Omit<HostStatus, "services">): Omit<HostView, "ready" | "services"> {
   return {

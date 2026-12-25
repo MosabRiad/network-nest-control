@@ -72,10 +72,13 @@ export function Kpi({
   hint,
   icon: Icon,
   tone = "teal",
+  wording = false,
 }: {
   label: string;
   value: string;
   hint?: string;
+  /** The value is words ("12 يوم و5 ساعة"), not a number: it reads right to left and may wrap. */
+  wording?: boolean;
   icon: LucideIcon;
   tone?: "teal" | "blue" | "violet" | "orange" | "pink";
 }) {
@@ -85,7 +88,9 @@ export function Kpi({
         <Icon size={20} />
       </span>
       <div>
-        <strong dir="ltr">{value}</strong>
+        <strong dir={wording ? "rtl" : "ltr"} className={wording ? "kpi-words" : undefined}>
+          {value}
+        </strong>
         <span>{label}</span>
         {hint && <small>{hint}</small>}
       </div>
@@ -192,16 +197,21 @@ export function ServerCard({ server, children }: { server: Server; children?: Re
           <dd>{server.online.toLocaleString("en-US")}</dd>
         </div>
       </dl>
-      <div className="meter-line">
-        <span>المعالج</span>
-        <Meter value={server.cpu} label={`معالج ${server.name}`} />
-        <b dir="ltr">{server.cpu}%</b>
-      </div>
-      <div className="meter-line">
-        <span>الذاكرة</span>
-        <Meter value={server.ram} label={`ذاكرة ${server.name}`} />
-        <b dir="ltr">{server.ram}%</b>
-      </div>
+      {/* Shown only when the router reported them: a zero that was never read is not a reading. */}
+      {(server.cpu > 0 || server.ram > 0) && (
+        <>
+          <div className="meter-line">
+            <span>المعالج</span>
+            <Meter value={server.cpu} label={`معالج ${server.name}`} />
+            <b dir="ltr">{server.cpu}%</b>
+          </div>
+          <div className="meter-line">
+            <span>الذاكرة</span>
+            <Meter value={server.ram} label={`ذاكرة ${server.name}`} />
+            <b dir="ltr">{server.ram}%</b>
+          </div>
+        </>
+      )}
       <div className="server-card-foot">
         <span dir="ltr">
           RouterOS {server.routeros} · {tunnelLabel(server.tunnel)} · {server.model}

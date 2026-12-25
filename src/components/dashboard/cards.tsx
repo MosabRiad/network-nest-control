@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -66,7 +66,7 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
-import { TableTools } from "./table-tools";
+import { Pager, TableTools, usePaged } from "./table-tools";
 import {
   Badge,
   EmptyState,
@@ -328,7 +328,19 @@ export function CardsPage() {
   const scope = own?.id ?? (network === "all" ? undefined : Number(network));
   const shown = batches.filter((b) => scope === undefined || b.managerId === scope);
   const scoped = cards.filter((c) => scope === undefined || c.managerId === scope);
-  const cardsOf = (id: number) => cards.filter((c) => c.batchId === id);
+  // Cards are grouped by batch once per refresh, not searched again for every batch row.
+  const byBatch = useMemo(() => {
+    const groups = new Map<number, typeof cards>();
+    for (const card of cards) {
+      if (card.batchId === null) continue;
+      const group = groups.get(card.batchId);
+      if (group) group.push(card);
+      else groups.set(card.batchId, [card]);
+    }
+    return groups;
+  }, [cards]);
+  const cardsOf = (id: number) => byBatch.get(id) ?? [];
+  const batchPages = usePaged(shown, String(scope ?? "all"));
   const packageOf = (id: number) => packages.find((p) => p.id === id);
   const networkOf = (id: number) => managers.find((m) => m.id === id)?.network ?? "—";
   const opened = batches.find((b) => b.id === asked);
@@ -462,14 +474,13 @@ export function CardsPage() {
                   {!ownerView && <th>الشبكة</th>}
                   <th>الباقة</th>
                   <th>السعر</th>
-                  <th>عدد البطاقات</th>
-                  <th>المستخدمة</th>
-                  <th>الجديدة</th>
+                  <th>عدد بطاقات الدفعة</th>
+                  <th>البطاقات المستخدمة</th>
                   <th>الصلاحية</th>
                 </tr>
               </thead>
               <tbody>
-                {shown.map((b) => {
+                {batchPages.rows.map((b) => {
                   const list = cardsOf(b.id);
                   const counts = batchCounts(list, today);
                   const pkg = packageOf(b.packageId);
@@ -547,9 +558,6 @@ export function CardsPage() {
                           />
                         </div>
                       </td>
-                      <td>
-                        <span className="count-cell">{n(counts.fresh)}</span>
-                      </td>
                       <td className="date-cell">
                         {!sample ? (
                           "—"
@@ -565,6 +573,12 @@ export function CardsPage() {
               </tbody>
             </table>
           </div>
+          <Pager
+            page={batchPages.page}
+            pages={batchPages.pages}
+            total={batchPages.total}
+            onPage={batchPages.setPage}
+          />
           </>
         )}
         {shown.length === 0 && (
@@ -633,6 +647,7 @@ function BatchCards({
   const rows = list.filter(
     (c) => (tab === "all" || cardState(c, today) === tab) && c.username.toLowerCase().includes(word),
   );
+  const paged = usePaged(rows, `${tab}|${word}`);
   const ids = list.map((c) => c.id);
   const allStopped = list.length > 0 && list.every((c) => c.suspended);
   const router =
@@ -756,7 +771,7 @@ function BatchCards({
               </tr>
             </thead>
             <tbody>
-              {rows.map((c) => {
+              {paged.rows.map((c) => {
                 const state = cardState(c, today);
                 return (
                   <tr key={c.sessionKey ?? c.id}>
@@ -822,6 +837,7 @@ function BatchCards({
             <EmptyState icon={Ticket} title="لا توجد كروت تطابق هذه التصفية" />
           )}
         </div>
+        <Pager page={paged.page} pages={paged.pages} total={paged.total} onPage={paged.setPage} />
       </section>
     </>
   );
@@ -836,6 +852,7 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
   const [kicked, setKicked] = useState<{ ok: boolean; text: string } | null>(null);
   const word = q.trim().toLowerCase();
   const rows = onlineSessionRows(list).filter((c) => `${c.username} ${c.ip} ${c.mac || c.lastMac}`.toLowerCase().includes(word));
+  const paged = usePaged(rows, word);
   const kick = (ids: number[]) => confirmAction("فصل جلسات الكروت", "سيتم فصل جميع الجلسات المفتوحة للكروت المحددة.", async () => {
     setKicked(null);
     const result = await store.disconnectSubscribers(ids);
@@ -899,7 +916,7 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((c) => {
+              {paged.rows.map((c) => {
                 const pkg = packages.find((p) => p.id === c.packageId);
                 const batch = batches.find((b) => b.id === c.batchId);
                 return (
@@ -958,6 +975,7 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
             />
           )}
         </div>
+        <Pager page={paged.page} pages={paged.pages} total={paged.total} onPage={paged.setPage} />
       </section>
     </>
   );
@@ -1065,7 +1083,7 @@ function BatchForm({
               onChange={(v) => pickPackage(Number(v))}
               options={own.map((p) => ({
                 value: String(p.id),
-                label: `${p.name} — ${speedLabel(p)} — ${timeLabel(p.timeMinutes)} — ${durationLabel(p.validMinutes)}`,
+                label: p.name,
               }))}
             />
             <label>

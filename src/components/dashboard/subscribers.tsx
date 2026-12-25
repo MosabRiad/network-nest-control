@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   CalendarPlus,
@@ -64,7 +64,7 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo, type SubscriberInput } from "./store";
-import { TableTools } from "./table-tools";
+import { Pager, TableTools, usePaged } from "./table-tools";
 import {
   Badge,
   EmptyState,
@@ -126,7 +126,7 @@ const download = (name: string, text: string) =>
   saveFile(name, new Blob([text], { type: "text/csv;charset=utf-8" }));
 
 /** The fields of an account the form edits; readings of the router stay out. */
-function asInput(s: Subscriber): SubscriberInput {
+export function asInput(s: Subscriber): SubscriberInput {
   const {
     onlineServerId: _o,
     ip: _i,
@@ -142,21 +142,6 @@ function asInput(s: Subscriber): SubscriberInput {
   } = s;
   return rest;
 }
-
-/** A new period's end, moved to the hour the network ends its subscriptions at. */
-const endFor = (
-  managers: Manager[],
-  managerId: number,
-  from: string,
-  minutes: number,
-  timeZone: string,
-) =>
-  atEndHour(
-    addMinutes(from, minutes),
-    managers.find((m) => m.id === managerId)?.endHour,
-    timeZone,
-    minutes,
-  );
 
 type QuickKind = "renew" | "expiry" | "mac" | "package" | "usage";
 
@@ -175,7 +160,6 @@ export function SubscribersPage() {
   const [mac, setMac] = useState("");
   const [macMode, setMacMode] = useState<MacSearch>("full");
   const [picked, setPicked] = useState<number[]>([]);
-  const [form, setForm] = useState<SubscriberInput | null>(null);
   const [removing, setRemoving] = useState<number[] | null>(null);
   const [kicked, setKicked] = useState<{ ok: boolean; text: string } | null>(null);
   const day = isoToday();
@@ -203,43 +187,29 @@ export function SubscribersPage() {
     (s) => s.batchId === null && (scope === undefined || s.managerId === scope),
   );
   const word = q.trim().toLowerCase();
-  const rows = (tab === "online" ? onlineSessionRows(scoped) : scoped).filter(
-    (s) =>
-      (tab === "online" || inTab(tab, subscriberState(s, today))) &&
-      `${s.firstName} ${s.lastName} ${s.username} ${s.mobile}`.toLowerCase().includes(word) &&
-      macMatches(s.mac || s.lastMac || "", mac, macMode),
+  // The list is filtered once per change of the records or the filters, then drawn a page at a time.
+  const rows = useMemo(
+    () =>
+      (tab === "online" ? onlineSessionRows(scoped) : scoped).filter(
+        (s) =>
+          (tab === "online" || inTab(tab, subscriberState(s, today))) &&
+          `${s.firstName} ${s.lastName} ${s.username} ${s.mobile}`.toLowerCase().includes(word) &&
+          macMatches(s.mac || s.lastMac || "", mac, macMode),
+      ),
+    // `today` moves every minute; `scoped` follows the records.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [subscribers, scope, tab, word, mac, macMode, today],
   );
-  const chosen = picked.filter((id) => rows.some((s) => s.id === id));
-  const packageOf = (id: number) => packages.find((p) => p.id === id);
+  const paged = usePaged(rows, `${tab}|${word}|${mac}|${macMode}|${scope ?? "all"}`);
+  const shownIds = useMemo(() => new Set(rows.map((s) => s.id)), [rows]);
+  const chosen = picked.filter((id) => shownIds.has(id));
+  const packageById = useMemo(() => new Map(packages.map((p) => [p.id, p])), [packages]);
+  const packageOf = (id: number) => packageById.get(id);
   const serverName = (id: number | null) =>
     id === null ? "أي سيرفر" : (servers.find((s) => s.id === id)?.name ?? "—");
   const networkOf = (id: number) => managers.find((m) => m.id === id)?.network ?? "—";
 
-  const startNew = () => {
-    const managerId = scope ?? managers[0]?.id;
-    if (managerId === undefined) return;
-    const first = packages.find((p) => p.managerId === managerId);
-    setForm({
-      id: null,
-      managerId,
-      packageId: first?.id ?? 0,
-      serverId: null,
-      service: "any",
-      username: "",
-      password: "",
-      firstName: "",
-      lastName: "",
-      sessions: 1,
-      mac: "",
-      expiresAt: endFor(managers, managerId, today, first?.validMinutes ?? 43_200, settings.timezone),
-      suspended: false,
-      mobile: "",
-      address: "",
-      notes: "",
-      staticIp: "",
-    });
-  };
-
+  const newSearch = !ownerView && scope !== undefined ? { network: scope } : {};
   const exportRows = () =>
     download(
       `subscribers-${day}.csv`,
@@ -301,10 +271,12 @@ export function SubscribersPage() {
             قائمة المشتركين
           </Link>
         )}
-        <button className="primary-button" onClick={startNew} disabled={managers.length === 0}>
-          <UserPlus size={17} />
-          إضافة مشترك
-        </button>
+        {managers.length > 0 && (
+          <Link to="/subscriber" search={newSearch} className="primary-button">
+            <UserPlus size={17} />
+            إضافة مشترك
+          </Link>
+        )}
       </PageHeading>
       {overview && (
         <>
@@ -442,7 +414,7 @@ export function SubscribersPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((s) => {
+              {paged.rows.map((s) => {
                 const state = subscriberState(s, today);
                 const pkg = packageOf(s.packageId);
                 const label = `${s.firstName} ${s.lastName}`.trim();
@@ -483,7 +455,9 @@ export function SubscribersPage() {
                             {s.suspended ? <LockOpen size={16} /> : <Lock size={16} />}
                             {s.suspended ? "تشغيل الحساب" : "إيقاف التشغيل"}
                           </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => setForm(asInput(s))}>
+                          <DropdownMenuItem
+                            onSelect={() => void navigate({ to: "/subscriber", search: { id: s.id } })}
+                          >
                             <Pencil size={16} />
                             تعديل
                           </DropdownMenuItem>
@@ -568,17 +542,16 @@ export function SubscribersPage() {
                 title="لا يوجد مشتركون بعد"
                 text="أضف مشتركاً على Hotspot أو PPPoE واختر باقته، فيُكتب حسابه في الريديس ويدخل من راوترات الشبكة."
               >
-                <button
-                  className="primary-button"
-                  onClick={startNew}
-                  disabled={managers.length === 0}
-                >
-                  <UserPlus size={17} />
-                  إضافة مشترك
-                </button>
+                {managers.length > 0 && (
+                  <Link to="/subscriber" search={newSearch} className="primary-button">
+                    <UserPlus size={17} />
+                    إضافة مشترك
+                  </Link>
+                )}
               </EmptyState>
             ))}
         </div>
+        <Pager page={paged.page} pages={paged.pages} total={paged.total} onPage={paged.setPage} />
       </section>
       )}
       {quick && quickSub && (
@@ -589,7 +562,6 @@ export function SubscribersPage() {
           onClose={() => setQuick(null)}
         />
       )}
-      {form && <SubscriberForm key={form.id ?? "new"} start={form} onClose={() => setForm(null)} />}
       <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <DialogContent dir="rtl">
           <DialogTitle>
@@ -784,7 +756,7 @@ function QuickEdit({
                 onChange={(v) => setPackageId(Number(v))}
                 options={own.map((p) => ({
                   value: String(p.id),
-                  label: `${p.name} — ${speedLabel(p)} — ${durationLabel(p.validMinutes)}`,
+                  label: p.name,
                 }))}
               />
             )}
@@ -803,226 +775,6 @@ function QuickEdit({
             </div>
           </form>
         )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: () => void }) {
-  const { managers, servers, packages, session, settings, saveSubscriber } = useDemo();
-  const [draft, setDraft] = useState(start);
-  const [error, setError] = useState<string | null>(null);
-  const isNew = start.id === null;
-  const ownerView = session.user?.role === "manager" || session.label !== null;
-  const now = isoNow();
-  const own = packages.filter((p) => p.managerId === draft.managerId);
-  const routers = servers.filter((s) => s.managerId === draft.managerId);
-  const set = (patch: Partial<SubscriberInput>) => setDraft((d) => ({ ...d, ...patch }));
-  const selectedPackage = packages.find((p) => p.id === draft.packageId);
-  const pickPackage = (packageId: number, managerId = draft.managerId) => {
-    set({ packageId, managerId, expiresAt: managers.find((m) => m.id === managerId)?.expiresAt ?? draft.expiresAt });
-  };
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent dir="rtl" className="wide-dialog">
-        <DialogTitle>{isNew ? "إضافة مشترك" : `تعديل ${start.username}`}</DialogTitle>
-        <DialogDescription>
-          يُكتب الحساب في الريديس فور الحفظ ويستطيع المشترك الدخول من راوترات الشبكة.
-        </DialogDescription>
-        <form
-          className="edit-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const mac = draft.mac.trim() === "" ? "" : normalizeMac(draft.mac);
-            if (draft.mac.trim() !== "" && mac === "") {
-              setError("الماك أدرس غير صحيح. مثال: AA:BB:CC:DD:EE:FF");
-              return;
-            }
-            const problem = saveSubscriber({
-              ...draft,
-              mac,
-              username: draft.username.trim(),
-              staticIp: draft.staticIp.trim(),
-            });
-            if (problem) setError(problem);
-            else onClose();
-          }}
-        >
-          {own.length === 0 && (
-            <div className="info-box">
-              لا توجد باقات لهذه الشبكة بعد.{" "}
-              <Link to="/packages" className="text-link">
-                أضف باقة أولاً
-              </Link>
-            </div>
-          )}
-          <fieldset className="form-section">
-            <legend>الحساب والاشتراك</legend>
-            <div className="form-grid">
-              <label>
-                اسم المستخدم
-                <input
-                  required
-                  dir="ltr"
-                  autoComplete="off"
-                  disabled={!isNew}
-                  minLength={4}
-                  maxLength={10}
-                  value={draft.username}
-                  onChange={(e) => set({ username: e.target.value })}
-                />
-              </label>
-              <label>
-                كلمة المرور
-                <input
-                  required
-                  dir="ltr"
-                  autoComplete="off"
-                  minLength={2}
-                  maxLength={7}
-                  value={draft.password}
-                  onChange={(e) => set({ password: e.target.value })}
-                />
-              </label>
-              {!ownerView && isNew && (
-                <FormSelect
-                  label="تابع إلى (الشبكة)"
-                  value={String(draft.managerId)}
-                  onChange={(v) => {
-                    const managerId = Number(v);
-                    const first = packages.find((p) => p.managerId === managerId);
-                    set({ serverId: null });
-                    pickPackage(first?.id ?? 0, managerId);
-                  }}
-                  options={managers.map((m) => ({ value: String(m.id), label: m.network }))}
-                />
-              )}
-              <FormSelect
-                label="الباقة"
-                value={String(draft.packageId)}
-                onChange={(v) => pickPackage(Number(v))}
-                options={own.map((p) => ({
-                  value: String(p.id),
-                  label: `${p.name} — ${speedLabel(p)} — ${timeLabel(p.timeMinutes)} — ${durationLabel(p.validMinutes)}`,
-                }))}
-              />
-              <FormSelect
-                label="الحالة"
-                value={draft.suspended ? "stopped" : "active"}
-                onChange={(v) => set({ suspended: v === "stopped" })}
-                options={[
-                  { value: "active", label: "مفعّل" },
-                  { value: "stopped", label: "موقوف" },
-                ]}
-              />
-              <div className="package-validity-note info-box">
-                <strong>الصلاحية من الباقة: {durationLabel(selectedPackage?.validMinutes ?? 0)}</strong>
-                <span>تبدأ من أول دخول وتستمر حتى أثناء انقطاع الاتصال. وقت الاتصال: {timeLabel(selectedPackage?.timeMinutes ?? 0)}.</span>
-              </div>
-            </div>
-          </fieldset>
-          <fieldset className="form-section">
-            <legend>الملف الشخصي</legend>
-            <div className="form-grid">
-              <label>
-                الاسم الأول
-                <input
-                  required
-                  value={draft.firstName}
-                  onChange={(e) => set({ firstName: e.target.value })}
-                />
-              </label>
-              <label>
-                اسم العائلة
-                <input value={draft.lastName} onChange={(e) => set({ lastName: e.target.value })} />
-              </label>
-              <label>
-                الجوال
-                <input
-                  dir="ltr"
-                  inputMode="tel"
-                  value={draft.mobile}
-                  onChange={(e) => set({ mobile: e.target.value })}
-                />
-              </label>
-              <label>
-                العنوان
-                <input value={draft.address} onChange={(e) => set({ address: e.target.value })} />
-              </label>
-            </div>
-            <label>
-              ملاحظات
-              <textarea
-                rows={2}
-                value={draft.notes}
-                onChange={(e) => set({ notes: e.target.value })}
-              />
-            </label>
-          </fieldset>
-          <fieldset className="form-section">
-            <legend>ربط الشبكة</legend>
-            <div className="form-grid">
-              <FormSelect
-                label="نوع الاتصال"
-                value={draft.service}
-                onChange={(v) => set({ service: services.find((s) => s === v) ?? "any" })}
-                options={services.map((s) => ({ value: s, label: SERVICE_LABEL[s] }))}
-              />
-              <FormSelect
-                label="السيرفر (NAS)"
-                value={draft.serverId === null ? "any" : String(draft.serverId)}
-                onChange={(v) => set({ serverId: v === "any" ? null : Number(v) })}
-                options={[
-                  { value: "any", label: "الدخول من أي سيرفر في الشبكة" },
-                  ...routers.map((s) => ({ value: String(s.id), label: `${s.name} فقط` })),
-                ]}
-              />
-              <label>
-                أقصى أجهزة متصلة معاً
-                <NumberInput
-                  required
-                  min={1}
-                  max={50}
-                  dir="ltr"
-                  value={draft.sessions}
-                  onChange={(v) => set({ sessions: v })}
-                />
-              </label>
-              <label>
-                IP ثابت (اختياري)
-                <input
-                  dir="ltr"
-                  inputMode="decimal"
-                  placeholder="10.10.0.25"
-                  value={draft.staticIp}
-                  onChange={(e) => set({ staticIp: e.target.value })}
-                />
-              </label>
-              <label>
-                قفل على ماك أدرس (اختياري)
-                <input
-                  dir="ltr"
-                  placeholder="AA:BB:CC:DD:EE:FF"
-                  value={draft.mac}
-                  onChange={(e) => set({ mac: e.target.value })}
-                />
-              </label>
-            </div>
-          </fieldset>
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="button-row form-actions">
-            <button className="primary-button" type="submit" disabled={own.length === 0}>
-              {isNew ? "حفظ المشترك" : "حفظ التعديل"}
-            </button>
-            <button className="secondary-button" type="button" onClick={onClose}>
-              إلغاء
-            </button>
-          </div>
-        </form>
       </DialogContent>
     </Dialog>
   );

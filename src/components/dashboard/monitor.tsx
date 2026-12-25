@@ -26,7 +26,7 @@ export function MonitorPage() {
         <Kpi label="معالج الخادم" value={host.cpu} hint={host.cpuDetail} icon={Cpu} />
         <Kpi label="الذاكرة (RAM)" value={host.ram} hint={host.ramDetail} icon={MemoryStick} tone="blue" />
         <Kpi label="القرص" value={host.disk} hint={host.diskDetail} icon={HardDrive} tone="violet" />
-        <Kpi label="مدة تشغيل الخادم" value={host.uptime} icon={Network} tone="orange" />
+        <Kpi label="مدة تشغيل الخادم" value={host.uptime} icon={Network} tone="orange" wording />
       </div>
       <div className="service-grid">
         {serviceKeys.map((key) => {

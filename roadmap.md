@@ -79,3 +79,13 @@
 - [x] Notifications window with tones, tags and a counted bell; shared page/panel/button/tab styling.
 - [x] Phone: bottom bar, bottom-sheet windows, 16px fields on touch screens. 149 tests and desktop/phone/iPhone-profile browser checks pass.
 - [ ] Not built yet: page-by-page layout redesign beyond the shared styling, table tools on smaller tables (NAS, log, monitoring), owner activity log, licence tab, admin table cleaner, delete-history option.
+
+## Smoothness, compact tables, licence, cleaner (25 December 2026)
+- [ ] Lag: stable rows, paged tables, lighter menus/effects, headings read once.
+- [ ] Compact default without button; distinct row lines; clearer box borders/colours; dialog X always visible.
+- [ ] Subscriber add/edit as its own page; package pickers show the name only.
+- [ ] Owner dashboard: broadband + subscribers together, "both services" row removed; server uptime and readings checked.
+- [ ] Batches table headings; fresh column removed.
+- [ ] Owner card-cleanup days minimum 1; delete-history option with same-name protection and test.
+- [ ] Owner backup/restore tab; owner activity log; licence tab; admin table cleaner.
+- [ ] Later phase (not started): same username in different networks.

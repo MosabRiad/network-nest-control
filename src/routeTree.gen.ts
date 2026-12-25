@@ -10,9 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as BackupRouteImport } from './routes/backup'
 import { Route as CardCheckRouteImport } from './routes/card-check'
 import { Route as CardsRouteImport } from './routes/cards'
+import { Route as CleanerRouteImport } from './routes/cleaner'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DesignsRouteImport } from './routes/designs'
@@ -26,6 +28,7 @@ import { Route as PrintRouteImport } from './routes/print'
 import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as ServersRouteImport } from './routes/servers'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SubscriberRouteImport } from './routes/subscriber'
 import { Route as SubscribersRouteImport } from './routes/subscribers'
 import { Route as UsageRouteImport } from './routes/usage'
 import { Route as ManagersIndexRouteImport } from './routes/managers.index'
@@ -35,6 +38,11 @@ import { Route as ApiDesignImageIdRouteImport } from './routes/api/design-image.
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ActivityRoute = ActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BackupRoute = BackupRouteImport.update({
@@ -50,6 +58,11 @@ const CardCheckRoute = CardCheckRouteImport.update({
 const CardsRoute = CardsRouteImport.update({
   id: '/cards',
   path: '/cards',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CleanerRoute = CleanerRouteImport.update({
+  id: '/cleaner',
+  path: '/cleaner',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CustomersRoute = CustomersRouteImport.update({
@@ -117,6 +130,11 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SubscriberRoute = SubscriberRouteImport.update({
+  id: '/subscriber',
+  path: '/subscriber',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SubscribersRoute = SubscribersRouteImport.update({
   id: '/subscribers',
   path: '/subscribers',
@@ -145,9 +163,11 @@ const ApiDesignImageIdRoute = ApiDesignImageIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/activity': typeof ActivityRoute
   '/backup': typeof BackupRoute
   '/card-check': typeof CardCheckRoute
   '/cards': typeof CardsRoute
+  '/cleaner': typeof CleanerRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/designs': typeof DesignsRoute
@@ -161,6 +181,7 @@ export interface FileRoutesByFullPath {
   '/reports': typeof ReportsRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
+  '/subscriber': typeof SubscriberRoute
   '/subscribers': typeof SubscribersRoute
   '/usage': typeof UsageRoute
   '/managers/$managerId': typeof ManagersManagerIdRoute
@@ -169,9 +190,11 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/activity': typeof ActivityRoute
   '/backup': typeof BackupRoute
   '/card-check': typeof CardCheckRoute
   '/cards': typeof CardsRoute
+  '/cleaner': typeof CleanerRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/designs': typeof DesignsRoute
@@ -185,6 +208,7 @@ export interface FileRoutesByTo {
   '/reports': typeof ReportsRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
+  '/subscriber': typeof SubscriberRoute
   '/subscribers': typeof SubscribersRoute
   '/usage': typeof UsageRoute
   '/managers/$managerId': typeof ManagersManagerIdRoute
@@ -194,9 +218,11 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/activity': typeof ActivityRoute
   '/backup': typeof BackupRoute
   '/card-check': typeof CardCheckRoute
   '/cards': typeof CardsRoute
+  '/cleaner': typeof CleanerRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/designs': typeof DesignsRoute
@@ -210,6 +236,7 @@ export interface FileRoutesById {
   '/reports': typeof ReportsRoute
   '/servers': typeof ServersRoute
   '/settings': typeof SettingsRoute
+  '/subscriber': typeof SubscriberRoute
   '/subscribers': typeof SubscribersRoute
   '/usage': typeof UsageRoute
   '/managers/$managerId': typeof ManagersManagerIdRoute
@@ -220,9 +247,11 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/activity'
     | '/backup'
     | '/card-check'
     | '/cards'
+    | '/cleaner'
     | '/customers'
     | '/dashboard'
     | '/designs'
@@ -236,6 +265,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/servers'
     | '/settings'
+    | '/subscriber'
     | '/subscribers'
     | '/usage'
     | '/managers/$managerId'
@@ -244,9 +274,11 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/activity'
     | '/backup'
     | '/card-check'
     | '/cards'
+    | '/cleaner'
     | '/customers'
     | '/dashboard'
     | '/designs'
@@ -260,6 +292,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/servers'
     | '/settings'
+    | '/subscriber'
     | '/subscribers'
     | '/usage'
     | '/managers/$managerId'
@@ -268,9 +301,11 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/activity'
     | '/backup'
     | '/card-check'
     | '/cards'
+    | '/cleaner'
     | '/customers'
     | '/dashboard'
     | '/designs'
@@ -284,6 +319,7 @@ export interface FileRouteTypes {
     | '/reports'
     | '/servers'
     | '/settings'
+    | '/subscriber'
     | '/subscribers'
     | '/usage'
     | '/managers/$managerId'
@@ -293,9 +329,11 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ActivityRoute: typeof ActivityRoute
   BackupRoute: typeof BackupRoute
   CardCheckRoute: typeof CardCheckRoute
   CardsRoute: typeof CardsRoute
+  CleanerRoute: typeof CleanerRoute
   CustomersRoute: typeof CustomersRoute
   DashboardRoute: typeof DashboardRoute
   DesignsRoute: typeof DesignsRoute
@@ -309,6 +347,7 @@ export interface RootRouteChildren {
   ReportsRoute: typeof ReportsRoute
   ServersRoute: typeof ServersRoute
   SettingsRoute: typeof SettingsRoute
+  SubscriberRoute: typeof SubscriberRoute
   SubscribersRoute: typeof SubscribersRoute
   UsageRoute: typeof UsageRoute
   ManagersManagerIdRoute: typeof ManagersManagerIdRoute
@@ -323,6 +362,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/activity': {
+      id: '/activity'
+      path: '/activity'
+      fullPath: '/activity'
+      preLoaderRoute: typeof ActivityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/backup': {
@@ -344,6 +390,13 @@ declare module '@tanstack/react-router' {
       path: '/cards'
       fullPath: '/cards'
       preLoaderRoute: typeof CardsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cleaner': {
+      id: '/cleaner'
+      path: '/cleaner'
+      fullPath: '/cleaner'
+      preLoaderRoute: typeof CleanerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/customers': {
@@ -437,6 +490,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/subscriber': {
+      id: '/subscriber'
+      path: '/subscriber'
+      fullPath: '/subscriber'
+      preLoaderRoute: typeof SubscriberRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/subscribers': {
       id: '/subscribers'
       path: '/subscribers'
@@ -477,9 +537,11 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ActivityRoute: ActivityRoute,
   BackupRoute: BackupRoute,
   CardCheckRoute: CardCheckRoute,
   CardsRoute: CardsRoute,
+  CleanerRoute: CleanerRoute,
   CustomersRoute: CustomersRoute,
   DashboardRoute: DashboardRoute,
   DesignsRoute: DesignsRoute,
@@ -493,6 +555,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReportsRoute: ReportsRoute,
   ServersRoute: ServersRoute,
   SettingsRoute: SettingsRoute,
+  SubscriberRoute: SubscriberRoute,
   SubscribersRoute: SubscribersRoute,
   UsageRoute: UsageRoute,
   ManagersManagerIdRoute: ManagersManagerIdRoute,

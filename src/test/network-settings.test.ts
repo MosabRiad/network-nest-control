@@ -16,28 +16,28 @@ import { saveNetworkSettings } from "@/lib/platform.server";
 beforeEach(() => { state.user = null; state.sql.mockClear(); state.sync.mockClear(); state.sync.mockResolvedValue(true); });
 describe("network idle settings", () => {
   it("refuses a signed-out visitor or an admin on the owner-only endpoint", async () => {
-    expect((await saveNetworkSettings({ idleMinutes: 3, endHour: null, cardDeleteDays: 0, cardQuotaDeleteDays: 0 })).ok).toBe(false);
+    expect((await saveNetworkSettings({ idleMinutes: 3, endHour: null, cardDeleteDays: 30, cardQuotaDeleteDays: 30, purgeHistory: true })).ok).toBe(false);
     state.user = { role: "admin", username: "admin" };
-    expect((await saveNetworkSettings({ idleMinutes: 3, endHour: null, cardDeleteDays: 0, cardQuotaDeleteDays: 0 })).ok).toBe(false);
+    expect((await saveNetworkSettings({ idleMinutes: 3, endHour: null, cardDeleteDays: 30, cardQuotaDeleteDays: 30, purgeHistory: true })).ok).toBe(false);
     expect(state.sql).not.toHaveBeenCalled();
   });
   it("saves only the session owner's network and resynchronizes its accounts", async () => {
     state.user = { role: "manager", username: "owner", managerId: 7, subdomain: "net" };
-    expect(await saveNetworkSettings({ idleMinutes: 3, endHour: null, cardDeleteDays: 0, cardQuotaDeleteDays: 0 })).toEqual({ ok: true });
+    expect(await saveNetworkSettings({ idleMinutes: 3, endHour: null, cardDeleteDays: 30, cardQuotaDeleteDays: 30, purgeHistory: true })).toEqual({ ok: true });
     expect(state.sql.mock.calls[0]?.slice(1)).toEqual([3, null, 0, 0, 7]);
     expect(state.sync).toHaveBeenCalledWith(7);
   });
   it("accepts one minute and zero, but refuses fractions and out-of-range settings", async () => {
     state.user = { role: "manager", username: "owner", managerId: 7, subdomain: "net" };
-    for (const value of [-1, 0.5, 1441]) expect((await saveNetworkSettings({ idleMinutes: value, endHour: null, cardDeleteDays: 0, cardQuotaDeleteDays: 0 })).ok).toBe(false);
+    for (const value of [-1, 0.5, 1441]) expect((await saveNetworkSettings({ idleMinutes: value, endHour: null, cardDeleteDays: 30, cardQuotaDeleteDays: 30, purgeHistory: true })).ok).toBe(false);
     expect(state.sql).not.toHaveBeenCalled();
-    expect((await saveNetworkSettings({ idleMinutes: 1, endHour: null, cardDeleteDays: 0, cardQuotaDeleteDays: 0 })).ok).toBe(true);
-    expect((await saveNetworkSettings({ idleMinutes: 0, endHour: null, cardDeleteDays: 0, cardQuotaDeleteDays: 0 })).ok).toBe(true);
+    expect((await saveNetworkSettings({ idleMinutes: 1, endHour: null, cardDeleteDays: 30, cardQuotaDeleteDays: 30, purgeHistory: true })).ok).toBe(true);
+    expect((await saveNetworkSettings({ idleMinutes: 0, endHour: null, cardDeleteDays: 30, cardQuotaDeleteDays: 30, purgeHistory: true })).ok).toBe(true);
   });
   it("does not report success when RADIUS synchronization fails", async () => {
     state.user = { role: "manager", username: "owner", managerId: 7, subdomain: "net" };
     state.sync.mockResolvedValue(false);
-    expect((await saveNetworkSettings({ idleMinutes: 3, endHour: null, cardDeleteDays: 0, cardQuotaDeleteDays: 0 })).ok).toBe(false);
+    expect((await saveNetworkSettings({ idleMinutes: 3, endHour: null, cardDeleteDays: 30, cardQuotaDeleteDays: 30, purgeHistory: true })).ok).toBe(false);
   });
   it("allows the network owner to open system settings", () => {
     expect(accessRedirect({ guarded: true, admin: false, label: "net", path: "/settings",

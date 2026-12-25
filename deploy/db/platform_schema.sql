@@ -247,3 +247,21 @@ INSERT INTO settings (key, value) VALUES
   ('platform', '{"name":"كرتي اونلاين","domain":"karty.tech","timezone":"Asia/Hebron"}'),
   ('link', '{"vpnHost":"vpn.karty.tech","sstpPort":4443,"radiusIp":"10.143.0.1","coaPort":3799,"interim":"1m","defaultTunnel":"l2tp"}')
 ON CONFLICT (key) DO NOTHING;
+
+-- The activity log of a network reads its own rows by target.
+CREATE INDEX IF NOT EXISTS audit_log_target_idx ON audit_log (target, id DESC);
+
+-- A deleted account's sessions and first login leave FreeRADIUS with it unless the network keeps them.
+ALTER TABLE managers ADD COLUMN IF NOT EXISTS purge_history boolean NOT NULL DEFAULT true;
+-- A new network deletes its ended cards after 30 days until its owner chooses another period.
+ALTER TABLE managers ALTER COLUMN card_delete_days SET DEFAULT 30;
+ALTER TABLE managers ALTER COLUMN card_quota_delete_days SET DEFAULT 30;
+
+-- Each network's licence number: drawn once, never changed.
+ALTER TABLE managers ADD COLUMN IF NOT EXISTS license_no text;
+UPDATE managers m
+SET license_no = 'KRT-' || upper(substr(x.h, 1, 4)) || '-' || upper(substr(x.h, 5, 4)) || '-' || upper(substr(x.h, 9, 4))
+FROM (SELECT id, md5(id::text || clock_timestamp()::text || random()::text) AS h
+      FROM managers WHERE license_no IS NULL) x
+WHERE m.id = x.id;
+CREATE UNIQUE INDEX IF NOT EXISTS managers_license_no_key ON managers (license_no);

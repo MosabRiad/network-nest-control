@@ -1,4 +1,4 @@
-import { memoryReading } from "@/components/dashboard/rules";
+import { cpuUsage, memoryReading } from "@/components/dashboard/rules";
 import type { HostStatus } from "./platform.types";
 
 const percent = (part: number, whole: number) =>
@@ -16,7 +16,15 @@ export async function readHostStatus(): Promise<HostStatus> {
       );
     });
   const anyActive = async (units: string[]) => (await Promise.all(units.map(active))).some(Boolean);
-  const [disk, meminfo, freeradius, xl2tpd, ipsec, database, web] = await Promise.all([
+  // What the processor did during a quarter of a second, the way `top` measures it.
+  const stat = () => readFile("/proc/stat", "utf8").catch(() => "");
+  const measured = (async () => {
+    const before = await stat();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    return cpuUsage(before, await stat());
+  })();
+  const [busy, disk, meminfo, freeradius, xl2tpd, ipsec, database, web] = await Promise.all([
+    measured,
     statfs("/"),
     readFile("/proc/meminfo", "utf8").catch(() => ""),
     active("freeradius"),
@@ -36,7 +44,8 @@ export async function readHostStatus(): Promise<HostStatus> {
   const diskTotal = disk.blocks * disk.bsize;
   const diskUsed = (disk.blocks - disk.bfree) * disk.bsize;
   return {
-    cpu: percent(one, cores),
+    // The load average is the fallback where /proc/stat cannot be read.
+    cpu: busy ?? percent(one, cores),
     cores,
     load: [one, five, fifteen],
     ram: percent(memory.usedBytes, memory.totalBytes),

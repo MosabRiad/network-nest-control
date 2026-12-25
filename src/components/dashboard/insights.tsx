@@ -151,14 +151,13 @@ export function CardInsights({
 }
 
 const SERVICE_VIEW = {
-  pppoe: { title: "متابعة البرودباند", tag: "PPPoE", icon: Cable },
+  pppoe: { title: "متابعة البرودباند والمشتركين", tag: "PPPoE", icon: Cable },
   hotspot: { title: "متابعة الهوتسبوت", tag: "Hotspot", icon: Wifi },
-  any: { title: "حسابات الخدمتين معاً", tag: "PPPoE + Hotspot", icon: Zap },
 } as const;
 
 /** Permanent accounts by service: broadband first, hotspot under it. */
 export function ServiceFollowUp({ list }: { list: Subscriber[] }) {
-  const groups = serviceFigures(list, isoNow()).filter((g) => g.service !== "any" || g.total > 0);
+  const groups = serviceFigures(list, isoNow());
   return (
     <div className="service-stack">
       {groups.map((g) => {

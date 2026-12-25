@@ -50,3 +50,7 @@ END $$;
 DROP TRIGGER IF EXISTS karty_first_use_start ON radacct;
 CREATE TRIGGER karty_first_use_start AFTER INSERT OR UPDATE OF acctstarttime ON radacct
   FOR EACH ROW EXECUTE FUNCTION karty_first_use_start();
+
+-- The panel reads and clears sessions by username and by when they closed.
+CREATE INDEX IF NOT EXISTS radacct_karty_username_idx ON radacct (username);
+CREATE INDEX IF NOT EXISTS radacct_karty_stop_idx ON radacct (acctstoptime) WHERE acctstoptime IS NOT NULL;

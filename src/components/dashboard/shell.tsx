@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Activity,
   DatabaseBackup,
+  Eraser,
   History,
   ArrowUpLeft,
   Bell,
@@ -59,6 +60,8 @@ type PlainPath =
   | "/log"
   | "/customers"
   | "/settings"
+  | "/activity"
+  | "/cleaner"
   | "/nas";
 type NavItem = {
   label: string;
@@ -156,15 +159,20 @@ export function DashboardShell({
   useEffect(() => setReady(true), []);
   const today = isoToday();
   type Alert = { id: number; title: string; text: string; tone: "danger" | "warning"; tag: string };
-  const alerts = managers.flatMap((m): Alert[] => {
-    const { status } = managerSummary(m, plans, servers, subscribers, today);
-    const left = daysLeft(m.expiresAt, today);
-    if (status.state !== "running") {
-      return [{ id: m.id, title: m.network, text: status.reason, tone: "danger", tag: status.label }];
-    }
-    const own = ownerView ? licenseNotice(left) : left <= 7 ? `ينتهي اشتراك ${m.name} خلال ${left} يوم.` : null;
-    return own ? [{ id: m.id, title: m.network, text: own, tone: "warning", tag: "قريب الانتهاء" }] : [];
-  });
+  // Judged once per change of the records, not on every draw of the page.
+  const alerts = useMemo(
+    () =>
+      managers.flatMap((m): Alert[] => {
+        const { status } = managerSummary(m, plans, servers, subscribers, today);
+        const left = daysLeft(m.expiresAt, today);
+        if (status.state !== "running") {
+          return [{ id: m.id, title: m.network, text: status.reason, tone: "danger", tag: status.label }];
+        }
+        const own = ownerView ? licenseNotice(left) : left <= 7 ? `ينتهي اشتراك ${m.name} خلال ${left} يوم.` : null;
+        return own ? [{ id: m.id, title: m.network, text: own, tone: "warning", tag: "قريب الانتهاء" }] : [];
+      }),
+    [managers, plans, servers, subscribers, today, ownerView],
+  );
   const home = ownerView ? "/customers" : "/dashboard";
   const groups: NavGroup[] = [
     {
@@ -209,6 +217,7 @@ export function DashboardShell({
                 count: servers.length,
                 permission: "nas" as const,
               },
+              { to: "/activity" as const, label: "سجل النشاط", icon: History },
               { to: "/settings" as const, label: "إعدادات النظام", icon: Settings2 },
             ],
           },
@@ -238,13 +247,16 @@ export function DashboardShell({
             hint: "النسخ الاحتياطي والإعدادات",
             items: [
               { to: "/backup" as const, label: "النسخ والاستيراد", icon: DatabaseBackup },
+              { to: "/cleaner" as const, label: "منظف الجداول", icon: Eraser },
               { to: "/settings" as const, label: "إعدادات النظام", icon: Settings2 },
             ],
           },
         ]),
   ];
   const isActive = (item: NavItem) => {
-    if (!path.startsWith(item.to)) return false;
+    // Adding or editing a subscriber belongs to the subscribers list.
+    const at = path === "/subscriber" ? "/subscribers" : path;
+    if (!at.startsWith(item.to)) return false;
     if (item.to !== "/subscribers" && item.to !== "/cards") return true;
     const special = openTab === "overview" || openTab === "online" ? openTab : "";
     return (item.tab ?? "") === (item.to === "/cards" && openTab === "overview" ? "" : special);

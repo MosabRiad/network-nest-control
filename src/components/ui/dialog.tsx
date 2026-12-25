@@ -35,17 +35,17 @@ const DialogContent = React.forwardRef<
 >(({ className, children, closeDisabled = false, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
+    {/* The frame keeps the close button in place; only the window's own content scrolls. */}
     <DialogPrimitive.Content
       ref={ref}
-      className={cn(
-        "dashboard-dialog fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-lg",
-        className,
-      )}
+      className="dialog-frame fixed left-[50%] top-[50%] z-50 translate-x-[-50%] translate-y-[-50%] duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
       onInteractOutside={(event) => event.preventDefault()}
       {...props}
     >
-      {children}
-      <DialogPrimitive.Close disabled={closeDisabled} className="dialog-close absolute left-4 top-4 cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">
+      <div className={cn("dashboard-dialog grid w-full max-w-lg gap-4 border bg-background p-6 shadow-lg sm:rounded-lg", className)}>
+        {children}
+      </div>
+      <DialogPrimitive.Close disabled={closeDisabled} className="dialog-close absolute cursor-pointer focus:outline-hidden focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none">
         <X className="h-4 w-4" />
         <span className="sr-only">إغلاق</span>
       </DialogPrimitive.Close>

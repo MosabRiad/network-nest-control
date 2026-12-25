@@ -26,7 +26,7 @@ describe("owner settings form", () => {
     fireEvent.click(screen.getByRole("button", { name: "حفظ الإعدادات" }));
     expect(state.save).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole("button", { name: "تأكيد" }));
-    await waitFor(() => expect(state.save).toHaveBeenCalledWith({ idleMinutes: 3, endHour: null, cardDeleteDays: 0, cardQuotaDeleteDays: 0 }));
+    await waitFor(() => expect(state.save).toHaveBeenCalledWith({ idleMinutes: 3, endHour: null, cardDeleteDays: 30, cardQuotaDeleteDays: 30, purgeHistory: true }));
     await screen.findByRole("status");
   });
   it("shows a refused save as an error, not a successful save", async () => {

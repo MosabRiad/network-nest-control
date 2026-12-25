@@ -1,13 +1,34 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Check, DatabaseBackup, Link2, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import {
+  BadgeCheck,
+  Check,
+  Copy,
+  DatabaseBackup,
+  Download,
+  Link2,
+  ShieldAlert,
+  ShieldCheck,
+  SlidersHorizontal,
+  Upload,
+} from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import type { PlatformSettings } from "./data";
 import { DashboardShell, PageHeading } from "./shell";
 import { confirmAction } from "./confirm-action";
-import { hourLabel, MAX_CARD_DELETE_DAYS, networkSettingsOf } from "./rules";
+import {
+  backupError,
+  hourLabel,
+  isoToday,
+  licenseView,
+  managerSummary,
+  MAX_CARD_DELETE_DAYS,
+  networkSettingsOf,
+  RESTORE_WORD,
+  type BackupFile,
+} from "./rules";
 import { useDemo } from "./store";
-import { FormSelect, NumberInput, Tabs } from "./ui";
+import { Badge, FormSelect, NumberInput, Tabs, saveFile } from "./ui";
 
 const tabs = [
   { id: "identity", label: "النظام والهوية", icon: SlidersHorizontal },
@@ -267,7 +288,38 @@ export function SettingsPage() {
 
 const END_HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
+const ownerTabs = [
+  { id: "policy", label: "سياسات الشبكة", icon: SlidersHorizontal },
+  { id: "license", label: "الترخيص", icon: BadgeCheck },
+  { id: "backup", label: "النسخ الاحتياطي", icon: DatabaseBackup },
+] as const;
+type OwnerTab = (typeof ownerTabs)[number]["id"];
+
 function NetworkSettings() {
+  const { managers } = useDemo();
+  const owner = managers[0];
+  const [tab, setTab] = useState<OwnerTab>("policy");
+  return (
+    <DashboardShell title="إعدادات النظام">
+      <PageHeading
+        title="إعدادات النظام"
+        description={`إعدادات ${owner?.network ?? "شبكتك"} لجميع المشتركين والكروت.`}
+      />
+      <Tabs
+        className="page-tabs"
+        label="أقسام إعدادات الشبكة"
+        value={tab}
+        onChange={setTab}
+        items={ownerTabs.map((t) => ({ value: t.id, label: t.label, icon: t.icon }))}
+      />
+      {tab === "policy" && <NetworkPolicy />}
+      {tab === "license" && <LicenseTab />}
+      {tab === "backup" && <NetworkBackupTab />}
+    </DashboardShell>
+  );
+}
+
+function NetworkPolicy() {
   const { managers, saveNetworkSettings } = useDemo();
   const owner = managers[0];
   const [draft, setDraft] = useState(networkSettingsOf(owner));
@@ -279,17 +331,12 @@ function NetworkSettings() {
     setNotice("");
   };
   return (
-    <DashboardShell title="إعدادات النظام">
-      <PageHeading
-        title="إعدادات النظام"
-        description={`إعدادات ${owner?.network ?? "شبكتك"} لجميع المشتركين والكروت.`}
-      />
       <section className="panel settings-panel polished-settings">
         <form
           className="edit-form settings-form"
           onSubmit={async (e) => {
             e.preventDefault();
-            confirmAction("حفظ إعدادات الشبكة", "ستُطبق سياسة الاتصال والانتهاء والحذف على الشبكة. حذف الكروت نهائي عند تفعيل المدة.", async () => {
+            confirmAction("حفظ إعدادات الشبكة", "ستُطبق سياسة الاتصال والانتهاء والحذف على الشبكة. حذف الكروت المنتهية نهائي.", async () => {
             setPending(true);
             setNotice("");
             setError("");
@@ -340,28 +387,47 @@ function NetworkSettings() {
               حذف الكرت بعد انتهاء صلاحيته (يوم)
               <NumberInput
                 required
-                min={0}
+                min={1}
                 max={MAX_CARD_DELETE_DAYS}
                 dir="ltr"
                 value={draft.cardDeleteDays}
                 onChange={(cardDeleteDays) => set({ cardDeleteDays })}
               />
-              <small className="field-hint">0 = لا يُحذف. يُحذف الكرت نهائياً بعد هذه الأيام.</small>
+              <small className="field-hint">
+                من 1 إلى {MAX_CARD_DELETE_DAYS} يوماً. يُحذف الكرت نهائياً بعد هذه الأيام حتى لا
+                تمتلئ قاعدة البيانات.
+              </small>
             </label>
             <label>
               حذف الكرت بعد انتهاء وقته (يوم)
               <NumberInput
                 required
-                min={0}
+                min={1}
                 max={MAX_CARD_DELETE_DAYS}
                 dir="ltr"
                 value={draft.cardQuotaDeleteDays}
                 onChange={(cardQuotaDeleteDays) => set({ cardQuotaDeleteDays })}
               />
               <small className="field-hint">
-                0 = لا يُحذف. تُحسب الأيام من آخر اتصال للكرت الذي استهلك وقته كله.
+                من 1 إلى {MAX_CARD_DELETE_DAYS} يوماً. تُحسب الأيام من آخر اتصال للكرت الذي استهلك
+                وقته كله.
               </small>
             </label>
+          </div>
+          <div className="switch-row">
+            <span id="purge-history-label">
+              حذف سجل الجلسات والتفعيل عند حذف مشترك أو كرت
+              <small>
+                يُمسح مع الحساب استهلاكه ووقته وتاريخ أول دخول له. وفي كل الأحوال يبدأ أي حساب جديد
+                بنفس الاسم من الصفر دون أن يرث شيئاً من الحساب المحذوف.
+              </small>
+            </span>
+            <Switch
+              dir="ltr"
+              aria-labelledby="purge-history-label"
+              checked={draft.purgeHistory}
+              onCheckedChange={(purgeHistory) => set({ purgeHistory })}
+            />
           </div>
           <div className="info-box">
             يُغلق الراوتر جلسة الجهاز عند توقف استخدام الإنترنت للمدة المحددة. يصل التغيير
@@ -383,6 +449,243 @@ function NetworkSettings() {
           )}
         </form>
       </section>
-    </DashboardShell>
+  );
+}
+
+/** The network's licence: its fixed number, state, limit and dates. */
+function LicenseTab() {
+  const { managers, plans, servers, subscribers } = useDemo();
+  const owner = managers[0];
+  const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
+  if (!owner) return null;
+  const today = isoToday();
+  const { plan, status } = managerSummary(owner, plans, servers, subscribers, today);
+  const license = licenseView(owner, plan, status, today);
+  const tone = license.state === "running" || license.state === "full" ? "success" : "danger";
+  return (
+    <section className="panel license-panel" aria-label="ترخيص الشبكة">
+      <div className="license-head">
+        <span className="icon-tile teal">
+          <BadgeCheck size={22} />
+        </span>
+        <div>
+          <small>رقم الرخصة</small>
+          <strong dir="ltr" data-testid="license-number">
+            {license.number}
+          </strong>
+        </div>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(license.number);
+              setCopied("done");
+            } catch {
+              setCopied("failed");
+            }
+          }}
+        >
+          {copied === "done" ? <Check size={16} /> : <Copy size={16} />}
+          {copied === "done" ? "تم النسخ" : copied === "failed" ? "تعذّر النسخ" : "نسخ الرقم"}
+        </button>
+      </div>
+      <dl className="license-grid">
+        <div>
+          <dt>الحالة</dt>
+          <dd>
+            <Badge tone={tone}>{license.label}</Badge>
+          </dd>
+        </div>
+        <div>
+          <dt>حد المشتركين</dt>
+          <dd>
+            {license.limit > 0 ? (
+              <>
+                <b dir="ltr">{license.limit.toLocaleString("en-US")}</b> متصل في اللحظة
+              </>
+            ) : (
+              "بلا حد"
+            )}
+          </dd>
+        </div>
+        <div>
+          <dt>تاريخ البدء</dt>
+          <dd dir="ltr">{license.startedAt ?? "—"}</dd>
+        </div>
+        <div>
+          <dt>تاريخ الانتهاء</dt>
+          <dd dir="ltr">{license.expiresAt}</dd>
+        </div>
+        <div>
+          <dt>الأيام المتبقية</dt>
+          <dd>
+            <b dir="ltr">{license.daysLeft.toLocaleString("en-US")}</b> يوم
+          </dd>
+        </div>
+        <div>
+          <dt>الشبكة</dt>
+          <dd>{owner.network}</dd>
+        </div>
+      </dl>
+      <p className="license-note">
+        رقم الرخصة ثابت لشبكتك ولا يتغير. اذكره لإدارة المنصة عند التجديد أو طلب الدعم.
+      </p>
+    </section>
+  );
+}
+
+/** The network's own backup: download its records, or replace them from a file. */
+function NetworkBackupTab() {
+  const { session, exportNetworkBackup, restoreNetworkBackup } = useDemo();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [file, setFile] = useState<{ name: string; value: BackupFile } | null>(null);
+  const [word, setWord] = useState("");
+  const kind = session.live ? "network" : "network-panel";
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setMessage("");
+    setError("");
+    try {
+      await action();
+    } catch {
+      setError("تعذّر تنفيذ العملية. تحقق من الملف وحاول مرة أخرى.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const count = (name: string) => (file?.value.tables[name]?.length ?? 0).toLocaleString("en-US");
+  return (
+    <>
+      {error && (
+        <p className="save-error" role="alert">
+          {error}
+        </p>
+      )}
+      {message && (
+        <p className="info-box" role="status">
+          {message}
+        </p>
+      )}
+      <div className="backup-grid">
+        <section className="panel backup-panel">
+          <div className="panel-header">
+            <h2>
+              <DatabaseBackup size={20} /> تنزيل نسخة من شبكتي
+            </h2>
+          </div>
+          <div className="backup-body">
+            <p>ملف JSON فيه باقات شبكتك ومشتركوها ودفعات الكروت والكروت والتصميمات فقط.</p>
+            <div className="info-box">
+              <ShieldAlert size={18} /> يحتوي الملف على كلمات مرور المشتركين والكروت. احتفظ به في
+              مكان آمن. لا يشمل سجل الجلسات والاستهلاك ولا إعدادات السيرفرات.
+            </div>
+            <button
+              className="primary-button"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  const result = await exportNetworkBackup();
+                  if (!result.ok) {
+                    setError(result.error);
+                    return;
+                  }
+                  saveFile(
+                    `karty-network-${new Date().toISOString().slice(0, 10)}.json`,
+                    new Blob([result.json], { type: "application/json" }),
+                  );
+                  setMessage("تم تجهيز نسخة الشبكة وتنزيلها.");
+                })
+              }
+            >
+              <Download size={17} /> تنزيل النسخة JSON
+            </button>
+          </div>
+        </section>
+        <section className="panel backup-panel">
+          <div className="panel-header">
+            <h2>
+              <Upload size={20} /> استعادة نسخة
+            </h2>
+          </div>
+          <div className="backup-body edit-form">
+            <p>
+              الاستعادة تستبدل باقات شبكتك ومشتركيها وكروتها وتصميماتها بما في الملف، ولا تمس أي
+              شبكة أخرى. خذ نسخة أولاً.
+            </p>
+            <label className="file-field">
+              ملف النسخة (JSON)
+              <input
+                type="file"
+                accept="application/json,.json"
+                onChange={async (e) => {
+                  const picked = e.target.files?.[0];
+                  setFile(null);
+                  setWord("");
+                  setError("");
+                  setMessage("");
+                  if (!picked) return;
+                  if (picked.size > 50_000_000) return setError("الملف أكبر من الحجم المسموح.");
+                  try {
+                    const value: unknown = JSON.parse(await picked.text());
+                    const problem = backupError(value, kind);
+                    if (problem) return setError(problem);
+                    setFile({ name: picked.name, value: value as BackupFile });
+                  } catch {
+                    setError("تعذّرت قراءة الملف. اختر ملف JSON نزّلته من هذه الصفحة.");
+                  }
+                }}
+              />
+            </label>
+            {file && (
+              <>
+                <dl className="detail-grid">
+                  <dt>أُخذت في</dt>
+                  <dd dir="ltr">{file.value.exportedAt.slice(0, 16).replace("T", " ")}</dd>
+                  <dt>الباقات</dt>
+                  <dd dir="ltr">{count("packages")}</dd>
+                  <dt>المشتركون والكروت</dt>
+                  <dd dir="ltr">{count("subscribers")}</dd>
+                  <dt>دفعات الكروت</dt>
+                  <dd dir="ltr">{count("card_batches")}</dd>
+                  <dt>التصميمات</dt>
+                  <dd dir="ltr">{count("card_designs")}</dd>
+                </dl>
+                <label>
+                  اكتب <span dir="ltr">{RESTORE_WORD}</span> لتأكيد استبدال سجلات شبكتك
+                  <input
+                    dir="ltr"
+                    autoComplete="off"
+                    value={word}
+                    onChange={(e) => setWord(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="danger-button primary-button"
+                  disabled={busy || word !== RESTORE_WORD}
+                  onClick={() =>
+                    void run(async () => {
+                      const result = await restoreNetworkBackup(file.value, word);
+                      if (!result.ok) {
+                        setError(result.error);
+                        return;
+                      }
+                      setFile(null);
+                      setWord("");
+                      setMessage("تمت استعادة سجلات شبكتك من النسخة.");
+                    })
+                  }
+                >
+                  <Upload size={17} /> {busy ? "جارٍ الاستعادة…" : "استعادة النسخة"}
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+      </div>
+    </>
   );
 }

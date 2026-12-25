@@ -7,8 +7,11 @@ import { readHostStatus } from "./host.server";
 import * as platform from "./platform.server";
 import * as designs from "./designs.server";
 import * as network from "./subscribers.server";
+import * as networkBackup from "./network-backup.server";
+import { cleanTables as runCleaner } from "./cleaner.server";
 import type {
   BackupResult,
+  CleanResult,
   Boot,
   CredentialsResult,
   ImportResult,
@@ -97,8 +100,9 @@ export const saveNetworkSettings = createServerFn({ method: "POST" })
       .object({
         idleMinutes: z.number().int().min(0).max(1440),
         endHour: z.number().int().min(0).max(23).nullable(),
-        cardDeleteDays: z.number().int().min(0).max(365),
-        cardQuotaDeleteDays: z.number().int().min(0).max(365),
+        cardDeleteDays: z.number().int().min(1).max(365),
+        cardQuotaDeleteDays: z.number().int().min(1).max(365),
+        purgeHistory: z.boolean(),
       })
       .parse(d),
   )
@@ -495,4 +499,53 @@ export const importAccounts = createServerFn({ method: "POST" })
   .handler(async ({ data }): Promise<ImportResult> => {
     if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
     return network.importAccounts(data);
+  });
+
+/** The last operations on the signed-in manager's own network. */
+export const getNetworkLog = createServerFn({ method: "GET" }).handler(
+  async (): Promise<LogResult> => {
+    setResponseHeader("Cache-Control", "no-store");
+    if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
+    return platform.readNetworkLog();
+  },
+);
+
+/** One network's records as a backup file, for its own manager. */
+export const exportNetworkBackup = createServerFn({ method: "POST" }).handler(
+  async (): Promise<BackupResult> => {
+    setResponseHeader("Cache-Control", "no-store");
+    if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
+    return networkBackup.exportNetworkBackup();
+  },
+);
+
+/** Replaces the signed-in network's records with a backup file's; `word` must be RESTORE. */
+export const restoreNetworkBackup = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z.object({ word: z.string().max(20), json: z.string().max(50_000_000) }).parse(d),
+  )
+  .handler(async ({ data }): Promise<SaveResult> => {
+    if (!hasDatabase()) return offline();
+    let file: unknown;
+    try {
+      file = JSON.parse(data.json);
+    } catch {
+      return { ok: false, error: "ملف JSON غير صالح." };
+    }
+    return networkBackup.restoreNetworkBackup(file, data.word);
+  });
+
+/** One task of the table cleaner, for the administration only. */
+export const cleanTables = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        task: z.enum(["sessions", "log", "leftovers"]),
+        days: z.number().int().min(7).max(3650),
+      })
+      .parse(d),
+  )
+  .handler(async ({ data }): Promise<CleanResult> => {
+    if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
+    return runCleaner(data.task, data.days);
   });

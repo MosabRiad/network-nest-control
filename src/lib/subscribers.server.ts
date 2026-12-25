@@ -306,6 +306,7 @@ async function deleteEndedCards(
       await sql`insert into audit_log (actor, action, target)
         values ('system', 'cards_deleted', ${`${policy.id}:${ids.length}`})`;
       await syncRadius(policy.id, [], names);
+      await forgetDeleted(policy.id, names);
       deleted.push(...ids);
     }
     return deleted;
@@ -657,7 +658,7 @@ async function change(
   action: string,
   run: (
     user: SessionUser,
-  ) => Promise<string | { managerId: number; ids?: number[]; removed?: string[] }>,
+  ) => Promise<string | { managerId: number; ids?: number[]; removed?: string[]; note?: string }>,
   needs?: PlanPermission,
 ): Promise<SaveResult> {
   const user = await readUser();
@@ -666,9 +667,11 @@ async function change(
     if (needs && !(await managerMay(user, needs))) return { ok: false, error: NOT_IN_PLAN };
     const done = await run(user);
     if (typeof done === "string") return { ok: false, error: done };
-    await db()`insert into audit_log (actor, action, target)
-               values (${user.username}, ${action}, ${String(done.managerId)})`;
+    await db()`insert into audit_log (actor, action, target, details)
+               values (${user.username}, ${action}, ${String(done.managerId)},
+                       ${done.note ? db().json({ note: done.note }) : null})`;
     const written = await syncRadius(done.managerId, done.ids, done.removed);
+    if (written && done.removed?.length) await forgetDeleted(done.managerId, done.removed);
     return written ? { ok: true } : { ok: false, error: NOT_IN_RADIUS };
   } catch (error) {
     const pg = error as PgError;
@@ -683,6 +686,40 @@ async function change(
     }
     console.error(error);
     return { ok: false, error: "تعذّر الحفظ في قاعدة البيانات. حاول مرة أخرى." };
+  }
+}
+
+/** A few usernames for the activity log: "a، b، c و4 غيرها". */
+const namesNote = (names: string[]) =>
+  names.length <= 3 ? names.join("، ") : `${names.slice(0, 3).join("، ")} و${names.length - 3} غيرها`;
+
+/**
+ * Removes what FreeRADIUS still remembers of these usernames: their sessions and first login.
+ * Run for every new account too, so a name that was used before starts with no time, usage
+ * or validity of the account that held it.
+ */
+export async function clearHistory(names: string[]): Promise<void> {
+  if (!hasRadius() || names.length === 0) return;
+  try {
+    const radius = radiusDb();
+    const firstUse = await firstUseReady();
+    for (const part of chunks(names, 2000)) {
+      await radius`delete from radacct where username = any(${part})`;
+      if (firstUse) await radius`delete from karty_first_use where username = any(${part})`;
+    }
+  } catch (error) {
+    console.error("account history could not be cleared", error);
+  }
+}
+
+/** After accounts are deleted: their history goes with them unless the network keeps it. */
+async function forgetDeleted(managerId: number, names: string[]): Promise<void> {
+  try {
+    const rows = await db()<{ purge: boolean }[]>`
+      select purge_history as purge from managers where id = ${managerId}`;
+    if (rows[0]?.purge !== false) await clearHistory(names);
+  } catch (error) {
+    console.error("history of deleted accounts was kept", error);
   }
 }
 
@@ -720,7 +757,7 @@ export const savePackage = (input: PackageInput) =>
         if (done.length === 0) return "هذه الباقة غير موجودة.";
       }
       // A changed speed, time or router reaches every subscriber of the package.
-      return { managerId: input.managerId };
+      return { managerId: input.managerId, note: input.name };
     },
     "packages",
   );
@@ -809,14 +846,16 @@ export const saveSubscriber = (input: SubscriberInput) =>
         where id = ${input.id} and manager_id = ${input.managerId} returning id`;
       return done.length === 0
         ? "هذا المشترك غير موجود."
-        : { managerId: input.managerId, ids: [input.id] };
+        : { managerId: input.managerId, ids: [input.id], note: old?.username ?? input.username };
     }
     const block = await newSubscriberBlock(input.managerId);
     if (block) return block;
     const made = await sql<{ id: number }[]>`
       insert into subscribers ${sql({ ...row, manager_id: input.managerId, username: input.username })}
       returning id::int as id`;
-    return { managerId: input.managerId, ids: made.map((m) => m.id) };
+    // The name may have belonged to a deleted account: nothing of it reaches the new one.
+    await clearHistory([input.username]);
+    return { managerId: input.managerId, ids: made.map((m) => m.id), note: input.username };
   });
 
 /** Arabic reason the network takes no new subscriber now (expired, suspended or at its limit). */
@@ -929,7 +968,8 @@ export const createBatch = (input: BatchInput) =>
         }
         return out;
       });
-      return { managerId: input.managerId, ids };
+      await clearHistory(cards.map((card) => card.username));
+      return { managerId: input.managerId, ids, note: `${name} (${cards.length} كرت)` };
     },
     "cards",
   );
@@ -939,8 +979,8 @@ export const deleteBatch = (id: number) =>
     "batch_deleted",
     async (user) => {
       const sql = db();
-      const rows = await sql<{ manager_id: number }[]>`
-      select manager_id::int as manager_id from card_batches where id = ${id}`;
+      const rows = await sql<{ manager_id: number; name: string }[]>`
+      select manager_id::int as manager_id, name from card_batches where id = ${id}`;
       const owner = rows[0]?.manager_id;
       if (owner === undefined) return "هذه الدفعة غير موجودة.";
       if (!mayUse(user, owner)) return NOT_YOURS;
@@ -948,7 +988,12 @@ export const deleteBatch = (id: number) =>
       select username from subscribers where batch_id = ${id}`;
       // The cards go with their batch (ON DELETE CASCADE).
       await sql`delete from card_batches where id = ${id}`;
-      return { managerId: owner, ids: [], removed: cards.map((c) => c.username) };
+      return {
+        managerId: owner,
+        ids: [],
+        removed: cards.map((c) => c.username),
+        note: `${rows[0]?.name ?? ""} (${cards.length} كرت)`,
+      };
     },
     "deleteAccounts",
   );
@@ -995,7 +1040,8 @@ const changeSubscribers = (ids: number[], patch: { suspended?: boolean; expiresA
     if (Object.keys(row).length === 0) return "لا يوجد تغيير.";
     const sql = db();
     await sql`update subscribers set ${sql(row)} where id = any(${mine.ids}::bigint[])`;
-    return { managerId: mine.managerId, ids: mine.ids };
+    const what = patch.suspended === true ? "إيقاف" : patch.suspended === false ? "تشغيل" : "تجديد";
+    return { managerId: mine.managerId, ids: mine.ids, note: `${what}: ${namesNote(mine.usernames)}` };
   });
 
 export const deleteSubscribers = async (ids: number[]) => {
@@ -1096,7 +1142,12 @@ const removeSubscribers = (ids: number[]) =>
       const mine = await owned(user, ids);
       if (typeof mine === "string") return mine;
       await db()`delete from subscribers where id = any(${mine.ids}::bigint[])`;
-      return { managerId: mine.managerId, ids: [], removed: mine.usernames };
+      return {
+        managerId: mine.managerId,
+        ids: [],
+        removed: mine.usernames,
+        note: namesNote(mine.usernames),
+      };
     },
     "deleteAccounts",
   );
@@ -1202,7 +1253,10 @@ export async function importAccounts(input: ImportInput): Promise<ImportResult> 
         counts.updated += 1;
       }
     });
-    return { managerId: input.managerId, ids };
+    await clearHistory(
+      input.accounts.filter((a) => !owner.has(a.username)).map((a) => a.username),
+    );
+    return { managerId: input.managerId, ids, note: `${counts.added} جديد، ${counts.updated} محدّث` };
   });
   return result.ok ? { ok: true, ...counts } : result;
 }

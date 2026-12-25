@@ -72,28 +72,38 @@ export type Manager = {
   cardDeleteDays?: number;
   /** Days after the last login of a card whose connection time is used up that it is deleted, 0 keeps it. */
   cardQuotaDeleteDays?: number;
+  /** Clear an account's session and first-login history when it is deleted; on unless turned off. */
+  purgeHistory?: boolean;
+  /** The network's licence number: drawn once, never changes. */
+  licenseNo?: string;
+  /** Day the network's account was opened (YYYY-MM-DD). */
+  createdAt?: string;
 };
 
 /** What a network's owner decides for all of his accounts. */
 export type NetworkSettings = Required<
-  Pick<Manager, "idleMinutes" | "endHour" | "cardDeleteDays" | "cardQuotaDeleteDays">
+  Pick<Manager, "idleMinutes" | "endHour" | "cardDeleteDays" | "cardQuotaDeleteDays" | "purgeHistory">
 >;
 
 export const MAX_CARD_DELETE_DAYS = 365;
+/** What the owner's form offers while the network has no period yet; ended cards must not pile up. */
+export const DEFAULT_CARD_DELETE_DAYS = 30;
 
 export const networkSettingsOf = (manager: Manager | undefined): NetworkSettings => ({
   idleMinutes: manager?.idleMinutes ?? 0,
   endHour: manager?.endHour ?? null,
-  cardDeleteDays: manager?.cardDeleteDays ?? 0,
-  cardQuotaDeleteDays: manager?.cardQuotaDeleteDays ?? 0,
+  cardDeleteDays: manager?.cardDeleteDays || DEFAULT_CARD_DELETE_DAYS,
+  cardQuotaDeleteDays: manager?.cardQuotaDeleteDays || DEFAULT_CARD_DELETE_DAYS,
+  purgeHistory: manager?.purgeHistory ?? true,
 });
 
 export function networkSettingsError(s: NetworkSettings): string | null {
   const whole = (value: number, max: number) => Number.isInteger(value) && value >= 0 && value <= max;
   if (!whole(s.idleMinutes, 1440)) return "مدة عدم الاستخدام من 0 إلى 1440 دقيقة.";
   if (s.endHour !== null && !whole(s.endHour, 23)) return "ساعة انتهاء الاشتراك من 0 إلى 23.";
-  if (!whole(s.cardDeleteDays, MAX_CARD_DELETE_DAYS) || !whole(s.cardQuotaDeleteDays, MAX_CARD_DELETE_DAYS)) {
-    return `مدة حذف الكروت من 0 (بلا حذف) إلى ${MAX_CARD_DELETE_DAYS} يوماً.`;
+  const days = (value: number) => whole(value, MAX_CARD_DELETE_DAYS) && value >= 1;
+  if (!days(s.cardDeleteDays) || !days(s.cardQuotaDeleteDays)) {
+    return `مدة حذف الكروت من 1 إلى ${MAX_CARD_DELETE_DAYS} يوماً.`;
   }
   return null;
 }
@@ -182,7 +192,7 @@ export type SessionUser =
 export type AppPath = "/" | "/login" | "/dashboard" | "/customers";
 
 /** Pages only the administration opens, besides the ones a manager shares. */
-export const ADMIN_PATHS = ["/backup", "/log"] as const;
+export const ADMIN_PATHS = ["/backup", "/log", "/cleaner"] as const;
 
 const PUBLIC_PATHS = ["/", "/login", "/usage"];
 /** Pages of a network's own panel. */
@@ -196,6 +206,8 @@ const MANAGER_PATHS = [
   "/designs",
   "/card-check",
   "/print",
+  "/subscriber",
+  "/activity",
 ];
 
 /**
@@ -914,8 +926,9 @@ export function serviceFigures(
   list: (Standing & Pick<Subscriber, "service" | "liveSessions">)[],
   now: string,
 ) {
-  return (["pppoe", "hotspot", "any"] as const).map((service) => {
-    const own = list.filter((s) => s.service === service);
+  // Accounts allowed on both services are the network's ordinary subscribers: counted with broadband.
+  return (["pppoe", "hotspot"] as const).map((service) => {
+    const own = list.filter((s) => (s.service === "hotspot") === (service === "hotspot"));
     const stats = subscriberStats(own, now);
     return { service, total: stats.total, online: liveSessionCount(own), expiringToday: stats.expiringToday };
   });
@@ -1832,10 +1845,36 @@ export const ACTION_LABEL: Record<string, string> = {
   accounts_imported: "استيراد حسابات من ريديس آخر",
   backup_exported: "تنزيل نسخة احتياطية",
   backup_restored: "استعادة نسخة احتياطية",
+  network_backup_exported: "تنزيل نسخة احتياطية للشبكة",
+  network_backup_restored: "استعادة نسخة احتياطية للشبكة",
+  tables_cleaned: "تنظيف الجداول",
   usage_failed: "محاولة خاطئة في صفحة الاستهلاك",
 };
 
 export const actionLabel = (action: string) => ACTION_LABEL[action] ?? action;
+
+/** Operations a network's owner sees in his own activity log. */
+export const OWNER_ACTIONS = [
+  "login",
+  "settings_saved",
+  "manager_updated",
+  "cards_deleted",
+  "package_saved",
+  "package_deleted",
+  "subscriber_created",
+  "subscriber_saved",
+  "subscribers_updated",
+  "subscribers_deleted",
+  "subscribers_disconnected",
+  "subscribers_stopped",
+  "batch_created",
+  "batch_deleted",
+  "design_saved",
+  "design_deleted",
+  "accounts_imported",
+  "network_backup_exported",
+  "network_backup_restored",
+] as const;
 
 // ---------------------------------------------------------------------------
 // Backup files and accounts brought from another RADIUS system.
@@ -1843,7 +1882,7 @@ export const actionLabel = (action: string) => ACTION_LABEL[action] ?? action;
 export const BACKUP_APP = "karty-online";
 export const BACKUP_VERSION = 1;
 /** "database": rows of platform_db on the VPS. "panel": the records of an open tab. */
-export type BackupKind = "database" | "panel";
+export type BackupKind = "database" | "panel" | "network" | "network-panel";
 export type BackupFile = {
   app: string;
   version: number;
@@ -1866,6 +1905,80 @@ export const BACKUP_TABLES = [
   "settings",
 ] as const;
 
+/** What one network's own backup holds: its packages, batches, accounts and card designs. */
+export const NETWORK_BACKUP_TABLES = ["packages", "card_batches", "subscribers", "card_designs"] as const;
+export type NetworkTables = Record<(typeof NETWORK_BACKUP_TABLES)[number], Record<string, unknown>[]>;
+
+/** Usernames of a network's backup that another network already uses; a restore refuses them. */
+export function restoreConflicts(usernames: string[], taken: Iterable<string>): string[] {
+  const others = new Set(taken);
+  return usernames.filter((name) => others.has(name));
+}
+
+/**
+ * Database rows of a network's backup made ready for one network: every row belongs to
+ * `managerId`, takes a fresh number from `ids`, keeps its package and batch through the new
+ * numbers, and keeps a router only when it is one of the network's own. Returns the Arabic
+ * reason when the file does not hold together.
+ */
+export function remapNetworkBackup(
+  tables: NetworkTables,
+  managerId: number,
+  ids: { packages: number[]; card_batches: number[]; subscribers: number[]; card_designs: number[] },
+  ownServerIds: number[],
+): NetworkTables | string {
+  const routers = new Set(ownServerIds);
+  const router = (value: unknown) => (routers.has(Number(value)) ? Number(value) : null);
+  const renumber = (name: keyof NetworkTables) => {
+    const map = new Map<number, number>();
+    tables[name].forEach((row, i) => map.set(Number(row["id"]), ids[name][i] ?? 0));
+    return map;
+  };
+  if (NETWORK_BACKUP_TABLES.some((name) => ids[name].length < tables[name].length)) {
+    return "تعذّر حجز أرقام جديدة لسجلات النسخة.";
+  }
+  const packages = renumber("packages");
+  const batches = renumber("card_batches");
+  const subscribers = renumber("subscribers");
+  const designs = renumber("card_designs");
+  const names = tables.subscribers.map((row) => String(row["username"] ?? ""));
+  if (names.some((name) => name === "") || new Set(names).size !== names.length) {
+    return "النسخة تالفة: اسم مستخدم فارغ أو مكرر.";
+  }
+  const missing = "النسخة تالفة: حساب أو دفعة يشير إلى باقة غير موجودة في الملف.";
+  const out: NetworkTables = { packages: [], card_batches: [], subscribers: [], card_designs: [] };
+  for (const row of tables.packages) {
+    out.packages.push({
+      ...row,
+      id: packages.get(Number(row["id"])),
+      manager_id: managerId,
+      server_id: row["server_id"] == null ? null : router(row["server_id"]),
+    });
+  }
+  for (const row of tables.card_batches) {
+    const pkg = packages.get(Number(row["package_id"]));
+    if (pkg === undefined) return missing;
+    out.card_batches.push({ ...row, id: batches.get(Number(row["id"])), manager_id: managerId, package_id: pkg });
+  }
+  for (const row of tables.subscribers) {
+    const pkg = packages.get(Number(row["package_id"]));
+    const batch = row["batch_id"] == null ? null : batches.get(Number(row["batch_id"]));
+    if (pkg === undefined || batch === undefined) return missing;
+    out.subscribers.push({
+      ...row,
+      id: subscribers.get(Number(row["id"])),
+      manager_id: managerId,
+      package_id: pkg,
+      batch_id: batch,
+      server_id: row["server_id"] == null ? null : router(row["server_id"]),
+    });
+  }
+  for (const row of tables.card_designs) {
+    out.card_designs.push({ ...row, id: designs.get(Number(row["id"])), manager_id: managerId });
+  }
+  return out;
+}
+
 /** The word typed to confirm that a restore replaces every current record. */
 export const RESTORE_WORD = "RESTORE";
 
@@ -1879,13 +1992,17 @@ export function backupError(file: unknown, kind: BackupKind): string | null {
   if (backup.version !== BACKUP_VERSION) {
     return `إصدار النسخة (${String(backup.version)}) غير مدعوم في هذه النسخة من المنصة.`;
   }
-  if (backup.kind !== kind) {
+  if (kind === "network" || kind === "network-panel") {
+    if (backup.kind !== kind) return "هذا الملف ليس نسخة احتياطية لشبكة من هذه اللوحة.";
+  } else if (backup.kind !== kind) {
     return kind === "database"
       ? "هذه النسخة أُخذت من لوحة غير مربوطة بقاعدة البيانات، ولا تُستعاد على الخادم."
       : "هذه النسخة أُخذت من خادم المنصة، وتُستعاد من لوحة الخادم نفسه.";
   }
   const tables = backup.tables as Record<string, unknown>;
-  for (const name of kind === "database" ? BACKUP_TABLES : ["plans", "managers"]) {
+  const needed =
+    kind === "database" ? BACKUP_TABLES : kind === "panel" ? ["plans", "managers"] : NETWORK_BACKUP_TABLES;
+  for (const name of needed) {
     if (!Array.isArray(tables[name])) return `النسخة ناقصة: لا يوجد جدول ${name}.`;
   }
   if (
@@ -2180,3 +2297,122 @@ export function toggleColumn(prefs: TablePrefs, header: string, choices: string[
   if (visible.length <= 1) return prefs;
   return { ...prefs, hidden: [...prefs.hidden, header] };
 }
+
+// ---------------------------------------------------------------------------
+// Paged tables: a long list is drawn one page at a time.
+
+export const PAGE_SIZE = 50;
+
+/** The rows of one page; a page past the end falls back to the last one. */
+export function pageOf<T>(rows: T[], page: number, size = PAGE_SIZE): { rows: T[]; page: number; pages: number } {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const open = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+  return { rows: rows.slice((open - 1) * size, open * size), page: open, pages };
+}
+
+// ---------------------------------------------------------------------------
+// A network's licence, its own activity log and the administration's table cleaner.
+
+/** The number shown when the network has none saved yet (records kept in the open tab). */
+export const licenseNumber = (manager: Pick<Manager, "id" | "licenseNo">) =>
+  manager.licenseNo || `KRT-0000-0000-${String(manager.id).padStart(4, "0")}`;
+
+/** Twelve random hex characters as a licence number: KRT-1A2B-3C4D-5E6F. */
+export function formatLicense(hex: string): string {
+  const clean = hex.toUpperCase().replace(/[^0-9A-F]/g, "").padEnd(12, "0").slice(0, 12);
+  return `KRT-${clean.slice(0, 4)}-${clean.slice(4, 8)}-${clean.slice(8, 12)}`;
+}
+
+export type LicenseView = {
+  number: string;
+  state: RadiusStatus["state"];
+  label: string;
+  /** Accounts connected at once, 0 when the plan has no limit. */
+  limit: number;
+  startedAt: string | null;
+  expiresAt: string;
+  /** Whole days until the last day, never below 0. */
+  daysLeft: number;
+};
+
+/** What the licence tab of a network's panel shows. */
+export function licenseView(
+  manager: Manager,
+  plan: Pick<Plan, "maxActiveSubscribers"> | undefined,
+  status: RadiusStatus,
+  today: string,
+): LicenseView {
+  return {
+    number: licenseNumber(manager),
+    state: status.state,
+    label: status.state === "running" || status.state === "full" ? "فعّالة" : status.label,
+    limit: plan?.maxActiveSubscribers ?? 0,
+    startedAt: manager.createdAt ?? null,
+    expiresAt: manager.expiresAt,
+    daysLeft: Math.max(0, daysLeft(manager.expiresAt, today)),
+  };
+}
+
+/** Who did an operation, as a network's owner reads it: himself, the platform or the system. */
+export function activityActor(actor: string, owner: string): string {
+  if (actor === "system") return "النظام (تلقائي)";
+  return actor === owner ? actor : "إدارة المنصة";
+}
+
+export const CLEAN_TASKS = ["sessions", "log", "leftovers"] as const;
+export type CleanTask = (typeof CLEAN_TASKS)[number];
+export const CLEAN_INFO: Record<CleanTask, { title: string; text: string }> = {
+  sessions: {
+    title: "الجلسات المنتهية القديمة",
+    text: "جلسات أُغلقت قبل المدة المحددة. الجلسات المفتوحة والاستهلاك الحديث لا تُمس.",
+  },
+  log: { title: "سجلات النظام القديمة", text: "عمليات سجل النظام الأقدم من المدة المحددة." },
+  leftovers: {
+    title: "بقايا الأسماء المحذوفة",
+    text: "جلسات وتفعيل وحسابات ريديس لأسماء مستخدمين لم تعد موجودة في اللوحة.",
+  },
+};
+export const MIN_CLEAN_DAYS = 7;
+
+/** Usernames FreeRADIUS still holds rows for although the panel no longer has the account. */
+export function orphanNames(inRadius: string[], known: Iterable<string>): string[] {
+  const kept = new Set(known);
+  return [...new Set(inRadius)].filter((name) => name !== "" && !kept.has(name));
+}
+
+/** How long the server has been up: days, hours and minutes, the largest parts first. */
+export function uptimeLabel(seconds: number): string {
+  const days = Math.floor(seconds / 86_400);
+  const hours = Math.floor((seconds % 86_400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (days > 0) return `${days} يوم و${hours} ساعة`;
+  if (hours > 0) return `${hours} ساعة و${minutes} دقيقة`;
+  return `${minutes} دقيقة`;
+}
+
+/**
+ * Processor use (0-100) between two readings of the first line of /proc/stat, null when the
+ * lines cannot be read. Idle and I/O wait count as free time.
+ */
+export function cpuUsage(before: string, after: string): number | null {
+  const read = (text: string) => {
+    const line = /^cpu\s+(.+)$/m.exec(text)?.[1];
+    const parts = line?.trim().split(/\s+/).map(Number) ?? [];
+    if (parts.length < 4 || parts.some((p) => !Number.isFinite(p))) return null;
+    const total = parts.slice(0, 8).reduce((sum, p) => sum + p, 0);
+    return { total, idle: (parts[3] ?? 0) + (parts[4] ?? 0) };
+  };
+  const a = read(before);
+  const b = read(after);
+  if (!a || !b || b.total <= a.total) return null;
+  const busy = 1 - (b.idle - a.idle) / (b.total - a.total);
+  return Math.min(100, Math.max(0, Math.round(busy * 100)));
+}
+
+/**
+ * Old sessions may leave only when nothing is counted from them any more: an account with a
+ * connection-time limit is measured from all of its sessions, and one whose first login is not
+ * saved yet would start its validity again.
+ */
+export const sessionsCleanable = (account: { timeMinutes: number; startedAt: string | null }) =>
+  account.timeMinutes === 0 && account.startedAt !== null;

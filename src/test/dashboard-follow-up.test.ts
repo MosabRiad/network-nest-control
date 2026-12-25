@@ -23,19 +23,20 @@ describe("broadband and hotspot follow-up", () => {
     expiresAt,
     suspended: false,
   });
-  it("counts each service on its own", () => {
+  it("counts hotspot on its own and every other subscriber with broadband", () => {
     const figures = serviceFigures(
       [
         account("pppoe", 1),
         account("pppoe", null),
+        account("any", 1),
         account("hotspot", 1),
         account("hotspot", 1),
         account("hotspot", null, "2026-12-25"),
       ],
       "2026-12-25T08:00",
     );
-    expect(figures.find((f) => f.service === "pppoe")).toMatchObject({ total: 2, online: 1, expiringToday: 0 });
-    expect(figures.find((f) => f.service === "hotspot")).toMatchObject({ total: 3, online: 2, expiringToday: 1 });
-    expect(figures.find((f) => f.service === "any")).toMatchObject({ total: 0, online: 0 });
+    expect(figures.map((f) => f.service)).toEqual(["pppoe", "hotspot"]);
+    expect(figures[0]).toMatchObject({ total: 3, online: 2, expiringToday: 0 });
+    expect(figures[1]).toMatchObject({ total: 3, online: 2, expiringToday: 1 });
   });
 });
