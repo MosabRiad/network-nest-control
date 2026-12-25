@@ -2144,3 +2144,39 @@ export function importPlan(accounts: ImportedAccount[], mine: Set<string>, other
 }
 
 export const MAX_IMPORT = 5000;
+
+// ---------------------------------------------------------------------------
+// A table's look, chosen by the person using it and kept in their browser.
+
+export type TablePrefs = { hidden: string[]; compact: boolean };
+export const DEFAULT_TABLE_PREFS: TablePrefs = { hidden: [], compact: false };
+
+/** Saved choices as text; anything unreadable falls back to showing every column. */
+export function readTablePrefs(raw: string | null): TablePrefs {
+  if (!raw) return DEFAULT_TABLE_PREFS;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value !== "object" || value === null) return DEFAULT_TABLE_PREFS;
+    const record = value as Record<string, unknown>;
+    const hidden = record["hidden"];
+    return {
+      hidden: Array.isArray(hidden) ? hidden.filter((h): h is string => typeof h === "string") : [],
+      compact: record["compact"] === true,
+    };
+  } catch {
+    return DEFAULT_TABLE_PREFS;
+  }
+}
+
+/** Positions (from 1) of the headings to hide; the select box and the actions column always stay. */
+export function hiddenColumns(headers: string[], hidden: string[]): number[] {
+  return headers.flatMap((h, i) => (h !== "" && h !== "إجراءات" && hidden.includes(h) ? [i + 1] : []));
+}
+
+/** Shows or hides one column; the last visible column cannot be hidden. */
+export function toggleColumn(prefs: TablePrefs, header: string, choices: string[]): TablePrefs {
+  if (prefs.hidden.includes(header)) return { ...prefs, hidden: prefs.hidden.filter((h) => h !== header) };
+  const visible = choices.filter((h) => !prefs.hidden.includes(h));
+  if (visible.length <= 1) return prefs;
+  return { ...prefs, hidden: [...prefs.hidden, header] };
+}

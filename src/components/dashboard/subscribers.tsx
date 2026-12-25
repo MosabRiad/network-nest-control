@@ -64,6 +64,7 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo, type SubscriberInput } from "./store";
+import { TableTools } from "./table-tools";
 import {
   Badge,
   EmptyState,
@@ -415,6 +416,7 @@ export function SubscribersPage() {
           </p>
         )}
         <p className="table-count">اجمالي النتائج ({n(rows.length)}) صف</p>
+        <TableTools name="subscribers" />
         <div className="table-scroll">
           <table>
             <thead>

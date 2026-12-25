@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
   ArrowRight,
+  ChevronDown,
   CircleCheck,
   Download,
   FileSpreadsheet,
@@ -18,6 +19,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { confirmAction } from "./confirm-action";
 import { cardsPdf } from "./card-pdf";
@@ -58,6 +66,7 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
+import { TableTools } from "./table-tools";
 import {
   Badge,
   EmptyState,
@@ -161,6 +170,7 @@ function BatchDownload({
         setBusy(`جارٍ رسم الورقة ${n(done)} من ${n(total)}…`),
       );
       download(file("pdf"), made);
+      onClose();
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : "تعذّر تجهيز ملف PDF.");
     } finally {
@@ -194,9 +204,12 @@ function BatchDownload({
       ]),
     ]);
     download(file("csv"), new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    onClose();
   };
-  const plain = () =>
+  const plain = () => {
     download(file("txt"), new Blob([cardsText(list)], { type: "text/plain;charset=utf-8" }));
+    onClose();
+  };
 
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
@@ -438,10 +451,13 @@ export function CardsPage() {
           </div>
         )}
         {shown.length > 0 && (
+          <>
+          <TableTools name="batches" />
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
+                  <th>إجراءات</th>
                   <th>الدفعة</th>
                   {!ownerView && <th>الشبكة</th>}
                   <th>الباقة</th>
@@ -450,7 +466,6 @@ export function CardsPage() {
                   <th>المستخدمة</th>
                   <th>الجديدة</th>
                   <th>الصلاحية</th>
-                  <th>إجراءات</th>
                 </tr>
               </thead>
               <tbody>
@@ -461,6 +476,41 @@ export function CardsPage() {
                   const sample = list[0];
                   return (
                     <tr key={b.id}>
+                      <td>
+                        <DropdownMenu dir="rtl">
+                          <DropdownMenuTrigger asChild>
+                            <button className="action-trigger" aria-label={`إجراءات ${b.name}`}>
+                              إجراءات
+                              <ChevronDown size={15} />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start" className="action-menu">
+                            <DropdownMenuItem onSelect={() => void navigate({ to: "/cards", search: { batch: b.id } })}>
+                              <Layers size={16} />
+                              عرض الكروت
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => void navigate({ to: "/print", search: { batch: b.id } })}>
+                              <Printer size={16} />
+                              طباعة
+                            </DropdownMenuItem>
+                            {store.can("cards") && (
+                              <DropdownMenuItem onSelect={() => setDownloading(b.id)}>
+                                <Download size={16} />
+                                تنزيل
+                              </DropdownMenuItem>
+                            )}
+                            {store.can("deleteAccounts") && (
+                              <>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem className="danger-item" onSelect={() => setRemoving(b)}>
+                                  <Trash2 size={16} />
+                                  حذف الدفعة
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
                       <td>
                         <div className="owner-cell">
                           <Link to="/cards" search={{ batch: b.id }} className="text-link">
@@ -509,47 +559,13 @@ export function CardsPage() {
                           <span dir="ltr">{expiryLabel(sample.expiresAt, settings.timezone)}</span>
                         )}
                       </td>
-                      <td>
-                        <div className="row-actions">
-                          <Link to="/cards" search={{ batch: b.id }} className="text-link">
-                            عرض الكروت
-                          </Link>
-                          <Link
-                            to="/print"
-                            search={{ batch: b.id }}
-                            className="text-link"
-                            aria-label={`طباعة ${b.name}`}
-                          >
-                            <Printer size={14} />
-                            طباعة
-                          </Link>
-                          {store.can("cards") && (
-                            <button
-                              className="text-link"
-                              aria-label={`تنزيل ${b.name}`}
-                              onClick={() => setDownloading(b.id)}
-                            >
-                              <Download size={14} />
-                              تنزيل
-                            </button>
-                          )}
-                          {store.can("deleteAccounts") && (
-                            <button
-                              className="text-link text-danger"
-                              aria-label={`حذف ${b.name}`}
-                              onClick={() => setRemoving(b)}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+          </>
         )}
         {shown.length === 0 && (
           <EmptyState
@@ -724,6 +740,7 @@ function BatchCards({
           </p>
         )}
         <p className="table-count">اجمالي النتائج ({n(rows.length)}) صف</p>
+        <TableTools name="batch-cards" />
         <div className="table-scroll">
           <table>
             <thead>
@@ -864,6 +881,7 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
           </p>
         )}
         <p className="table-count">اجمالي النتائج ({n(rows.length)}) صف</p>
+        <TableTools name="online-cards" />
         <div className="table-scroll">
           <table>
             <thead>

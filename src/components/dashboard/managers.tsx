@@ -29,6 +29,7 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
+import { TableTools } from "./table-tools";
 import {
   CopyButton,
   EmptyState,
@@ -154,6 +155,7 @@ export function ManagersPage() {
             placeholder="ابحث باسم المدير أو اسم المستخدم أو الشبكة..."
           />
         </div>
+        <TableTools name="managers" />
         <div className="table-scroll">
           <table>
             <thead>

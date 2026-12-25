@@ -8,6 +8,9 @@ import {
   History,
   ArrowUpLeft,
   Bell,
+  BellRing,
+  CircleCheck,
+  TriangleAlert,
   ChevronLeft,
   CircleHelp,
   FileChartColumn,
@@ -34,7 +37,7 @@ import {
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { bootQuery } from "@/lib/boot";
 import { signOut } from "@/lib/platform.functions";
-import { daysLeft, idleExpired, isoToday, managerSummary, type PlanPermission } from "./rules";
+import { daysLeft, idleExpired, isoToday, licenseNotice, managerSummary, type PlanPermission } from "./rules";
 import { useDemo } from "./store";
 import { ActionConfirmation } from "./confirm-action";
 import { DoneCard } from "./ui";
@@ -152,13 +155,15 @@ export function DashboardShell({
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const today = isoToday();
-  const alerts = managers.flatMap((m) => {
+  type Alert = { id: number; title: string; text: string; tone: "danger" | "warning"; tag: string };
+  const alerts = managers.flatMap((m): Alert[] => {
     const { status } = managerSummary(m, plans, servers, subscribers, today);
     const left = daysLeft(m.expiresAt, today);
-    if (status.state !== "running") return [{ id: m.id, title: m.network, text: status.reason }];
-    if (left <= 7)
-      return [{ id: m.id, title: m.network, text: `ينتهي اشتراك ${m.name} خلال ${left} يوم.` }];
-    return [];
+    if (status.state !== "running") {
+      return [{ id: m.id, title: m.network, text: status.reason, tone: "danger", tag: status.label }];
+    }
+    const own = ownerView ? licenseNotice(left) : left <= 7 ? `ينتهي اشتراك ${m.name} خلال ${left} يوم.` : null;
+    return own ? [{ id: m.id, title: m.network, text: own, tone: "warning", tag: "قريب الانتهاء" }] : [];
   });
   const home = ownerView ? "/customers" : "/dashboard";
   const groups: NavGroup[] = [
@@ -361,7 +366,11 @@ export function DashboardShell({
           <div className="topbar-actions">
             <button className="icon-button" aria-label="الإشعارات" onClick={() => setNotice(true)}>
               <Bell size={19} />
-              {alerts.length > 0 && <i />}
+              {alerts.length > 0 && (
+                <b className="bell-count" dir="ltr">
+                  {alerts.length}
+                </b>
+              )}
             </button>
             <span className="header-divider" />
             <span className="profile-avatar small">{account.name.charAt(0)}</span>
@@ -391,24 +400,80 @@ export function DashboardShell({
           </span>
         </footer>
       </div>
+      <nav className="mobile-tabs" aria-label="تنقل سريع">
+        <Link to={home} className={path.startsWith(home) ? "active" : ""}>
+          <LayoutGrid size={20} />
+          الرئيسية
+        </Link>
+        <Link
+          to="/subscribers"
+          search={{}}
+          className={path.startsWith("/subscribers") && openTab !== "online" ? "active" : ""}
+        >
+          <Users size={20} />
+          المشتركون
+        </Link>
+        <Link to="/cards" search={{}} className={path.startsWith("/cards") ? "active" : ""}>
+          <Ticket size={20} />
+          الكروت
+        </Link>
+        <Link
+          to="/subscribers"
+          search={{ tab: "online" }}
+          className={path.startsWith("/subscribers") && openTab === "online" ? "active" : ""}
+        >
+          <Wifi size={20} />
+          المتصلون
+        </Link>
+        <button type="button" onClick={() => setMobile(true)}>
+          <Menu size={20} />
+          المزيد
+        </button>
+      </nav>
       <DoneCard />
       <ActionConfirmation />
       <Dialog open={notice} onOpenChange={setNotice}>
-        <DialogContent dir="rtl">
+        <DialogContent dir="rtl" className="notice-dialog">
           <DialogTitle>الإشعارات</DialogTitle>
-          <DialogDescription>الشبكات التي تحتاج متابعة حالياً.</DialogDescription>
-          {alerts.length === 0 && <p className="help-copy">لا توجد تنبيهات.</p>}
-          {alerts.map((a) => (
-            <div className="notification" key={a.id}>
-              <span className="icon-tile orange">
-                <Bell size={19} />
+          <DialogDescription>
+            {alerts.length > 0
+              ? `${alerts.length.toLocaleString("en-US")} إشعار يحتاج متابعتك الآن.`
+              : "لا شيء يحتاج متابعتك الآن."}
+          </DialogDescription>
+          {alerts.length === 0 ? (
+            <div className="notice-empty">
+              <span>
+                <CircleCheck size={28} />
               </span>
-              <div>
-                <strong>{a.title}</strong>
-                <p>{a.text}</p>
-              </div>
+              <strong>كل شيء يعمل بشكل طبيعي</strong>
+              <p>يظهر هنا أي توقف أو اشتراك يقترب من نهايته فور حدوثه.</p>
             </div>
-          ))}
+          ) : (
+            <ul className="notice-list">
+              {alerts.map((a) => (
+                <li className={`notice-item ${a.tone}`} key={a.id}>
+                  <span className="notice-icon">
+                    {a.tone === "danger" ? <TriangleAlert size={19} /> : <BellRing size={19} />}
+                  </span>
+                  <div>
+                    <strong dir="auto">{a.title}</strong>
+                    <p>{a.text}</p>
+                  </div>
+                  <small>{a.tag}</small>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="button-row">
+            {!ownerView && alerts.length > 0 && (
+              <Link to="/managers" className="primary-button" onClick={() => setNotice(false)}>
+                فتح المدراء
+              </Link>
+            )}
+            <button className="secondary-button" onClick={() => setNotice(false)}>
+              إغلاق
+            </button>
+          </div>
         </DialogContent>
       </Dialog>
       <Dialog open={help} onOpenChange={setHelp}>

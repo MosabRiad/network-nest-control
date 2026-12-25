@@ -72,3 +72,10 @@
 - [x] Quick look merged into the dashboard: network name strip, licence notice under 10 days, broadband then hotspot follow-up, card figures, latest subscribers beside server cards; 14-day chart removed from the owner dashboard. 146 tests and desktop/phone browser checks pass.
 - [ ] Next batches (approved, not built): redesign of remaining pages/tabs/dialogs, phone layout and iPhone text zoom, customisable tables, batch row actions button, notifications, export dialog staying open, owner activity log, licence tab, admin table cleaner, delete-history option with same-name protection.
 - [ ] Apply on user VPS (git pull + install.sh + update.sh): no VPS access here.
+
+## Tables, batches, notifications and phone (25 December 2026)
+- [x] Column and density tools saved per browser on subscribers, batches, batch cards, online cards, managers and servers tables.
+- [x] Batch row actions in one menu in the first column; export window closes once its file is saved.
+- [x] Notifications window with tones, tags and a counted bell; shared page/panel/button/tab styling.
+- [x] Phone: bottom bar, bottom-sheet windows, 16px fields on touch screens. 149 tests and desktop/phone/iPhone-profile browser checks pass.
+- [ ] Not built yet: page-by-page layout redesign beyond the shared styling, table tools on smaller tables (NAS, log, monitoring), owner activity log, licence tab, admin table cleaner, delete-history option.

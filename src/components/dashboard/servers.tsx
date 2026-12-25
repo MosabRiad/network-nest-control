@@ -26,6 +26,7 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading, SearchField } from "./shell";
 import { useDemo } from "./store";
+import { TableTools } from "./table-tools";
 import {
   Badge,
   CopyButton,
@@ -321,6 +322,7 @@ export function ServersPage() {
         {view === "active" && (
           <>
         <p className="table-count">اجمالي النتائج ({rows.length}) صف</p>
+        <TableTools name="servers" />
         <div className="table-scroll">
           <table>
             <thead>
