@@ -141,7 +141,7 @@ export function LandingPage() {
               <small>PPPoE و Hotspot</small>
             </div>
             <div className="lp-wire">
-              <span>نفق مشفّر · L2TP/IPsec</span>
+              <span> مشفّر · L2TP/IPsec</span>
             </div>
             <div className="lp-node lp-node-main">
               <ShieldCheck size={22} />
