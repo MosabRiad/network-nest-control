@@ -32,39 +32,42 @@
   --radius-xl: 16px;
 }
 :root {
-  --background: oklch(0.978 0.007 295);
-  --foreground: oklch(0.28 0.027 246);
+  --background: oklch(0.982 0.008 205);
+  --foreground: oklch(0.27 0.035 235);
   --card: oklch(1 0 0);
-  --primary: oklch(0.51 0.21 295);
+  --primary: oklch(0.52 0.1 205);
+  --primary-glow: oklch(0.72 0.115 192);
   --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.96 0.012 295);
-  --muted: oklch(0.97 0.005 240);
-  --muted-foreground: oklch(0.57 0.023 244);
-  --accent: oklch(0.96 0.022 295);
-  --border: oklch(0.885 0.014 285);
-  --sidebar: oklch(0.997 0.003 295);
-  --sidebar-foreground: oklch(0.44 0.035 295);
-  --sidebar-active: oklch(0.95 0.025 295);
-  --sidebar-muted: oklch(0.57 0.025 295);
-  --success: oklch(0.52 0.1 164);
-  --success-soft: oklch(0.956 0.023 165);
-  --warning: oklch(0.62 0.13 71);
+  --secondary: oklch(0.962 0.014 205);
+  --muted: oklch(0.97 0.006 220);
+  --muted-foreground: oklch(0.5 0.03 232);
+  --accent: oklch(0.955 0.028 200);
+  --border: oklch(0.89 0.018 215);
+  --sidebar: oklch(0.997 0.003 205);
+  --sidebar-foreground: oklch(0.42 0.04 225);
+  --sidebar-active: oklch(0.95 0.03 200);
+  --sidebar-muted: oklch(0.54 0.03 222);
+  --success: oklch(0.52 0.115 160);
+  --success-soft: oklch(0.955 0.03 162);
+  --warning: oklch(0.6 0.125 71);
   --warning-soft: oklch(0.974 0.03 80);
-  --danger: oklch(0.6 0.16 25);
+  --danger: oklch(0.58 0.16 25);
   --danger-soft: oklch(0.966 0.013 26);
-  --blue: oklch(0.56 0.135 250);
-  --blue-soft: oklch(0.953 0.019 250);
-  --violet: oklch(0.56 0.14 290);
-  --violet-soft: oklch(0.957 0.02 285);
-  --pink: oklch(0.61 0.13 350);
+  --blue: oklch(0.55 0.12 240);
+  --blue-soft: oklch(0.953 0.02 240);
+  --violet: oklch(0.54 0.11 268);
+  --violet-soft: oklch(0.957 0.018 268);
+  --pink: oklch(0.6 0.12 350);
   --pink-soft: oklch(0.96 0.02 350);
-  --chart-bar: oklch(0.72 0.14 295);
-  --line: oklch(0.925 0.01 285);
-  --banner: oklch(0.28 0.12 295);
-  --banner-glow: oklch(0.44 0.19 295);
-  --banner-text: oklch(0.86 0.036 295);
+  --chart-bar: oklch(0.74 0.11 198);
+  --line: oklch(0.93 0.012 215);
+  --banner: oklch(0.3 0.06 218);
+  --banner-glow: oklch(0.5 0.1 195);
+  --banner-text: oklch(0.89 0.03 200);
   --code-bg: oklch(0.24 0.03 230);
   --code-fg: oklch(0.93 0.02 180);
+  --gradient-brand: linear-gradient(135deg, var(--primary), var(--primary-glow));
+  --shadow-brand: 0 14px 34px -14px color-mix(in oklch, var(--primary) 55%, transparent);
   --radius: 12px;
 }
 * {
@@ -3487,9 +3490,6 @@ tbody tr:hover {
 :root {
   --dialog-scrim: oklch(0.19 0.035 255 / 0.55);
   --surface-shadow: 0 4px 22px color-mix(in oklch, var(--foreground) 5%, transparent);
-  --banner: oklch(0.27 0.055 255);
-  --banner-glow: oklch(0.4 0.11 255);
-  --banner-text: oklch(0.86 0.025 255);
 }
 body {
   font-size: 14px;
@@ -5170,3 +5170,364 @@ td {
 .navigation-progress > span:first-child { display: block; width: 35%; height: 100%; background: var(--primary); animation: navigation-slide 1s ease-in-out infinite; }
 @keyframes navigation-slide { from { transform: translateX(-120%); } to { transform: translateX(400%); } }
 @media (prefers-reduced-motion: reduce) { .navigation-progress > span:first-child { width: 100%; animation: none; } }
+
+/* Teal daylight identity: calm surfaces, with small moving signals where something is live. */
+html {
+  text-size-adjust: 100%;
+}
+.brand-symbol {
+  position: relative;
+  border-radius: 50%;
+  background: var(--gradient-brand);
+  box-shadow: var(--shadow-brand);
+}
+.brand-symbol::after,
+.signal-mark::before,
+.signal-mark::after,
+.signin-mark i {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklch, var(--primary) 50%, transparent);
+  animation: signal-ring 3s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes signal-ring {
+  from { transform: scale(0.9); opacity: 0.9; }
+  to { transform: scale(1.5); opacity: 0; }
+}
+@keyframes signal-scan {
+  from { transform: translateX(120%); }
+  to { transform: translateX(-420%); }
+}
+@keyframes signal-blink {
+  0%, 100% { opacity: 0.35; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+.primary-button {
+  background: var(--gradient-brand);
+  box-shadow: var(--shadow-brand);
+}
+footer .status-dot {
+  animation: signal-blink 2.4s ease-in-out infinite;
+}
+
+/* Network status strip on top of a network's dashboard. */
+.network-strip {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 18px 20px;
+  margin-bottom: 14px;
+  border: 1px solid color-mix(in oklch, var(--primary) 22%, var(--border));
+  border-radius: 18px;
+  background:
+    radial-gradient(ellipse at 100% 0%, var(--accent), transparent 62%),
+    var(--card);
+  box-shadow: var(--surface-shadow);
+}
+.network-strip strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  line-height: 1.7;
+}
+.network-strip p {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  margin-top: 2px;
+}
+.network-strip .meter-line {
+  max-width: 380px;
+}
+.signal-mark {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--gradient-brand);
+  color: var(--primary-foreground);
+}
+.signal-mark::after {
+  animation-delay: 1.5s;
+}
+.strip-scan {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 22%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--primary-glow), transparent);
+  animation: signal-scan 4.5s linear infinite;
+}
+.license-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in oklch, var(--warning) 45%, transparent);
+  border-radius: 14px;
+  background: var(--warning-soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+.license-notice svg {
+  color: var(--warning);
+  flex-shrink: 0;
+}
+
+/* Broadband and hotspot follow-up, one under the other. */
+.service-stack {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.service-panel .panel-header {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.service-panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.service-panel h2 small {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--primary);
+  background: var(--accent);
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+.service-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.service-figures > div {
+  display: grid;
+  gap: 2px;
+  padding: 16px 20px;
+  border-inline-start: 1px solid var(--line);
+}
+.service-figures > div:first-child {
+  border-inline-start: 0;
+}
+.service-figures strong {
+  font-family: var(--font-display);
+  font-size: 26px;
+  line-height: 1.2;
+}
+.service-figures span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.service-figures .is-live strong {
+  color: var(--success);
+}
+.live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  animation: signal-blink 2s ease-in-out infinite;
+}
+.dash-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 22px;
+}
+.dash-columns .insight-panel,
+.dash-columns .server-card {
+  margin: 0;
+}
+.dash-servers {
+  display: grid;
+  gap: 14px;
+}
+
+/* Sign-in page. */
+.signin-page {
+  position: relative;
+  overflow: hidden;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 28px 16px;
+  background:
+    radial-gradient(ellipse at 85% 0%, color-mix(in oklch, var(--primary-glow) 22%, transparent), transparent 55%),
+    radial-gradient(ellipse at 10% 100%, color-mix(in oklch, var(--success) 14%, transparent), transparent 55%),
+    var(--background);
+}
+.signin-page::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(color-mix(in oklch, var(--primary) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklch, var(--primary) 7%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 50% 40%, black, transparent 72%);
+  pointer-events: none;
+}
+.signin-card {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  padding: 34px 30px 28px;
+  text-align: center;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  box-shadow: 0 30px 70px -30px color-mix(in oklch, var(--primary) 45%, transparent);
+}
+.signin-mark {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--gradient-brand);
+  color: var(--primary-foreground);
+  box-shadow: var(--shadow-brand);
+}
+.signin-mark i {
+  inset: -10px;
+}
+.signin-mark i:nth-child(2) {
+  animation-delay: 1s;
+}
+.signin-mark i:nth-child(3) {
+  animation-delay: 2s;
+}
+.signin-mark b {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+  border: 2px solid var(--card);
+  box-sizing: content-box;
+  animation: signal-blink 2.2s ease-in-out infinite;
+}
+.signin-mark b:nth-of-type(1) { top: -4px; right: 8px; }
+.signin-mark b:nth-of-type(2) { bottom: 2px; left: -4px; animation-delay: 0.8s; background: var(--primary-glow); }
+.signin-name {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 700;
+}
+.signin-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 12px 0 18px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.signin-card h1 {
+  font-size: 26px;
+  line-height: 1.5;
+}
+.signin-lead {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  line-height: 1.8;
+  margin: 4px 0 20px;
+}
+.signin-card .edit-form {
+  padding: 0;
+  text-align: start;
+}
+.signin-card .input-wrap input {
+  height: 50px;
+  padding-right: 42px;
+  font-size: 16px;
+  border-radius: 12px;
+}
+.signin-card .input-wrap > svg {
+  color: var(--primary);
+}
+.signin-submit {
+  width: 100%;
+  min-height: 50px;
+  font-size: 15px;
+  border-radius: 12px;
+}
+.signin-help {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.8;
+  margin-top: 14px;
+}
+.signin-card .usage-button {
+  border-radius: 12px;
+  font-size: 14px;
+}
+.signin-card .login-notice {
+  margin: 0 0 16px;
+  text-align: start;
+}
+@media (max-width: 900px) {
+  .dash-columns {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 700px) {
+  .network-strip {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 15px;
+  }
+  .network-strip > .status-badge {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .service-figures > div {
+    padding: 13px 10px;
+  }
+  .service-figures strong {
+    font-size: 21px;
+  }
+  .service-figures span {
+    font-size: 12px;
+  }
+  .signin-card {
+    padding: 28px 20px 22px;
+    border-radius: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-symbol::after,
+  .signal-mark::before,
+  .signal-mark::after,
+  .signin-mark i,
+  .signin-mark b,
+  .strip-scan,
+  .live-dot,
+  footer .status-dot {
+    animation: none;
+  }
+  .strip-scan,
+  .signin-mark i {
+    display: none;
+  }
+}

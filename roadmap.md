@@ -65,3 +65,10 @@
 - [x] Add bounded automatic conversion of old fixed-end accounts from actual first Accounting login, preserving usage and syncing RADIUS; deployment verification is listed below.
 - [x] Refine shared dialogs and confirmations; package expiry and desktop/mobile dialog checks pass locally, including pending-action protection.
 - [ ] Apply on user VPS and verify existing live sessions: no VPS access here.
+
+## Teal identity, sign-in and merged dashboard (25 December 2026)
+- [x] Teal/sky daylight tokens with emerald accents, light live-signal motion, new favicon.
+- [x] Sign-in page redesigned as one centred card; show/hide password; no dead forgot-password link.
+- [x] Quick look merged into the dashboard: network name strip, licence notice under 10 days, broadband then hotspot follow-up, card figures, latest subscribers beside server cards; 14-day chart removed from the owner dashboard. 146 tests and desktop/phone browser checks pass.
+- [ ] Next batches (approved, not built): redesign of remaining pages/tabs/dialogs, phone layout and iPhone text zoom, customisable tables, batch row actions button, notifications, export dialog staying open, owner activity log, licence tab, admin table cleaner, delete-history option with same-name protection.
+- [ ] Apply on user VPS (git pull + install.sh + update.sh): no VPS access here.

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Activity, Eye, EyeOff, Gauge, Lock, LogIn, Server, ShieldCheck, User, Wifi } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Gauge, Lock, ShieldCheck, User, Wifi } from "lucide-react";
 import { bootQuery } from "@/lib/boot";
 import { lookupUsage, signIn } from "@/lib/platform.functions";
 import type { UsageResult } from "@/lib/platform.types";
@@ -74,105 +74,84 @@ export function LoginPage() {
     );
   }
   return (
-    <div className="login-page" dir="rtl">
-      <div className="login-form-side">
-        <div className="login-card">
-          <div className="login-brand">
-            <span className="brand-symbol">
-              <Wifi size={22} />
+    <div className="signin-page" dir="rtl">
+      <div className="signin-card">
+        <div className="signin-mark" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <Wifi size={36} />
+          <b />
+          <b />
+        </div>
+        <div className="signin-name">{network ? network.network : "كرتي اونلاين"}</div>
+        <div className="signin-chip">
+          <ShieldCheck size={15} />
+          {network ? "حساب صاحب الشبكة" : "حساب إدارة المنصة"}
+        </div>
+        <h1>أهلاً بعودتك</h1>
+        <p className="signin-lead">
+          {network ? `سجّل دخولك لإدارة ${network.network} على كرتي اونلاين.` : "سجّل دخولك لإدارة المنصة والشبكات."}
+        </p>
+        {notice && (
+          <p className="login-notice" role="status">
+            {notice}
+          </p>
+        )}
+        <form
+          className="edit-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            void submit(String(form.get("username") ?? ""), String(form.get("password") ?? ""));
+          }}
+        >
+          <label>
+            اسم المستخدم
+            <span className="input-wrap">
+              <User size={18} />
+              <input required dir="ltr" name="username" autoComplete="username" />
             </span>
-            {network ? network.network : "كرتي اونلاين"}
-          </div>
-          <h1>تسجيل الدخول</h1>
-          {notice && (
-            <p className="login-notice" role="status">
-              {notice}
+          </label>
+          <label>
+            كلمة المرور
+            <span className="input-wrap">
+              <Lock size={18} />
+              <input
+                required
+                dir="ltr"
+                name="password"
+                type={show ? "text" : "password"}
+                autoComplete="current-password"
+              />
+              <button
+                type="button"
+                aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+                onClick={() => setShow(!show)}
+              >
+                {show ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </span>
+          </label>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
             </p>
           )}
-          <p>
-            {network
-              ? `لوحة ${network.network} على كرتي اونلاين: مشتركوك وسيرفراتك.`
-              : "ادخل إلى لوحة إدارة الريديس وسيرفرات MikroTik."}
-          </p>
-          <div className="login-audience">
-            {network
-              ? "هذه الصفحة لمدير الشبكة فقط."
-              : "هذه الصفحة لحساب إدارة المنصة فقط، على رابط الإدارة الخاص. مدير الشبكة يدخل من رابط شبكته."}{" "}
-            لديك كرت أو حساب مشترك؟ استخدم متابعة الاستهلاك أدناه.
-          </div>
-          <form
-            className="edit-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const form = new FormData(e.currentTarget);
-              void submit(String(form.get("username") ?? ""), String(form.get("password") ?? ""));
-            }}
-          >
-            <label>
-              إسم المستخدم
-              <span className="input-wrap">
-                <User size={17} />
-                <input required dir="ltr" name="username" autoComplete="username" />
-              </span>
-            </label>
-            <label>
-              كلمة المرور
-              <span className="input-wrap">
-                <Lock size={17} />
-                <input
-                  required
-                  dir="ltr"
-                  name="password"
-                  type={show ? "text" : "password"}
-                  autoComplete="current-password"
-                />
-                <button
-                  type="button"
-                  aria-label={show ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
-                  onClick={() => setShow(!show)}
-                >
-                  {show ? <EyeOff size={17} /> : <Eye size={17} />}
-                </button>
-              </span>
-            </label>
-            <p className="login-keep"></p>
-            {error && (
-              <p className="form-error" role="alert">
-                {error}
-              </p>
-            )}
-            <button className="primary-button login-submit" type="submit" disabled={busy}>
-              <LogIn size={18} />
-              {busy ? "جارٍ التحقق..." : "دخول"}
-            </button>
-          </form>
-          <div className="login-divider">أو</div>
-          <Link to="/usage" className="usage-button">
-            <Gauge size={18} />
-            متابعة استهلاك المشتركين والكروت
-          </Link>
-          <Link to="/" className="login-back">
-            العودة إلى الرئيسية
-          </Link>
-        </div>
-      </div>
-      <div className="login-visual" aria-hidden="true">
-        <h2>شبكتك أوضح. إدارتك أسهل.</h2>
-        <p>منصة عربية لإدارة RADIUS وراوترات MikroTik لأصحاب الشبكات.</p>
-        <ul className="login-points">
-          <li>
-            <Server size={19} />
-            أكثر من سيرفر لكل مدير، وكل سيرفر ببياناته
-          </li>
-          <li>
-            <ShieldCheck size={19} />
-            كل شبكة معزولة عن غيرها بمفاتيحها الخاصة
-          </li>
-          <li>
-            <Activity size={19} />
-            مراقبة المعالج والذاكرة وحالة الاتصال
-          </li>
-        </ul>
+          <button className="primary-button signin-submit" type="submit" disabled={busy}>
+            {busy ? "جارٍ التحقق..." : "دخول للوحة التحكم"}
+            <ArrowLeft size={18} />
+          </button>
+        </form>
+        {network && <p className="signin-help">نسيت كلمة المرور؟ تواصل مع إدارة المنصة لإعادة ضبطها.</p>}
+        <div className="login-divider">أو</div>
+        <Link to="/usage" className="usage-button">
+          <Gauge size={18} />
+          متابعة استهلاك المشتركين والكروت
+        </Link>
+        <Link to="/" className="login-back">
+          العودة إلى الرئيسية
+        </Link>
       </div>
     </div>
   );

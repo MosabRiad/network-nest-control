@@ -361,7 +361,7 @@ export function RouterRefresh() {
         <RefreshCw size={15} />
         {busy ? "جارٍ الفحص…" : "تحديث الاتصال والمتصلين"}
       </button>
-      {session.live && <small>تحديث تلقائي كل 15 ثانية · المتصلون بحسب سجل RADIUS</small>}
+      {session.live && <small>تحديث تلقائي كل 3 ثوانٍ · المتصلون بحسب سجل RADIUS</small>}
     </div>
   );
 }

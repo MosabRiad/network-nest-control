@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Gauge, Server, ShieldCheck, Ticket, UserCog, Users } from "lucide-react";
-import { CardInsights, LatestSubscribers, NewSubscribersChart } from "./insights";
-import { isoToday, managerSummary, permanentSubscribers } from "./rules";
+import { BellRing, Gauge, RadioTower, Server, ShieldCheck, Ticket, UserCog, Users } from "lucide-react";
+import { CardInsights, LatestSubscribers, ServiceFollowUp } from "./insights";
+import { daysLeft, isoToday, licenseNotice, managerSummary, permanentSubscribers } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
-import { SubscriberKpis } from "./subscribers";
-import { EmptyState, FormSelect, Meter, RadiusBadge, RouterRefresh, ServerCard } from "./ui";
+import { EmptyState, FormSelect, Meter, RadiusBadge, ServerCard } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 /** On a network's own address the page is fixed to that network. */
@@ -43,8 +42,11 @@ export function CustomerPage() {
     status,
   } = managerSummary(manager, plans, servers, subscribers, isoToday());
   const max = plan?.maxActiveSubscribers ?? 0;
+  const today = isoToday();
+  const notice = licenseNotice(daysLeft(manager.expiresAt, today));
+  const ownSubscribers = permanentSubscribers(subscribers).filter((s) => s.managerId === manager.id);
   return (
-    <DashboardShell title="لوحة صاحب الشبكة">
+    <DashboardShell title="لوحة التحكم">
       <PageHeading
         title={`لوحة ${manager.network}`}
         description={
@@ -53,7 +55,22 @@ export function CustomerPage() {
             : "ما يراه صاحب الشبكة: بيانات شبكته وسيرفراته فقط."
         }
       >
-        {!networkLabel && (
+        {networkLabel ? (
+          <>
+            <Link to="/packages" className="secondary-button">
+              <Gauge size={17} />
+              الباقات
+            </Link>
+            <Link to="/cards" className="secondary-button">
+              <Ticket size={17} />
+              الكروت
+            </Link>
+            <Link to="/subscribers" className="primary-button">
+              <Users size={17} />
+              إدارة المشتركين
+            </Link>
+          </>
+        ) : (
           <Link to="/dashboard" className="secondary-button">
             <ShieldCheck size={17} />
             العودة إلى الإدارة
@@ -73,76 +90,56 @@ export function CustomerPage() {
           />
         </div>
       )}
-      <div className="status-box">
-        <RadiusBadge status={status} />
+      <section className="network-strip" aria-label="حالة الشبكة">
+        <span className="signal-mark" aria-hidden="true">
+          <RadioTower size={21} />
+        </span>
         <div>
           <strong>
-            خطة {plan?.name ?? "—"} · ينتهي الاشتراك <span dir="ltr">{manager.expiresAt}</span>
+            {manager.network} · ينتهي الاشتراك <span dir="ltr">{manager.expiresAt}</span>
           </strong>
           <p>{status.reason}</p>
           {max > 0 && (
-            <div className="meter-line" style={{ maxWidth: 360 }}>
-              <Meter value={(active / max) * 100} label="استخدام حد المشتركين" />
+            <div className="meter-line">
+              <Meter value={(active / max) * 100} label="المتصلون الآن من حد الخطة" />
               <b dir="ltr" style={{ width: "auto" }}>
                 {n(active)} / {n(max)}
               </b>
             </div>
           )}
         </div>
-      </div>
-      <SubscriberKpis list={permanentSubscribers(subscribers).filter((s) => s.managerId === manager.id)} />
-      <RouterRefresh />
-      <Link
-        to="/subscribers"
-        search={{ tab: "online" }}
-        className="secondary-button"
-        style={{ marginBottom: 18 }}
-      >
-        المشتركون المتصلون الآن
-      </Link>
-      {networkLabel && (
-        <div className="button-row" style={{ marginBottom: 22 }}>
-          <Link to="/subscribers" className="primary-button">
-            <Users size={17} />
-            إدارة المشتركين
-          </Link>
-          <Link to="/cards" className="secondary-button">
-            <Ticket size={17} />
-            الكروت
-          </Link>
-          <Link to="/packages" className="secondary-button">
-            <Gauge size={17} />
-            الباقات
-          </Link>
-        </div>
+        <RadiusBadge status={status} />
+        <i className="strip-scan" aria-hidden="true" />
+      </section>
+      {notice && (
+        <p className="license-notice" role="status">
+          <BellRing size={18} />
+          {notice}
+        </p>
       )}
+      <ServiceFollowUp list={ownSubscribers} />
       <CardInsights
         cards={cards.filter((c) => c.managerId === manager.id)}
         search={search}
         onSearch={(next) => void navigate({ to: ".", search: next, replace: true, resetScroll: false })}
       />
-      <div className="insight-columns">
-        <NewSubscribersChart list={permanentSubscribers(subscribers).filter((s) => s.managerId === manager.id)} />
-        <LatestSubscribers
-          list={permanentSubscribers(subscribers).filter((s) => s.managerId === manager.id)}
-          packages={packages}
-        />
+      <div className="dash-columns">
+        <LatestSubscribers list={ownSubscribers} packages={packages} />
+        <div className="dash-servers">
+          {own.map((s) => (
+            <ServerCard key={s.id} server={s} />
+          ))}
+          {own.length === 0 && (
+            <section className="panel">
+              <EmptyState
+                icon={Server}
+                title="لا يوجد سيرفر لهذه الشبكة بعد"
+                text="تضيف إدارة المنصة راوتر الشبكة، ثم تظهر هنا قراءاته ومشتركوه."
+              />
+            </section>
+          )}
+        </div>
       </div>
-      <h2 className="section-title">السيرفرات — كل سيرفر ببياناته</h2>
-      <div className="server-grid">
-        {own.map((s) => (
-          <ServerCard key={s.id} server={s} />
-        ))}
-      </div>
-      {own.length === 0 && (
-        <section className="panel">
-          <EmptyState
-            icon={Server}
-            title="لا يوجد سيرفر لهذه الشبكة بعد"
-            text="تضيف إدارة المنصة راوتر الشبكة، ثم تظهر هنا قراءاته ومشتركوه."
-          />
-        </section>
-      )}
     </DashboardShell>
   );
 }

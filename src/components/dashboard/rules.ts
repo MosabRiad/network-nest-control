@@ -296,6 +296,14 @@ export function daysLeft(expiresAt: string, today: string): number {
   return Math.round((toMs(expiresAt) - toMs(today)) / DAY);
 }
 
+/** Shown in a network's panel only when fewer than 10 days are left of its licence. */
+export function licenseNotice(left: number): string | null {
+  if (left < 0 || left >= 10) return null;
+  if (left === 0) return "ينتهي الترخيص الخاص بك اليوم";
+  const span = left === 1 ? "يوم واحد" : left === 2 ? "يومان" : `${left} أيام`;
+  return `متبقي ${span} لانتهاء الترخيص الخاص بك`;
+}
+
 // ---------------------------------------------------------------------------
 // Durations (a package's time and validity) and the exact moment an account ends.
 
@@ -899,6 +907,18 @@ export function subscriberState(s: Standing, today: string): SubscriberState {
   if (s.suspended) return "suspended";
   if (isExpired(s.expiresAt, today) || s.timeUp) return "expired";
   return s.onlineServerId === null ? "offline" : "online";
+}
+
+/** Broadband and hotspot are followed separately; an account open to both services has its own line. */
+export function serviceFigures(
+  list: (Standing & Pick<Subscriber, "service" | "liveSessions">)[],
+  now: string,
+) {
+  return (["pppoe", "hotspot", "any"] as const).map((service) => {
+    const own = list.filter((s) => s.service === service);
+    const stats = subscriberStats(own, now);
+    return { service, total: stats.total, online: liveSessionCount(own), expiringToday: stats.expiringToday };
+  });
 }
 
 /** The six figures shown on top of a network's panel. */

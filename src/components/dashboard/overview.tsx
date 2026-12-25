@@ -15,6 +15,7 @@ import {
   HostResources,
   LatestSubscribers,
   NewSubscribersChart,
+  ServiceFollowUp,
 } from "./insights";
 import { daysLeft, isoNow, isoToday, managerSummary, subscriberStats, permanentSubscribers, liveSessionCount } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
@@ -98,6 +99,7 @@ export function Overview() {
         <Kpi label="المتصلون الآن" value={n(liveSessionCount([...permanent, ...cards]))} icon={Wifi} tone="pink" />
         <Kpi label="الكروت" value={n(cards.length)} icon={Ticket} />
       </div>
+      <ServiceFollowUp list={permanent} />
       <HostResources />
       {alerts.length > 0 && (
         <section className="panel insight-panel" aria-label="تنبيهات">

@@ -8,7 +8,6 @@ import {
   History,
   ArrowUpLeft,
   Bell,
-  ChartPie,
   ChevronLeft,
   CircleHelp,
   FileChartColumn,
@@ -167,7 +166,6 @@ export function DashboardShell({
       caption: "المشتركون",
       hint: "حسابات Hotspot و PPPoE الدائمة",
       items: [
-        { to: "/subscribers", tab: "overview", label: "نظرة سريعة", icon: ChartPie },
         { to: "/subscribers", label: "قائمة المشتركين", icon: Users },
         {
           to: "/subscribers",

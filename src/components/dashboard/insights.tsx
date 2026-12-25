@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import {
+  Cable,
   CalendarClock,
   CircleCheck,
   Clock,
@@ -22,6 +23,7 @@ import {
   isoNow,
   isoToday,
   periodDays,
+  serviceFigures,
   subscriberState,
   type Package,
   type Period,
@@ -145,6 +147,62 @@ export function CardInsights({
         <Kpi label="متاحة للبيع" value={n(stats.available)} icon={TicketCheck} tone="blue" />
       </div>
     </section>
+  );
+}
+
+const SERVICE_VIEW = {
+  pppoe: { title: "متابعة البرودباند", tag: "PPPoE", icon: Cable },
+  hotspot: { title: "متابعة الهوتسبوت", tag: "Hotspot", icon: Wifi },
+  any: { title: "حسابات الخدمتين معاً", tag: "PPPoE + Hotspot", icon: Zap },
+} as const;
+
+/** Permanent accounts by service: broadband first, hotspot under it. */
+export function ServiceFollowUp({ list }: { list: Subscriber[] }) {
+  const groups = serviceFigures(list, isoNow()).filter((g) => g.service !== "any" || g.total > 0);
+  return (
+    <div className="service-stack">
+      {groups.map((g) => {
+        const view = SERVICE_VIEW[g.service];
+        return (
+          <section className="panel service-panel" key={g.service} aria-label={view.title}>
+            <div className="panel-header">
+              <h2>
+                <span className="icon-tile teal">
+                  <view.icon size={18} />
+                </span>
+                {view.title}
+                <small dir="ltr">{view.tag}</small>
+              </h2>
+              <div className="button-row">
+                <Link to="/subscribers" search={{ tab: "online" }} className="secondary-button">
+                  المتصلون الآن
+                </Link>
+                <Link to="/subscribers" className="secondary-button">
+                  قائمة المشتركين
+                </Link>
+              </div>
+            </div>
+            <div className="service-figures">
+              <div>
+                <strong dir="ltr">{n(g.total)}</strong>
+                <span>المشتركون</span>
+              </div>
+              <div className="is-live">
+                <strong dir="ltr">{n(g.online)}</strong>
+                <span>
+                  <i className="live-dot" aria-hidden="true" />
+                  المتصلون الآن
+                </span>
+              </div>
+              <div>
+                <strong dir="ltr">{n(g.expiringToday)}</strong>
+                <span>ينتهي اشتراكهم اليوم</span>
+              </div>
+            </div>
+          </section>
+        );
+      })}
+    </div>
   );
 }
 
