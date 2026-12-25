@@ -4,8 +4,6 @@ import { BellRing, Gauge, RadioTower, Server, ShieldCheck, Ticket, UserCog, User
 import { HostSummary, LatestSubscribers, SubscriberTiles } from "./insights";
 import {
   daysLeft,
-  dashboardFigures,
-  isoNow,
   isoToday,
   licenseNotice,
   managerSummary,
@@ -13,7 +11,7 @@ import {
 } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
-import { EmptyState, FormSelect, Meter, PingValue, RadiusBadge, ServerCard } from "./ui";
+import { EmptyState, FormSelect, Meter, RadiusBadge, ServerCard } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 /** On a network's own address the page is fixed to that network. */
@@ -52,7 +50,6 @@ export function CustomerPage() {
   const notice = licenseNotice(daysLeft(manager.expiresAt, today));
   const ownSubscribers = permanentSubscribers(subscribers).filter((s) => s.managerId === manager.id);
   const ownCards = cards.filter((c) => c.managerId === manager.id);
-  const now = dashboardFigures(ownSubscribers, ownCards, isoNow());
   return (
     <DashboardShell title="لوحة التحكم">
       <PageHeading
@@ -104,31 +101,8 @@ export function CustomerPage() {
         </span>
         <div>
           <strong>
-            {manager.network} · ينتهي الاشتراك <span dir="ltr">{manager.expiresAt}</span>
+            {manager.network} · ينتهي الاشتراك <span dir="ltr" style={{ display: "inline-block", whiteSpace: "nowrap" }}>{manager.expiresAt}</span>
           </strong>
-          <p>{status.reason}</p>
-          <div className="strip-live" data-testid="strip-live">
-            <span className="strip-total">
-              <i className="live-dot" aria-hidden="true" />
-              المتصلون الآن <b dir="ltr">{n(now.onlineTotal)}</b>
-            </span>
-            <span className="strip-chip">
-              مشتركون دائمون <b dir="ltr">{n(now.onlineSubscribers)}</b>
-            </span>
-            <span className="strip-chip">
-              كروت <b dir="ltr">{n(now.onlineCards)}</b>
-            </span>
-            {max > 0 && (
-              <span className="strip-chip">
-                حد الخطة <b dir="ltr">{n(max)}</b>
-              </span>
-            )}
-            {own.map((s) => (
-              <span className="strip-chip strip-ping" key={s.id}>
-                Ping <span dir="auto">{s.name}</span> <PingValue ping={s.ping} />
-              </span>
-            ))}
-          </div>
           {max > 0 && (
             <div className="meter-line">
               <Meter value={(active / max) * 100} label="الحسابات المتصلة الآن من حد الخطة" />

@@ -79,4 +79,24 @@ describe("owner dashboard keeps subscribers and cards apart", () => {
     expect(cardPeriodStats([card], tomorrow, "2026-12-25T23:00").activated).toBe(0);
     expect(cardPeriodStats([card], tomorrow, "2026-12-25T23:00", 120).activated).toBe(1);
   });
+  it("shows 12 total Active sessions for 3 hotspot users and 9 cards", () => {
+    const figures = dashboardFigures(
+      [sub("hotspot", 1), sub("hotspot", 1), sub("hotspot", 1), sub("pppoe", null)],
+      Array.from({ length: 9 }, () => ({ onlineServerId: 1 })),
+      "2026-12-25T08:00",
+    );
+    expect(figures.onlineTotal).toBe(12);
+    expect([figures.onlineHotspot, figures.onlinePppoe, figures.onlineCards]).toEqual([3, 0, 9]);
+  });
+  it("counts simultaneous devices and broadband once in the three-part breakdown", () => {
+    const session = (id: string) => ({ id, serverId: 1, ip: null, mac: "", startedAt: null });
+    const figures = dashboardFigures(
+      [{ ...sub("pppoe", 1), liveSessions: [session("p1"), session("p2")] }, sub("hotspot", 1)],
+      [{ onlineServerId: 1, liveSessions: [session("c1"), session("c2")] }],
+      "2026-12-25T08:00",
+    );
+    expect([figures.onlineHotspot, figures.onlinePppoe, figures.onlineCards]).toEqual([1, 2, 2]);
+    expect(figures.onlineTotal).toBe(5);
+    expect(figures.onlineTotal).toBe(figures.onlineHotspot + figures.onlinePppoe + figures.onlineCards);
+  });
 });

@@ -5,22 +5,21 @@ import {
   Server,
   Ticket,
   TriangleAlert,
-  UserCheck,
+  Waypoints,
+  Activity,
+  DatabaseBackup,
+  ChartNoAxesColumn,
   UserCog,
-  Users,
-  Wifi,
 } from "lucide-react";
 import {
   HostResources,
   LatestSubscribers,
-  NewSubscribersChart,
-  ServiceFollowUp,
+  SubscriberTiles,
 } from "./insights";
-import { daysLeft, isoNow, isoToday, managerSummary, subscriberStats, permanentSubscribers, liveSessionCount } from "./rules";
+import { daysLeft, isoToday, managerSummary, permanentSubscribers } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import {
-  Badge,
   EmptyState,
   Kpi,
   LossValue,
@@ -40,7 +39,6 @@ export function Overview() {
     ...managerSummary(m, plans, servers, subscribers, today),
   }));
   const permanent = permanentSubscribers(subscribers);
-  const stats = subscriberStats(permanent, isoNow());
   // What needs the administration's eye now: accounts about to end or stopped, routers that are down.
   const alerts = [
     ...summaries.flatMap(({ manager, status }) => {
@@ -91,12 +89,17 @@ export function Overview() {
           icon={Server}
           tone="blue"
         />
-        <Kpi label="المشتركون" value={n(stats.total)} icon={Users} tone="violet" />
-        <Kpi label="المشتركون النشطون" value={n(stats.active)} icon={UserCheck} tone="orange" />
-        <Kpi label="المتصلون الآن" value={n(liveSessionCount([...permanent, ...cards]))} icon={Wifi} tone="pink" />
-        <Kpi label="الكروت" value={n(cards.length)} icon={Ticket} />
       </div>
-      <ServiceFollowUp list={permanent} />
+      <SubscriberTiles list={permanent} cards={cards} />
+      <section className="panel insight-panel" aria-label="أدوات إدارة المنصة">
+        <div className="panel-header"><h2>أدوات إدارة المنصة</h2></div>
+        <div className="button-row" style={{ padding: "16px 18px" }}>
+          <Link to="/forwards" className="secondary-button"><Waypoints size={18} />توجيه البورتات</Link>
+          <Link to="/monitor" className="secondary-button"><Activity size={18} />المراقبة والخدمات</Link>
+          <Link to="/card-stats" className="secondary-button"><ChartNoAxesColumn size={18} />إحصائيات البطاقات</Link>
+          <Link to="/backup" className="secondary-button"><DatabaseBackup size={18} />النسخ والاستيراد</Link>
+        </div>
+      </section>
       <HostResources />
       {alerts.length > 0 && (
         <section className="panel insight-panel" aria-label="تنبيهات">
@@ -117,10 +120,7 @@ export function Overview() {
           </ul>
         </section>
       )}
-      <div className="insight-columns">
-        <NewSubscribersChart list={permanent} />
-        <LatestSubscribers list={permanent} packages={packages} />
-      </div>
+      <LatestSubscribers list={permanent} packages={packages} />
       <section className="panel" style={{ marginTop: 22 }}>
         <div className="panel-header">
           <div>

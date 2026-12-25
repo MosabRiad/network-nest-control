@@ -216,35 +216,21 @@ export function ServiceFollowUp({ list }: { list: Subscriber[] }) {
 }
 
 /**
- * The owner's permanent subscribers, apart from cards: six coloured tiles, the connected one
- * split into broadband and hotspot sessions.
+ * Shared home tiles: permanent-account statistics, with all open sessions split into
+ * broadband, hotspot and cards in the connected tile.
  */
 export function SubscriberTiles({ list, cards }: { list: Subscriber[]; cards: Subscriber[] }) {
   const f = dashboardFigures(list, cards, isoNow());
   const tiles = [
     { key: "total", label: "المشتركون", value: f.total, icon: Users, tone: "blue" },
-    { key: "online", label: "المتصلون الآن", value: f.onlineSubscribers, icon: Wifi, tone: "green" },
+    { key: "online", label: "المتصلون الآن", value: f.onlineTotal, icon: Wifi, tone: "green" },
     { key: "idle", label: "فعّالون غير متصلين", value: f.activeOffline, icon: UserMinus, tone: "slate" },
     { key: "active", label: "المشتركون الفعّالون", value: f.active, icon: UserCheck, tone: "navy" },
     { key: "expired", label: "المنتهي اشتراكهم", value: f.expired, icon: UserX, tone: "red" },
     { key: "today", label: "ينتهي اشتراكهم اليوم", value: f.expiringToday, icon: Timer, tone: "amber" },
   ] as const;
   return (
-    <section className="panel insight-panel" aria-label="المشتركون الدائمون">
-      <div className="panel-header">
-        <div>
-          <h2>المشتركون الدائمون</h2>
-          <p>حسابات البرودباند والهوتسبوت التي أضفتها، بدون الكروت</p>
-        </div>
-        <div className="button-row">
-          <Link to="/subscribers" search={{ tab: "online" }} className="secondary-button">
-            المتصلون الآن
-          </Link>
-          <Link to="/subscribers" className="secondary-button">
-            قائمة المشتركين
-          </Link>
-        </div>
-      </div>
+    <section className="panel insight-panel" aria-label="ملخص الحسابات والاتصالات">
       <div className="stat-tiles">
         {tiles.map((t) => (
           <div className={`stat-tile tile-${t.tone}`} key={t.key} data-testid={`tile-${t.key}`}>
@@ -263,6 +249,10 @@ export function SubscriberTiles({ list, cards }: { list: Subscriber[]; cards: Su
                   <b>
                     <Wifi size={14} />
                     <span dir="ltr">Hotspot</span> <span dir="ltr">{n(f.onlineHotspot)}</span>
+                  </b>
+                  <b>
+                    <Ticket size={14} />
+                    <span>كروت</span> <span dir="ltr">{n(f.onlineCards)}</span>
                   </b>
                 </p>
               )}
