@@ -103,3 +103,28 @@ export async function syncRouter(
     );
   });
 }
+
+/** What a root-owned helper printed when it refused, or null when it finished. */
+function helper(file: string, args: string[], timeout: number): Promise<string | null> {
+  return import("node:child_process").then(
+    ({ execFile }) =>
+      new Promise((resolve) => {
+        execFile(
+          "sudo",
+          ["-n", file, ...args],
+          { timeout, maxBuffer: 65_536, env: { ...process.env, LC_ALL: "C" } },
+          (error, _stdout, stderr) => resolve(error ? `${error.message}\n${stderr}` : null),
+        );
+      }),
+  );
+}
+
+/**
+ * Rewrites the VPS's forwarding rules from the `port_forwards` rows. Nothing is passed: the
+ * root-owned helper reads and checks the rows itself, so the site cannot open a port of its own.
+ */
+export const applyForwards = () => helper("/usr/local/sbin/karty-port-forward", ["apply"], 20_000);
+
+/** Restarts one of the four services the helper knows; it has no way to stop one. */
+export const restartUnit = (unit: "freeradius" | "xl2tpd" | "ipsec" | "caddy") =>
+  helper("/usr/local/sbin/karty-service-restart", [unit], 60_000);

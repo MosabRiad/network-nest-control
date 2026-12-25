@@ -77,6 +77,7 @@ export function useHost(refresh = false): HostView {
         ipsec: false,
         database: false,
         web: false,
+        caddy: false,
       },
     };
   }

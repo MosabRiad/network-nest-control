@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Root-owned, narrow sudo boundary: makes the VPS's forwarding rules match the port_forwards
+# rows of platform_db. It takes no address or port from the caller; every row is checked here
+# again (public port 20000-21000, target a router's tunnel address), so the website can never
+# open a port of its own choosing. Run by the website after each change and by cron every
+# minute, which also closes forwards whose time is up and restores the rules after a reboot.
+#   karty-port-forward apply
+set -euo pipefail
+[[ $EUID -eq 0 && $# -eq 1 && $1 == apply ]] || { echo "Usage: karty-port-forward apply" >&2; exit 1; }
+umask 077
+exec 9>/etc/karty/port-forward.lock
+flock -x 9
+STATE=/run/karty-port-forward.state
+ipt() { iptables -w 5 "$@"; }
+
+ROWS=$(sudo -u postgres psql -X -q -At -F ' ' -v ON_ERROR_STOP=1 -d platform_db <<'SQL'
+SELECT f.protocol, f.external_port, host(s.tunnel_ip), f.internal_port
+FROM port_forwards f JOIN servers s ON s.id = f.server_id
+WHERE f.enabled AND (f.expires_at IS NULL OR f.expires_at > now()) AND s.state <> 'stopped'
+ORDER BY f.protocol, f.external_port;
+SQL
+)
+
+WANTED=""
+while read -r PROTO EXT IP INT; do
+  [[ -n $PROTO ]] || continue
+  if [[ ( $PROTO == tcp || $PROTO == udp )
+        && $EXT =~ ^[0-9]{5}$ && $EXT -ge 20000 && $EXT -le 21000
+        && $INT =~ ^[0-9]{1,5}$ && $INT -ge 1 && $INT -le 65535
+        && $IP =~ ^10\.143\.([0-9]{1,3})\.([0-9]{1,3})$
+        && ${BASH_REMATCH[1]} -ge 11 && ${BASH_REMATCH[1]} -le 254
+        && ${BASH_REMATCH[2]} -ge 2 && ${BASH_REMATCH[2]} -le 254 ]]; then
+    WANTED+="$PROTO $EXT $IP $INT"$'\n'
+  else
+    echo "Skipped a forward that is outside the allowed range: $PROTO $EXT $IP $INT" >&2
+  fi
+done <<< "$ROWS"
+
+# Our own chains, hooked once; ufw's rules are never edited.
+FRESH=0
+chain() { # table chain hook-chain hook-args...
+  local TABLE=$1 NAME=$2 HOOK=$3; shift 3
+  ipt -t "$TABLE" -S "$NAME" >/dev/null 2>&1 || { ipt -t "$TABLE" -N "$NAME"; FRESH=1; }
+  ipt -t "$TABLE" -C "$HOOK" "$@" -j "$NAME" 2>/dev/null || ipt -t "$TABLE" -I "$HOOK" 1 "$@" -j "$NAME"
+}
+chain nat KARTY_DNAT PREROUTING -m addrtype --dst-type LOCAL
+chain nat KARTY_SNAT POSTROUTING
+chain filter KARTY_FORWARD FORWARD
+
+# Nothing changed since the last run (the state file is lost at reboot, like the rules).
+OLD=""
+if [[ -f $STATE ]]; then OLD=$(cat "$STATE"; echo .); OLD=${OLD%.}; fi
+if [[ $FRESH -eq 0 && -f $STATE && $OLD == "$WANTED" ]]; then exit 0; fi
+
+ipt -t nat -F KARTY_DNAT
+ipt -t nat -F KARTY_SNAT
+ipt -t filter -F KARTY_FORWARD
+while read -r PROTO EXT IP INT; do
+  [[ -n $PROTO ]] || continue
+  ipt -t nat -A KARTY_DNAT -p "$PROTO" --dport "$EXT" -j DNAT --to-destination "$IP:$INT"
+  # The router answers through the tunnel only when the request seems to come from the VPS.
+  ipt -t nat -A KARTY_SNAT -p "$PROTO" -d "$IP" --dport "$INT" -m conntrack --ctstate DNAT -j MASQUERADE
+  ipt -t filter -A KARTY_FORWARD -p "$PROTO" -d "$IP" --dport "$INT" -m conntrack --ctstate DNAT -j ACCEPT
+  ipt -t filter -A KARTY_FORWARD -p "$PROTO" -s "$IP" --sport "$INT" -m conntrack --ctstate DNAT -j ACCEPT
+done <<< "$WANTED"
+
+# A closed forward also ends the connections that were opened through it.
+if command -v conntrack >/dev/null; then
+  while read -r PROTO EXT _; do
+    [[ -n $PROTO ]] || continue
+    grep -q "^$PROTO $EXT " <<< "$WANTED" || conntrack -D -p "$PROTO" --orig-port-dst "$EXT" >/dev/null 2>&1 || true
+  done <<< "$OLD"
+fi
+printf '%s' "$WANTED" > "$STATE"

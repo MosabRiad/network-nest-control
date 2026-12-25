@@ -9,6 +9,7 @@ import * as designs from "./designs.server";
 import * as network from "./subscribers.server";
 import * as networkBackup from "./network-backup.server";
 import { cleanTables as runCleaner } from "./cleaner.server";
+import * as forwards from "./forwards.server";
 import type {
   BackupResult,
   CleanResult,
@@ -17,6 +18,7 @@ import type {
   ImportResult,
   LogResult,
   DisconnectResult,
+  ForwardsResult,
   HostStatus,
   SaveResult,
   SignInResult,
@@ -450,7 +452,7 @@ export const getHostStatus = createServerFn({ method: "GET" }).handler(
       ram: 0,
       ramUsedBytes: 0,
       ramTotalBytes: 0,
-      services: { freeradius: true, accounting: true, tunnel: true, ipsec: true, database: true, web: true },
+      services: { freeradius: true, accounting: true, tunnel: true, ipsec: true, database: true, web: true, caddy: true },
     };
   },
 );
@@ -570,3 +572,39 @@ export const cleanTables = createServerFn({ method: "POST" })
     if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
     return runCleaner(data.task, data.days);
   });
+
+/** The administration's port forwards to routers behind the tunnel. */
+export const getForwards = createServerFn({ method: "GET" }).handler(
+  async (): Promise<ForwardsResult> => {
+    setResponseHeader("Cache-Control", "no-store");
+    if (!hasDatabase()) return { ok: false, error: NO_DATABASE };
+    return forwards.listForwards();
+  },
+);
+
+export const createForward = createServerFn({ method: "POST" })
+  .inputValidator((d) =>
+    z
+      .object({
+        serverId: id,
+        protocol: z.enum(["tcp", "udp"]),
+        externalPort: z.number().int().min(0).max(65535),
+        internalPort: z.number().int().min(1).max(65535),
+        autoMinutes: z.number().int().min(0).max(10080),
+      })
+      .parse(d),
+  )
+  .handler(({ data }) => (hasDatabase() ? forwards.createForward(data) : offline()));
+
+export const switchForward = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id, enabled: z.boolean() }).parse(d))
+  .handler(({ data }) => (hasDatabase() ? forwards.switchForward(data.id, data.enabled) : offline()));
+
+export const deleteForward = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ id }).parse(d))
+  .handler(({ data }) => (hasDatabase() ? forwards.deleteForward(data.id) : offline()));
+
+/** Restart of one VPS service, for the administration only; there is no stop. */
+export const restartService = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ unit: z.enum(["freeradius", "xl2tpd", "ipsec", "caddy"]) }).parse(d))
+  .handler(({ data }) => (hasDatabase() ? forwards.restartService(data.unit) : offline()));

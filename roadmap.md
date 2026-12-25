@@ -111,5 +111,13 @@
 - [x] Refresh tiers 5 s / 30 s / 60 s; lost sessions closed after 3 minutes (1 hour when never reported); repairs every 5 minutes; ended cards deleted daily (03:30 cron `karty-upkeep`). 178 tests pass with the two PostgreSQL test databases.
 - [x] Example link removed from the public page (the user had already edited that paragraph himself).
 - [ ] User runs git pull + install.sh (adds UPKEEP_TOKEN and the 03:30 cron) + update.sh on the VPS: no VPS access here.
-- [ ] Agreed, not built: admin port forwarding (Winbox, 20000-21000), safe service restart buttons, daily encrypted full backup to Telegram, fail2ban/SSH key hardening.
 - [ ] "PPPoE shows 0 while users are connected" needs the live router: accounting for PPPoE must reach FreeRADIUS; cannot be checked from here.
+
+## Port forwards, service restarts, card statistics page, Telegram backup, SSH protection (25 December 2026)
+- [x] Admin port forwards (20000-21000, auto or manual port, TCP/UDP, auto-close, copy address, on/off/delete) saved in `port_forwards` and applied by root's `karty-port-forward`; checked in a browser against PostgreSQL and with the helper's commands recorded.
+- [x] Restart-only buttons for FreeRADIUS, xl2tpd, IPsec and Caddy with confirmation and log entry (`karty-service-restart`).
+- [x] Card statistics moved from both home pages to their own page in the cards section of the sidebar.
+- [x] Daily backup is one archive of both databases and the server's configuration and keys, encrypted and sent to Telegram in parts after `karty-backup-setup`, with a warning on failure; encryption and sending tested with Telegram replaced by a recorder.
+- [x] fail2ban for SSH in install.sh; `karty-ssh-keys-only` and guide steps for key sign-in. 193 tests pass with the PostgreSQL test databases.
+- [ ] User runs git pull + install.sh + update.sh on the VPS, opens 20000-21000 in Hostinger's firewall if it is on, and runs `sudo karty-backup-setup`: no VPS access here, so real firewall rules, real restarts, fail2ban and a real Telegram upload were not exercised.
+- [ ] Telegram link for each network owner from his own panel: only the `manager_telegram` table is prepared.

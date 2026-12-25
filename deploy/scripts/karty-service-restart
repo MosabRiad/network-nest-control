@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Root-owned, narrow sudo boundary: restarts ONE of four services by a fixed name. It cannot
+# stop a service, and it knows nothing of PostgreSQL or the website itself.
+#   karty-service-restart <freeradius|xl2tpd|ipsec|caddy>
+set -euo pipefail
+[[ $EUID -eq 0 && $# -eq 1 ]] || { echo "Usage: karty-service-restart <freeradius|xl2tpd|ipsec|caddy>" >&2; exit 1; }
+case $1 in
+  freeradius) UNITS=(freeradius) ;;
+  xl2tpd)     UNITS=(xl2tpd) ;;
+  # The unit's name differs between Ubuntu releases.
+  ipsec)      UNITS=(strongswan-starter strongswan ipsec) ;;
+  caddy)      UNITS=(caddy) ;;
+  *) echo "Unknown service." >&2; exit 1 ;;
+esac
+UNIT=""
+for NAME in "${UNITS[@]}"; do
+  if systemctl cat "$NAME.service" >/dev/null 2>&1; then UNIT=$NAME; break; fi
+done
+[[ -n $UNIT ]] || { echo "The service is not installed." >&2; exit 1; }
+
+# A configuration that no longer loads would leave the service down: refuse before stopping it.
+if [[ $1 == freeradius ]]; then
+  freeradius -C >/dev/null 2>&1 || { echo "FreeRADIUS configuration does not load; not restarted." >&2; exit 1; }
+elif [[ $1 == caddy ]]; then
+  caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1 \
+    || { echo "Caddy configuration does not load; not restarted." >&2; exit 1; }
+  # The answer to this very request travels through Caddy: restart it a moment later.
+  systemd-run --quiet --collect --on-active=2s systemctl restart "$UNIT"
+  exit 0
+fi
+systemctl restart "$UNIT"
+sleep 1
+systemctl is-active --quiet "$UNIT" || { echo "$UNIT did not come back." >&2; exit 1; }

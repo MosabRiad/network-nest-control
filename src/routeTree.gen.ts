@@ -13,11 +13,13 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as BackupRouteImport } from './routes/backup'
 import { Route as CardCheckRouteImport } from './routes/card-check'
+import { Route as CardStatsRouteImport } from './routes/card-stats'
 import { Route as CardsRouteImport } from './routes/cards'
 import { Route as CleanerRouteImport } from './routes/cleaner'
 import { Route as CustomersRouteImport } from './routes/customers'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as DesignsRouteImport } from './routes/designs'
+import { Route as ForwardsRouteImport } from './routes/forwards'
 import { Route as LicenseRouteImport } from './routes/license'
 import { Route as LogRouteImport } from './routes/log'
 import { Route as LoginRouteImport } from './routes/login'
@@ -57,6 +59,11 @@ const CardCheckRoute = CardCheckRouteImport.update({
   path: '/card-check',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CardStatsRoute = CardStatsRouteImport.update({
+  id: '/card-stats',
+  path: '/card-stats',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CardsRoute = CardsRouteImport.update({
   id: '/cards',
   path: '/cards',
@@ -80,6 +87,11 @@ const DashboardRoute = DashboardRouteImport.update({
 const DesignsRoute = DesignsRouteImport.update({
   id: '/designs',
   path: '/designs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForwardsRoute = ForwardsRouteImport.update({
+  id: '/forwards',
+  path: '/forwards',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LicenseRoute = LicenseRouteImport.update({
@@ -178,11 +190,13 @@ export interface FileRoutesByFullPath {
   '/activity': typeof ActivityRoute
   '/backup': typeof BackupRoute
   '/card-check': typeof CardCheckRoute
+  '/card-stats': typeof CardStatsRoute
   '/cards': typeof CardsRoute
   '/cleaner': typeof CleanerRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/designs': typeof DesignsRoute
+  '/forwards': typeof ForwardsRoute
   '/license': typeof LicenseRoute
   '/log': typeof LogRoute
   '/login': typeof LoginRoute
@@ -207,11 +221,13 @@ export interface FileRoutesByTo {
   '/activity': typeof ActivityRoute
   '/backup': typeof BackupRoute
   '/card-check': typeof CardCheckRoute
+  '/card-stats': typeof CardStatsRoute
   '/cards': typeof CardsRoute
   '/cleaner': typeof CleanerRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/designs': typeof DesignsRoute
+  '/forwards': typeof ForwardsRoute
   '/license': typeof LicenseRoute
   '/log': typeof LogRoute
   '/login': typeof LoginRoute
@@ -237,11 +253,13 @@ export interface FileRoutesById {
   '/activity': typeof ActivityRoute
   '/backup': typeof BackupRoute
   '/card-check': typeof CardCheckRoute
+  '/card-stats': typeof CardStatsRoute
   '/cards': typeof CardsRoute
   '/cleaner': typeof CleanerRoute
   '/customers': typeof CustomersRoute
   '/dashboard': typeof DashboardRoute
   '/designs': typeof DesignsRoute
+  '/forwards': typeof ForwardsRoute
   '/license': typeof LicenseRoute
   '/log': typeof LogRoute
   '/login': typeof LoginRoute
@@ -268,11 +286,13 @@ export interface FileRouteTypes {
     | '/activity'
     | '/backup'
     | '/card-check'
+    | '/card-stats'
     | '/cards'
     | '/cleaner'
     | '/customers'
     | '/dashboard'
     | '/designs'
+    | '/forwards'
     | '/license'
     | '/log'
     | '/login'
@@ -297,11 +317,13 @@ export interface FileRouteTypes {
     | '/activity'
     | '/backup'
     | '/card-check'
+    | '/card-stats'
     | '/cards'
     | '/cleaner'
     | '/customers'
     | '/dashboard'
     | '/designs'
+    | '/forwards'
     | '/license'
     | '/log'
     | '/login'
@@ -326,11 +348,13 @@ export interface FileRouteTypes {
     | '/activity'
     | '/backup'
     | '/card-check'
+    | '/card-stats'
     | '/cards'
     | '/cleaner'
     | '/customers'
     | '/dashboard'
     | '/designs'
+    | '/forwards'
     | '/license'
     | '/log'
     | '/login'
@@ -356,11 +380,13 @@ export interface RootRouteChildren {
   ActivityRoute: typeof ActivityRoute
   BackupRoute: typeof BackupRoute
   CardCheckRoute: typeof CardCheckRoute
+  CardStatsRoute: typeof CardStatsRoute
   CardsRoute: typeof CardsRoute
   CleanerRoute: typeof CleanerRoute
   CustomersRoute: typeof CustomersRoute
   DashboardRoute: typeof DashboardRoute
   DesignsRoute: typeof DesignsRoute
+  ForwardsRoute: typeof ForwardsRoute
   LicenseRoute: typeof LicenseRoute
   LogRoute: typeof LogRoute
   LoginRoute: typeof LoginRoute
@@ -411,6 +437,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CardCheckRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/card-stats': {
+      id: '/card-stats'
+      path: '/card-stats'
+      fullPath: '/card-stats'
+      preLoaderRoute: typeof CardStatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/cards': {
       id: '/cards'
       path: '/cards'
@@ -444,6 +477,13 @@ declare module '@tanstack/react-router' {
       path: '/designs'
       fullPath: '/designs'
       preLoaderRoute: typeof DesignsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forwards': {
+      id: '/forwards'
+      path: '/forwards'
+      fullPath: '/forwards'
+      preLoaderRoute: typeof ForwardsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/license': {
@@ -580,11 +620,13 @@ const rootRouteChildren: RootRouteChildren = {
   ActivityRoute: ActivityRoute,
   BackupRoute: BackupRoute,
   CardCheckRoute: CardCheckRoute,
+  CardStatsRoute: CardStatsRoute,
   CardsRoute: CardsRoute,
   CleanerRoute: CleanerRoute,
   CustomersRoute: CustomersRoute,
   DashboardRoute: DashboardRoute,
   DesignsRoute: DesignsRoute,
+  ForwardsRoute: ForwardsRoute,
   LicenseRoute: LicenseRoute,
   LogRoute: LogRoute,
   LoginRoute: LoginRoute,

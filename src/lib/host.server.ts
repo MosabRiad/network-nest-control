@@ -29,7 +29,7 @@ export async function readHostStatus(): Promise<HostStatus> {
     busy = previous.stat ? cpuUsage(previous.stat, stat) : null;
     previous = { stat, at: now, busy };
   }
-  const [disk, meminfo, freeradius, xl2tpd, ipsec, database, web] = await Promise.all([
+  const [disk, meminfo, freeradius, xl2tpd, ipsec, database, web, caddy] = await Promise.all([
     statfs("/"),
     readFile("/proc/meminfo", "utf8").catch(() => ""),
     active("freeradius"),
@@ -38,6 +38,7 @@ export async function readHostStatus(): Promise<HostStatus> {
     anyActive(["strongswan-starter", "strongswan", "ipsec"]),
     active("postgresql"),
     active("karty-web"),
+    active("caddy"),
   ]);
   // Linux keeps file cache in "free" memory's place; MemAvailable is what programs can still take.
   const memory = memoryReading(meminfo) ?? {
@@ -62,6 +63,6 @@ export async function readHostStatus(): Promise<HostStatus> {
     diskTotalBytes: diskTotal,
     uptimeSeconds: Math.floor(os.uptime()),
     // Accounting is part of the FreeRADIUS service.
-    services: { freeradius, accounting: freeradius, tunnel: xl2tpd, ipsec, database, web },
+    services: { freeradius, accounting: freeradius, tunnel: xl2tpd, ipsec, database, web, caddy },
   };
 }

@@ -1,17 +1,96 @@
 #!/usr/bin/env bash
-# Daily backup of both databases to /var/backups/karty, kept for 14 days.
-set -euo pipefail
+# Daily full backup (cron, 03:15), kept 14 days in /var/backups/karty:
+#   1) both databases as *.dump (as before);
+#   2) one archive of the two dumps plus everything a new VPS needs: /etc/karty (site keys,
+#      IPsec key), the tunnel, Caddy and FreeRADIUS configuration;
+#   3) when `karty-backup-setup` was run: the archive is encrypted and sent to a private
+#      Telegram chat, in parts under Telegram's 50 MB limit. Nothing unencrypted is ever sent.
+# A failure is written to the log and, when Telegram is set up, sent there as a warning.
+set -Eeuo pipefail
 umask 077
 
 DIR=/var/backups/karty
+CONF=/etc/karty/backup.env    # TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, root only
+PASS=/etc/karty/backup.pass   # the encryption password, root only
 STAMP=$(date +%F-%H%M)
+PART_SIZE=45M
 mkdir -p "$DIR"; chmod 700 "$DIR"
-NEXT=""
-trap '[[ -z "$NEXT" ]] || rm -f "$NEXT"' EXIT
+WORK=$(mktemp -d "$DIR/.work-XXXXXX")
+STEP="start"
+
+value() { [[ -f $CONF ]] && grep -E "^$1=" "$CONF" | tail -n 1 | cut -d= -f2- || true; }
+TOKEN=$(value TELEGRAM_BOT_TOKEN)
+CHAT=$(value TELEGRAM_CHAT_ID)
+
+# The bot token goes through a private file, never the process list.
+telegram() { # method, then curl form fields
+  local METHOD=$1; shift
+  printf 'url = "https://api.telegram.org/bot%s/%s"\n' "$TOKEN" "$METHOD" > "$WORK/curl.conf"
+  local ANSWER
+  ANSWER=$(curl --silent --show-error --max-time 900 --retry 2 -K "$WORK/curl.conf" "$@")
+  [[ $ANSWER == *'"ok":true'* ]]
+}
+send_file() { # chat, file, caption  (also the way a network's own chat will get its file later)
+  telegram sendDocument -F "chat_id=$1" -F "document=@$2" -F "caption=$3"
+}
+failed() {
+  trap - ERR
+  echo "$(date '+%F %T') backup FAILED at: $STEP" >&2
+  if [[ -n $TOKEN && -n $CHAT ]]; then
+    telegram sendMessage -F "chat_id=$CHAT" \
+      -F "text=⚠️ كرتي اونلاين: فشل النسخ الاحتياطي ($STAMP) عند: $STEP. راجع /var/log/karty-backup.log على الخادم." || true
+  fi
+  exit 1
+}
+trap failed ERR
+trap 'rm -rf "$WORK"' EXIT
+
+STEP="database dumps"
 for DB in platform_db radius_db; do
-  NEXT=$(mktemp "$DIR/.$DB-$STAMP.XXXXXX")
-  sudo -u postgres pg_dump -Fc "$DB" > "$NEXT"
-  mv "$NEXT" "$DIR/$DB-$STAMP.dump"
-  NEXT=""
+  sudo -u postgres pg_dump -Fc "$DB" > "$WORK/$DB-$STAMP.dump"
+  mv "$WORK/$DB-$STAMP.dump" "$DIR/$DB-$STAMP.dump"
 done
-find "$DIR" -name '*.dump' -mtime +14 -delete
+
+STEP="full archive"
+# The encryption password itself stays out: it must live somewhere other than the backup.
+FILES=()
+for ITEM in etc/karty etc/ipsec.conf etc/ipsec.secrets etc/ppp/chap-secrets etc/ppp/options.xl2tpd \
+            etc/xl2tpd/xl2tpd.conf etc/caddy etc/freeradius etc/accel-ppp.conf \
+            etc/systemd/system/karty-web.service; do
+  if [[ -e /$ITEM ]]; then FILES+=("$ITEM"); fi
+done
+FULL="$WORK/karty-full-$STAMP.tar.gz"
+tar -czf "$FULL" --exclude=etc/karty/backup.pass --exclude='etc/karty/*.lock' \
+  -C "$DIR" "platform_db-$STAMP.dump" "radius_db-$STAMP.dump" -C / "${FILES[@]}"
+
+if [[ ! -s $PASS ]]; then
+  mv "$FULL" "$DIR/karty-full-$STAMP.tar.gz"
+  echo "$(date '+%F %T') backup kept on this server only: run karty-backup-setup to encrypt it and send it to Telegram."
+else
+  STEP="encryption"
+  ENC="$DIR/karty-full-$STAMP.tar.gz.enc"
+  openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass "file:$PASS" -in "$FULL" -out "$WORK/full.enc"
+  mv "$WORK/full.enc" "$ENC"
+  rm -f "$FULL"
+  if [[ -n $TOKEN && -n $CHAT ]]; then
+    STEP="sending to Telegram"
+    split -b "$PART_SIZE" -d -a 2 "$ENC" "$WORK/$(basename "$ENC").part"
+    PARTS=("$WORK/$(basename "$ENC")".part*)
+    COUNT=${#PARTS[@]}
+    N=0
+    for PART in "${PARTS[@]}"; do
+      N=$((N + 1))
+      if [[ $COUNT -eq 1 ]]; then
+        mv "$PART" "$WORK/$(basename "$ENC")"; PART="$WORK/$(basename "$ENC")"
+      fi
+      send_file "$CHAT" "$PART" "كرتي اونلاين — نسخة كاملة مشفّرة $STAMP (جزء $N من $COUNT)"
+      rm -f "$PART"
+    done
+    echo "$(date '+%F %T') backup sent to Telegram in $COUNT part(s)."
+  else
+    echo "$(date '+%F %T') backup encrypted and kept on this server; Telegram is not set up."
+  fi
+fi
+
+STEP="removing old backups"
+find "$DIR" -maxdepth 1 -type f \( -name '*.dump' -o -name 'karty-full-*' \) -mtime +14 -delete

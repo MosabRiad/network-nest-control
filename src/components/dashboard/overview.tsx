@@ -1,4 +1,4 @@
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowUpLeft,
@@ -11,7 +11,6 @@ import {
   Wifi,
 } from "lucide-react";
 import {
-  CardInsights,
   HostResources,
   LatestSubscribers,
   NewSubscribersChart,
@@ -35,8 +34,6 @@ const n = (value: number) => value.toLocaleString("en-US");
 
 export function Overview() {
   const { managers, plans, servers, subscribers, cards, packages } = useDemo();
-  const search = useSearch({ from: "/dashboard" });
-  const navigate = useNavigate({ from: "/dashboard" });
   const today = isoToday();
   const summaries = managers.map((m) => ({
     manager: m,
@@ -120,11 +117,6 @@ export function Overview() {
           </ul>
         </section>
       )}
-      <CardInsights
-        cards={cards}
-        search={search}
-        onSearch={(next) => void navigate({ to: ".", search: next, replace: true, resetScroll: false })}
-      />
       <div className="insight-columns">
         <NewSubscribersChart list={permanent} />
         <LatestSubscribers list={permanent} packages={packages} />

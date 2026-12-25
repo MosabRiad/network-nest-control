@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Turns off password sign-in to this server over SSH, leaving keys only. It refuses unless a
+# key is already installed, and checks the configuration before it reloads SSH.
+#   sudo karty-ssh-keys-only
+# Keep your current window open and try a second one before you close it.
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+FOUND=0
+for HOME_DIR in /root "$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)"; do
+  if [[ -s $HOME_DIR/.ssh/authorized_keys ]] && grep -qE '^(ssh-|ecdsa-|sk-)' "$HOME_DIR/.ssh/authorized_keys"; then
+    FOUND=1
+  fi
+done
+[[ $FOUND -eq 1 ]] || {
+  echo "No SSH key is installed for root or your account. Add one first (see deploy/README.md)," >&2
+  echo "or you would lock yourself out. Nothing was changed." >&2
+  exit 1
+}
+read -rp "Did you already sign in with your key in another window? Type YES to continue: " ANSWER
+[[ $ANSWER == YES ]] || { echo "Nothing was changed."; exit 1; }
+# The first file that sets an option wins, so this one sorts before the hosting company's.
+FILE=/etc/ssh/sshd_config.d/00-karty-keys.conf
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin prohibit-password\n' > "$FILE"
+chmod 644 "$FILE"
+if ! sshd -t; then rm -f "$FILE"; echo "SSH refused the setting; nothing was changed." >&2; exit 1; fi
+systemctl reload ssh 2>/dev/null || systemctl reload sshd
+if sshd -T 2>/dev/null | grep -qi '^passwordauthentication no'; then
+  echo "Done: SSH now accepts keys only. To undo: sudo rm $FILE && sudo systemctl reload ssh"
+else
+  echo "Saved, but SSH still reports password sign-in as allowed: check /etc/ssh/sshd_config." >&2
+  exit 1
+fi

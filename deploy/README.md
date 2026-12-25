@@ -168,7 +168,7 @@ sudo -u postgres psql -d radius_db -c "select username, attribute, op, value fro
 
 ## 8. دخول الإدارة إلى الراوترات من خارج الشبكة
 
-لا يُفتح أي منفذ Winbox على الإنترنت. أنشئ لنفسك حساب نفق بعنوان الإدارة `10.143.0.10`:
+الطريقة الأأمن هي نفق خاص بالإدارة (للدخول السريع ببورت مؤقت انظر «توجيه البورتات» في آخر الدليل). أنشئ لنفسك حساب نفق بعنوان الإدارة `10.143.0.10`:
 
 ```bash
 PASS=$(head -c 1024 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 24)
@@ -205,7 +205,7 @@ sudo ufw allow 4443/tcp
   ```bash
   cd /opt/karty && sudo -u karty git pull && sudo bash deploy/update.sh
   ```
-- نسخة يومية للقاعدتين الساعة 03:15 في `/var/backups/karty` (تُحفظ 14 يوماً). نسخة فورية: `sudo karty-backup`.
+- نسخة يومية الساعة 03:15 في `/var/backups/karty` (تُحفظ 14 يوماً): القاعدتان، وملف كامل معهما إعدادات الخادم والمفاتيح، يُشفَّر ويُرسل إلى تيليجرام بعد `sudo karty-backup-setup` (القسم الأخير). نسخة فورية: `sudo karty-backup`.
 - مهمة يومية الساعة 03:30 (`karty-upkeep`) تحذف الكروت المنتهية حسب إعداد كل شبكة وتصلح الحسابات القديمة، حتى لو لم يفتح أحد اللوحة. `install.sh` يضيف رمزها `UPKEEP_TOKEN` إلى `/etc/karty/karty.env` ويجدولها؛ تشغيل فوري: `sudo karty-upkeep`.
 - استرجاع: `sudo -u postgres pg_restore -c -d platform_db /var/backups/karty/platform_db-<التاريخ>.dump`.
 
@@ -231,7 +231,7 @@ sudo ufw allow 4443/tcp
 | `systemd/karty-web.service` | تشغيل الموقع كخدمة دائمة |
 | `db/platform_schema.sql` | جداول `platform_db` |
 | `vpn/` | إعدادات L2TP/IPsec و SSTP |
-| `scripts/karty-*` | أوامر حساب الإدارة، إضافة/حذف الراوترات والدومينات الفرعية، والنسخ الاحتياطي |
+| `scripts/karty-*` | أوامر حساب الإدارة، إضافة/حذف الراوترات والدومينات الفرعية، النسخ الاحتياطي وإعداده، توجيه البورتات، إعادة تشغيل الخدمات، وقفل SSH على المفاتيح |
 
 ## 12. تحديث إصلاحات النفق والمراقبة والجلسة
 
@@ -314,3 +314,53 @@ sudo bash deploy/update.sh    # يبني اللوحة؛ عند أول فتح ل�
 ```
 
 إلى أن يُنفَّذ الأمران معاً يبقى الاسم فريداً على مستوى المنصة كلها كما كان، ولا ينقطع دخول أي مشترك. للتحقق: `sudo -u postgres psql -d radius_db -c "select * from karty_meta"` يجب أن يعرض `radius` و`names` بالقيمة `scoped`.
+
+## توجيه البورتات، إعادة تشغيل الخدمات، النسخ إلى تيليجرام وحماية SSH
+
+بعد `git pull` شغّل `sudo bash deploy/install.sh` ثم `sudo bash deploy/update.sh` (الأول يضيف الجدول والأوامر الجديدة و`fail2ban`).
+
+### توجيه البورتات (للإدارة فقط)
+
+من لوحة الإدارة ← «توجيه البورتات»: اختر السيرفر والبروتوكول والبورت الداخلي (Winbox = `8291`)، فيظهر عنوان مثل `vpn.karty.tech:20450` تدخل به من أي مكان.
+
+- البورت الخارجي دائماً بين `20000` و`21000`. إن كان جدار هوستنجر (hPanel ← VPS ← Firewall) مفعّلاً فافتح هذا النطاق فيه مرة واحدة لـ TCP و UDP. جدار الخادم نفسه (`ufw`) لا يحتاج أي تعديل.
+- الراوتر يرى الدخول قادماً من عنوان الخادم `10.143.0.1`، فيكفي أن يقبله Winbox: `/ip service set winbox address=10.143.0.0/24`.
+- الأمر `karty-port-forward apply` (يعمل بصلاحية root) يقرأ التوجيهات من `platform_db` ويتحقق منها مرة ثانية، فلا يستطيع الموقع فتح بورت خارج النطاق أو إلى عنوان غير راوتر. يعمل بعد كل تغيير ومرة كل دقيقة: يغلق التوجيه الذي انتهت مدته ويعيد القواعد بعد إعادة تشغيل الخادم.
+- البورت المفتوح يصله أي أحد على الإنترنت: استعمل الإغلاق التلقائي وكلمة مرور قوية للراوتر. نفق الإدارة (القسم 8) يبقى الطريقة الأأمن.
+- استعادة نسخة JSON من اللوحة تحذف التوجيهات مع السيرفرات؛ أعد فتحها بعدها.
+
+### إعادة تشغيل الخدمات
+
+في «المراقبة والخدمات» زر «إعادة تشغيل» لـ FreeRADIUS و xl2tpd و IPsec و Caddy فقط، بتأكيد، ويُسجَّل في سجل العمليات. لا يوجد إيقاف، ولا يمس PostgreSQL أو الموقع. الأمر `karty-service-restart` يرفض إعادة تشغيل FreeRADIUS أو Caddy إن كانت إعداداتهما لا تُحمَّل، حتى لا تبقى الخدمة متوقفة.
+
+### النسخة اليومية الكاملة المشفّرة إلى تيليجرام
+
+النسخة اليومية (03:15) صارت ملفاً واحداً فيه القاعدتان و`/etc/karty` (مفاتيح الموقع ومفتاح IPsec) وإعدادات النفق و Caddy و FreeRADIUS. لتشفيرها وإرسالها:
+
+1. في تيليجرام افتح `@BotFather` وأرسل `/newbot` وخذ رمز البوت، ثم أرسل أي رسالة إلى بوتك الجديد.
+2. اعرف رقم محادثتك من `@userinfobot`.
+3. على الخادم: `sudo karty-backup-setup` واكتب الرمز والرقم وكلمة سر التشفير (12 حرفاً فأكثر). **لا تكتب هذه القيم في أي دردشة أو موقع**، واحفظ كلمة السر خارج الخادم وخارج تيليجرام: بدونها لا تُفتح أي نسخة.
+4. جرّب: `sudo karty-backup`. يصلك الملف في تيليجرام (يُقسَّم تلقائياً إلى أجزاء تحت 50 ميجابايت). عند أي خطأ تصلك رسالة تحذير ويُكتب في `/var/log/karty-backup.log`.
+
+القيم تُحفظ في `/etc/karty/backup.env` و`/etc/karty/backup.pass` ولا يقرؤها إلا root. قبل تشغيل `karty-backup-setup` تبقى النسخة على الخادم فقط ولا يُرسل شيء.
+
+فتح نسخة على خادم جديد (بعد `install.sh`):
+
+```bash
+cat karty-full-*.enc.part* > karty-full.enc        # فقط إن وصلت النسخة أجزاءً
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in karty-full.enc | tar -xz -C /root/restore
+sudo -u postgres pg_restore -c -d platform_db /root/restore/platform_db-*.dump
+sudo -u postgres pg_restore -c -d radius_db /root/restore/radius_db-*.dump
+```
+
+ثم انسخ من `/root/restore/etc/` ما تحتاجه (`karty/karty.env`، `karty/ipsec-psk`، `ppp/chap-secrets`، `caddy/networks`) إلى مكانه، وعدّل كلمتي مرور القاعدتين في `karty.env` إن اختلفتا، وشغّل `install.sh` ثم `update.sh`.
+
+جدول `manager_telegram` مجهّز لربط تيليجرام لكل صاحب شبكة لاحقاً؛ لا يستخدمه شيء الآن.
+
+### حماية SSH
+
+- `install.sh` يثبّت `fail2ban`: خمس محاولات دخول خاطئة خلال عشر دقائق تحظر العنوان ساعة، وتطول المدة مع التكرار. الحالة: `sudo fail2ban-client status sshd`. فك حظر عنوان: `sudo fail2ban-client set sshd unbanip <العنوان>`.
+- الدخول بمفتاح بدل كلمة المرور:
+  1. على جهازك: `ssh-keygen -t ed25519` ثم `ssh-copy-id root@191.45.12.60` (أو أضف المفتاح العام من hPanel ← VPS ← SSH keys).
+  2. جرّب الدخول بالمفتاح في نافذة ثانية.
+  3. على الخادم: `sudo karty-ssh-keys-only`. يرفض العمل إن لم يجد مفتاحاً مثبتاً، حتى لا تُقفل على نفسك. للتراجع: `sudo rm /etc/ssh/sshd_config.d/00-karty-keys.conf && sudo systemctl reload ssh`.

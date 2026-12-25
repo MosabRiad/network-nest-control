@@ -411,7 +411,14 @@ export const demoSettings: PlatformSettings = {
   sessionLogDays: 90,
 };
 
-export type ServiceKey = "freeradius" | "accounting" | "tunnel" | "ipsec" | "database" | "web";
+export type ServiceKey =
+  | "freeradius"
+  | "accounting"
+  | "tunnel"
+  | "ipsec"
+  | "database"
+  | "web"
+  | "caddy";
 export const SERVICE_KEYS: ServiceKey[] = [
   "freeradius",
   "accounting",
@@ -419,6 +426,7 @@ export const SERVICE_KEYS: ServiceKey[] = [
   "ipsec",
   "database",
   "web",
+  "caddy",
 ];
 
 export const serviceInfo: Record<ServiceKey, { name: string; detail: string }> = {
@@ -428,6 +436,7 @@ export const serviceInfo: Record<ServiceKey, { name: string; detail: string }> =
   ipsec: { name: "تشفير IPsec", detail: "يشفّر نفق كل راوتر (strongSwan)" },
   database: { name: "قاعدة البيانات", detail: "PostgreSQL: سجلات المنصة والريديس" },
   web: { name: "واجهة المنصة", detail: "الموقع ولوحات التحكم (karty-web)" },
+  caddy: { name: "خادم الويب Caddy", detail: "يستقبل الزوار ويجدّد شهادات HTTPS" },
 };
 
 /** Demo readings of the VPS itself. */

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { BellRing, Gauge, RadioTower, Server, ShieldCheck, Ticket, UserCog, Users } from "lucide-react";
-import { CardInsights, HostSummary, LatestSubscribers, SubscriberTiles } from "./insights";
+import { HostSummary, LatestSubscribers, SubscriberTiles } from "./insights";
 import {
   daysLeft,
   dashboardFigures,
@@ -19,8 +19,6 @@ const n = (value: number) => value.toLocaleString("en-US");
 /** On a network's own address the page is fixed to that network. */
 export function CustomerPage() {
   const { managers, plans, servers, subscribers, cards, packages, session } = useDemo();
-  const search = useSearch({ from: "/customers" });
-  const navigate = useNavigate({ from: "/customers" });
   const networkLabel = session.user?.role === "manager" ? session.user.subdomain : session.label;
   const [picked, setPicked] = useState(String(managers[0]?.id ?? ""));
   const manager = networkLabel
@@ -150,11 +148,6 @@ export function CustomerPage() {
         </p>
       )}
       <SubscriberTiles list={ownSubscribers} cards={ownCards} />
-      <CardInsights
-        cards={ownCards}
-        search={search}
-        onSearch={(next) => void navigate({ to: ".", search: next, replace: true, resetScroll: false })}
-      />
       <HostSummary />
       <div className="dash-columns">
         <LatestSubscribers list={ownSubscribers} packages={packages} />

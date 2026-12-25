@@ -2,17 +2,25 @@ import { Cpu, HardDrive, MemoryStick, Network, Play, Power, RotateCw, Square } f
 import { useState } from "react";
 import { SERVICE_KEYS, serviceInfo, type ServiceKey } from "./data";
 import { useHost } from "./host";
-import { isoToday, isoNow, managerSummary, monitoringState, momentLabel, expiryLabel, type Subscriber } from "./rules";
+import { isoToday, isoNow, managerSummary, monitoringState, momentLabel, expiryLabel, RESTART_NOTE, type RestartUnit, type Subscriber } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo } from "./store";
 import { confirmAction } from "./confirm-action";
 import { Badge, Kpi, Meter, PingValue, RadiusBadge } from "./ui";
 
 const serviceKeys = SERVICE_KEYS;
+/** The service behind each card that may be restarted; the database and the site itself never. */
+const RESTART_OF: Partial<Record<ServiceKey, RestartUnit>> = {
+  freeradius: "freeradius",
+  tunnel: "xl2tpd",
+  ipsec: "ipsec",
+  caddy: "caddy",
+};
 
 export function MonitorPage() {
-  const { services, setService, managers, plans, servers, subscribers, cards, settings, updateManager } =
+  const { services, setService, managers, plans, servers, subscribers, cards, settings, updateManager, restartService } =
     useDemo();
+  const [outcome, setOutcome] = useState<{ key: ServiceKey; error: string } | null>(null);
   const [restarted, setRestarted] = useState<ServiceKey | null>(null);
   const host = useHost(true);
   const today = isoToday();
@@ -40,9 +48,39 @@ export function MonitorPage() {
               <p>{serviceInfo[key].detail}</p>
               {host.services && (
                 <p className="date-cell" style={{ whiteSpace: "normal" }}>
-                  الحالة مقروءة من الخادم مباشرة. التشغيل والإيقاف من طرفية الخادم.
+                  الحالة مقروءة من الخادم مباشرة.
                 </p>
               )}
+              {host.services && RESTART_OF[key] && (
+                <div className="button-row">
+                  <button
+                    type="button"
+                    className="secondary-button small-button"
+                    aria-label={`إعادة تشغيل ${serviceInfo[key].name}`}
+                    onClick={() => {
+                      const unit = RESTART_OF[key];
+                      if (!unit) return;
+                      confirmAction(`إعادة تشغيل ${serviceInfo[key].name}`, RESTART_NOTE[unit], async () => {
+                        const result = await restartService(unit);
+                        setOutcome({ key, error: result.ok ? "" : result.error });
+                      });
+                    }}
+                  >
+                    <RotateCw size={14} />
+                    إعادة تشغيل
+                  </button>
+                </div>
+              )}
+              {outcome?.key === key &&
+                (outcome.error ? (
+                  <p className="form-error" role="alert">
+                    {outcome.error}
+                  </p>
+                ) : (
+                  <p className="form-success" role="status">
+                    {key === "caddy" ? "يُعاد تشغيله خلال ثوانٍ." : "تمت إعادة التشغيل والخدمة تعمل."}
+                  </p>
+                ))}
               {!host.services && (
                 <div className="button-row">
                   <button

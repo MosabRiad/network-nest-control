@@ -5,6 +5,7 @@ import type {
   Credentials,
   DeletedServer,
   LogEntry,
+  PortForward,
   Manager,
   Package,
   Plan,
@@ -55,6 +56,7 @@ export type BackupResult = { ok: true; json: string } | { ok: false; error: stri
 export type LogResult = { ok: true; entries: LogEntry[] } | { ok: false; error: string };
 /** `deleted` is how many rows one cleaning task removed. */
 export type CleanResult = { ok: true; deleted: number } | { ok: false; error: string };
+export type ForwardsResult = { ok: true; forwards: PortForward[] } | { ok: false; error: string };
 export type SaveResult = { ok: true } | { ok: false; error: string };
 export type SignInResult = { ok: true; role: SessionUser["role"] } | { ok: false; error: string };
 
@@ -65,6 +67,7 @@ export type ServiceState = {
   ipsec: boolean;
   database: boolean;
   web: boolean;
+  caddy: boolean;
 };
 /** Readings of the VPS itself. Percentages are whole numbers from 0 to 100. */
 export type HostStatus = {

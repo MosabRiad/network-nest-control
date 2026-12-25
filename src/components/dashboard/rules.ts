@@ -192,7 +192,7 @@ export type SessionUser =
 export type AppPath = "/" | "/login" | "/dashboard" | "/customers";
 
 /** Pages only the administration opens, besides the ones a manager shares. */
-export const ADMIN_PATHS = ["/backup", "/log", "/cleaner"] as const;
+export const ADMIN_PATHS = ["/backup", "/log", "/cleaner", "/forwards"] as const;
 
 const PUBLIC_PATHS = ["/", "/login", "/usage"];
 /** Pages of a network's own panel. */
@@ -205,6 +205,7 @@ const MANAGER_PATHS = [
   "/settings",
   "/designs",
   "/card-check",
+  "/card-stats",
   "/print",
   "/subscriber",
   "/activity",
@@ -1935,6 +1936,11 @@ export const ACTION_LABEL: Record<string, string> = {
   network_backup_exported: "تنزيل نسخة احتياطية للشبكة",
   network_backup_restored: "استعادة نسخة احتياطية للشبكة",
   tables_cleaned: "تنظيف الجداول",
+  forward_saved: "إضافة توجيه بورت",
+  forward_on: "تشغيل توجيه بورت",
+  forward_off: "إيقاف توجيه بورت",
+  forward_deleted: "حذف توجيه بورت",
+  service_restarted: "إعادة تشغيل خدمة",
   names_scoped: "فصل أسماء المستخدمين لكل شبكة",
   usage_failed: "محاولة خاطئة في صفحة الاستهلاك",
 };
@@ -2518,3 +2524,85 @@ export function cpuUsage(before: string, after: string): number | null {
  */
 export const sessionsCleanable = (account: { timeMinutes: number; startedAt: string | null }) =>
   account.timeMinutes === 0 && account.startedAt !== null;
+
+// Port forwards of the administration (Winbox from outside) and service restarts.
+export const FORWARD_PORT_MIN = 20000;
+export const FORWARD_PORT_MAX = 21000;
+export type ForwardProtocol = "tcp" | "udp";
+export type PortForward = {
+  id: number;
+  serverId: number;
+  protocol: ForwardProtocol;
+  /** The port opened on the VPS's public address. */
+  externalPort: number;
+  /** The router's own port behind the tunnel (Winbox is 8291). */
+  internalPort: number;
+  enabled: boolean;
+  /** Minutes a switched-on forward stays open, 0 until switched off by hand. */
+  autoMinutes: number;
+  /** UTC second it closes by itself (2026-12-25T21:30:00), null when it has none. */
+  expiresAt: string | null;
+};
+export type ForwardDraft = Pick<PortForward, "serverId" | "protocol" | "internalPort" | "autoMinutes"> & {
+  /** 0 lets the server draw a free port. */
+  externalPort: number;
+};
+export const FORWARD_DURATIONS = [
+  { minutes: 60, label: "ساعة واحدة" },
+  { minutes: 240, label: "4 ساعات" },
+  { minutes: 1440, label: "24 ساعة" },
+  { minutes: 0, label: "بلا إغلاق تلقائي" },
+] as const;
+
+const wholePort = (value: number, min: number, max: number) =>
+  Number.isInteger(value) && value >= min && value <= max;
+
+/** Why a forward cannot be saved, or null. `taken` are the forwards that already exist. */
+export function forwardProblem(draft: ForwardDraft, taken: PortForward[]): string | null {
+  if (draft.externalPort !== 0 && !wholePort(draft.externalPort, FORWARD_PORT_MIN, FORWARD_PORT_MAX)) {
+    return `البورت الخارجي بين ${FORWARD_PORT_MIN} و${FORWARD_PORT_MAX}.`;
+  }
+  if (!wholePort(draft.internalPort, 1, 65535)) return "البورت الداخلي بين 1 و65535.";
+  if (!wholePort(draft.autoMinutes, 0, 7 * 1440)) return "مدة الإغلاق التلقائي حتى 7 أيام.";
+  if (taken.some((f) => f.protocol === draft.protocol && f.externalPort === draft.externalPort)) {
+    return "هذا البورت الخارجي مستخدم لتوجيه آخر.";
+  }
+  return null;
+}
+
+/** A free port of the range for this protocol, null when every port is taken. */
+export function pickForwardPort(
+  protocol: ForwardProtocol,
+  taken: PortForward[],
+  random: () => number = Math.random,
+): number | null {
+  const used = new Set(taken.filter((f) => f.protocol === protocol).map((f) => f.externalPort));
+  const free: number[] = [];
+  for (let port = FORWARD_PORT_MIN; port <= FORWARD_PORT_MAX; port += 1) if (!used.has(port)) free.push(port);
+  return free[Math.min(free.length - 1, Math.floor(random() * free.length))] ?? null;
+}
+
+/** When a forward switched on now closes by itself. */
+export const forwardExpiry = (autoMinutes: number, now: number): string | null =>
+  autoMinutes > 0 ? new Date(now + autoMinutes * 60_000).toISOString().slice(0, 19) : null;
+
+export type ForwardState = "open" | "off" | "expired";
+export function forwardState(forward: Pick<PortForward, "enabled" | "expiresAt">, now: number): ForwardState {
+  if (!forward.enabled) return "off";
+  return forward.expiresAt !== null && Date.parse(`${forward.expiresAt}Z`) <= now ? "expired" : "open";
+}
+export const FORWARD_STATE_LABEL: Record<ForwardState, string> = {
+  open: "مفتوح",
+  off: "موقوف",
+  expired: "أُغلق تلقائياً",
+};
+
+/** Services the administration may restart from the panel, and never stop. */
+export const RESTART_UNITS = ["freeradius", "xl2tpd", "ipsec", "caddy"] as const;
+export type RestartUnit = (typeof RESTART_UNITS)[number];
+export const RESTART_NOTE: Record<RestartUnit, string> = {
+  freeradius: "يتوقف قبول الدخول الجديد لثوانٍ؛ الجلسات المفتوحة تبقى.",
+  xl2tpd: "ينقطع نفق كل الراوترات لثوانٍ ثم يعود وحده.",
+  ipsec: "ينقطع نفق كل الراوترات لثوانٍ ثم يعود وحده.",
+  caddy: "يتوقف فتح الموقع واللوحات لثوانٍ، ثم حدّث الصفحة.",
+};

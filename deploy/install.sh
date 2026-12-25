@@ -13,7 +13,8 @@ echo "== 1/8 Packages =="
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y curl git ufw unzip postgresql caddy \
-  freeradius freeradius-postgresql freeradius-utils strongswan xl2tpd ppp iputils-ping
+  freeradius freeradius-postgresql freeradius-utils strongswan xl2tpd ppp iputils-ping \
+  iptables conntrack openssl fail2ban
 
 # Ubuntu virtual kernels omit the L2TP driver; install it only when missing.
 if ! modinfo l2tp_ppp >/dev/null 2>&1; then
@@ -95,16 +96,37 @@ if ! grep -q 'karty-l2tp' /etc/ufw/before.rules; then
   sed -i '0,/^COMMIT/s//# karty-l2tp\n-A ufw-before-input -p udp --dport 1701 -m policy --dir in --pol ipsec -j ACCEPT\nCOMMIT/' /etc/ufw/before.rules
 fi
 ufw --force enable
+# Port forwards of the panel (20000-21000) need no ufw rule: karty-port-forward keeps its own
+# chains, and only for the forwards that are switched on.
+
+echo "== SSH protection (fail2ban) =="
+# Five wrong sign-ins in ten minutes ban the address for an hour, longer each time it returns.
+cat > /etc/fail2ban/jail.d/karty.local <<'JAIL'
+[DEFAULT]
+ignoreip = 127.0.0.1/8 ::1 10.143.0.0/16
+bantime.increment = true
+
+[sshd]
+enabled = true
+backend = systemd
+maxretry = 5
+findtime = 10m
+bantime = 1h
+JAIL
+systemctl enable fail2ban
+systemctl restart fail2ban
 
 echo "== 7/8 Helper commands and daily backup =="
 install -m 755 "$HERE"/scripts/karty-* /usr/local/sbin/
 chown root:root /usr/local/sbin/karty-*
-printf 'karty ALL=(root) NOPASSWD: /usr/local/sbin/karty-router-state, /usr/local/sbin/karty-router-sync\n' > /etc/sudoers.d/karty-router-state
+printf 'karty ALL=(root) NOPASSWD: /usr/local/sbin/karty-router-state, /usr/local/sbin/karty-router-sync, /usr/local/sbin/karty-port-forward apply, /usr/local/sbin/karty-service-restart\n' > /etc/sudoers.d/karty-router-state
 chmod 440 /etc/sudoers.d/karty-router-state
 visudo -cf /etc/sudoers.d/karty-router-state
-printf '15 3 * * * root /usr/local/sbin/karty-backup\n' > /etc/cron.d/karty-backup
+printf '15 3 * * * root /usr/local/sbin/karty-backup >> /var/log/karty-backup.log 2>&1\n' > /etc/cron.d/karty-backup
 # After the backup: repairs and ended-card cleanup, whoever has the panel open.
 printf '30 3 * * * root /usr/local/sbin/karty-upkeep\n' > /etc/cron.d/karty-upkeep
+# Every minute: closes forwards whose time is up and puts the rules back after a reboot.
+printf '* * * * * root /usr/local/sbin/karty-port-forward apply >> /var/log/karty-port-forward.log 2>&1\n' > /etc/cron.d/karty-port-forward
 
 echo "== 8/8 Website service and Caddy =="
 install -m 644 "$HERE/systemd/karty-web.service" /etc/systemd/system/karty-web.service
@@ -119,6 +141,8 @@ Done. Next:
   1) Build and start the website:   sudo bash $HERE/update.sh
   2) Create the administration account: sudo karty-create-admin admin
   3) IPsec key for the panel settings: sudo cat /etc/karty/ipsec-psk
+  4) Encrypted daily backup to Telegram: sudo karty-backup-setup
+  5) SSH with keys only (after adding your key): sudo karty-ssh-keys-only
 MSG
 
 # Last, so a refusal is the final thing on screen: FreeRADIUS reads accounts, router groups

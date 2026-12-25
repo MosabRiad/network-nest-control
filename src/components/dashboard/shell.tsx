@@ -37,6 +37,8 @@ import {
   Wifi,
   X,
   type LucideIcon,
+  ChartNoAxesColumn,
+  Waypoints,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { bootQuery } from "@/lib/boot";
@@ -56,6 +58,8 @@ type PlainPath =
   | "/servers"
   | "/designs"
   | "/card-check"
+  | "/card-stats"
+  | "/forwards"
   | "/packages"
   | "/plans"
   | "/monitor"
@@ -195,6 +199,7 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
           label: "متصلو الكروت",
           icon: RadioTower,
         },
+        { to: "/card-stats", label: "إحصائيات البطاقات", icon: ChartNoAxesColumn },
         { to: "/card-check", label: "فحص البطاقة", icon: ScanSearch },
         { to: "/designs", label: "التصميمات", icon: Palette, permission: "designs" },
       ],
@@ -238,6 +243,7 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
             items: [
               { to: "/managers" as const, label: "المدراء", icon: UserCog, count: managers.length },
               { to: "/servers" as const, label: "السيرفرات", icon: Server, count: servers.length },
+              { to: "/forwards" as const, label: "توجيه البورتات", icon: Waypoints },
               { to: "/plans" as const, label: "الخطط والحدود", icon: Layers },
               { to: "/customers" as const, label: "لوحة صاحب الشبكة", icon: ShieldCheck },
             ],

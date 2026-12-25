@@ -271,3 +271,29 @@ CREATE UNIQUE INDEX IF NOT EXISTS managers_license_no_key ON managers (license_n
 -- holds it twice. FreeRADIUS tells them apart by the router that asks (karty_nas in radius_db).
 ALTER TABLE subscribers DROP CONSTRAINT IF EXISTS subscribers_username_key;
 CREATE UNIQUE INDEX IF NOT EXISTS subscribers_manager_username_key ON subscribers (manager_id, username);
+
+-- The administration's port forwards: a port on the VPS's public address that leads to one
+-- router's port behind the tunnel (Winbox from outside). Root's karty-port-forward reads the
+-- rows and checks them again before it writes any rule.
+CREATE TABLE IF NOT EXISTS port_forwards (
+  id             bigserial PRIMARY KEY,
+  server_id      bigint NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+  protocol       text NOT NULL CHECK (protocol IN ('tcp','udp')),
+  external_port  integer NOT NULL CHECK (external_port BETWEEN 20000 AND 21000),
+  internal_port  integer NOT NULL CHECK (internal_port BETWEEN 1 AND 65535),
+  enabled        boolean NOT NULL DEFAULT true,
+  auto_minutes   integer NOT NULL DEFAULT 0 CHECK (auto_minutes >= 0),  -- 0 = stays open
+  expires_at     timestamptz,                                         -- closes by itself then
+  created_by     text NOT NULL DEFAULT 'admin',
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (protocol, external_port)
+);
+
+-- Prepared for later: the Telegram chat a network's owner links for his own backups.
+-- Nothing reads or writes it yet.
+CREATE TABLE IF NOT EXISTS manager_telegram (
+  manager_id  bigint PRIMARY KEY REFERENCES managers(id) ON DELETE CASCADE,
+  chat_id     text NOT NULL,
+  backups     boolean NOT NULL DEFAULT false,
+  linked_at   timestamptz NOT NULL DEFAULT now()
+);

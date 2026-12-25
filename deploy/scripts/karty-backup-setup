@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Asks, on this server only, for the Telegram bot and the encryption password of the daily
+# backup, saves them readable by root alone, and sends a test message.
+#   sudo karty-backup-setup
+# Never type these values into a chat or a web page; an empty answer keeps the saved value.
+set -euo pipefail
+[[ $EUID -eq 0 ]] || { echo "Run with sudo." >&2; exit 1; }
+umask 077
+CONF=/etc/karty/backup.env
+PASS=/etc/karty/backup.pass
+value() { [[ -f $CONF ]] && grep -E "^$1=" "$CONF" | tail -n 1 | cut -d= -f2- || true; }
+TOKEN=$(value TELEGRAM_BOT_TOKEN)
+CHAT=$(value TELEGRAM_CHAT_ID)
+
+echo "1) In Telegram open @BotFather, send /newbot, and copy the token it gives."
+read -rsp "Bot token (hidden): " NEW; echo
+[[ -z $NEW ]] || TOKEN=$NEW
+[[ $TOKEN =~ ^[0-9]+:[A-Za-z0-9_-]{30,}$ ]] || { echo "That is not a bot token." >&2; exit 1; }
+
+echo "2) Send any message to your new bot, then send /start to @userinfobot to see your ID."
+read -rp "Your chat ID: " NEW
+[[ -z $NEW ]] || CHAT=$NEW
+[[ $CHAT =~ ^-?[0-9]+$ ]] || { echo "A chat ID is a number." >&2; exit 1; }
+
+echo "3) The password that encrypts every backup. Keep it OUTSIDE this server and Telegram:"
+echo "   without it no backup can be opened."
+read -rsp "Encryption password (12+ characters, hidden): " P1; echo
+if [[ -n $P1 ]]; then
+  [[ ${#P1} -ge 12 ]] || { echo "Use at least 12 characters." >&2; exit 1; }
+  read -rsp "Again: " P2; echo
+  [[ $P1 == "$P2" ]] || { echo "The two passwords differ." >&2; exit 1; }
+  printf '%s' "$P1" > "$PASS"
+fi
+[[ -s $PASS ]] || { echo "No encryption password is saved." >&2; exit 1; }
+
+printf 'TELEGRAM_BOT_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\n' "$TOKEN" "$CHAT" > "$CONF"
+chown root:root "$CONF" "$PASS"; chmod 600 "$CONF" "$PASS"
+
+CURL=$(mktemp); trap 'rm -f "$CURL"' EXIT
+printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" > "$CURL"
+ANSWER=$(curl --silent --show-error --max-time 30 -K "$CURL" -F "chat_id=$CHAT" \
+  -F "text=✅ كرتي اونلاين: تم ربط النسخ الاحتياطي اليومي بهذه المحادثة." || true)
+if [[ $ANSWER == *'"ok":true'* ]]; then
+  echo "Saved. A test message was sent. Send a first backup now with:  sudo karty-backup"
+else
+  echo "Saved, but Telegram refused the test message: check the token and that you messaged the bot first." >&2
+  exit 1
+fi

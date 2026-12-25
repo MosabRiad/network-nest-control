@@ -24,6 +24,11 @@ import {
   deleteSubscribers,
   disconnectSubscribers as disconnectSubscribersFn,
   cleanTables as cleanTablesFn,
+  createForward as createForwardFn,
+  deleteForward as deleteForwardFn,
+  getForwards,
+  restartService as restartServiceFn,
+  switchForward as switchForwardFn,
   exportBackup as exportBackupFn,
   exportNetworkBackup as exportNetworkBackupFn,
   restoreNetworkBackup as restoreNetworkBackupFn,
@@ -47,6 +52,7 @@ import type {
   CleanResult,
   CredentialsResult,
   DisconnectResult,
+  ForwardsResult,
   ImportResult,
   LogResult,
   SaveResult,
@@ -98,6 +104,12 @@ import {
   subscriberState,
   type BackupFile,
   type CleanTask,
+  forwardExpiry,
+  forwardProblem,
+  pickForwardPort,
+  type ForwardDraft,
+  type PortForward,
+  type RestartUnit,
   type BatchInput,
   type CardBatch,
   type CardDesign,
@@ -179,6 +191,9 @@ export type Session = {
   expired: boolean;
 };
 
+const UNREACHABLE = "تعذّر الاتصال بالخادم.";
+const NOT_SENT: SaveResult = { ok: false, error: "تعذّر الاتصال بالخادم، لم يُنفَّذ الطلب." };
+
 type DemoStore = {
   session: Session;
   plans: Plan[];
@@ -221,6 +236,13 @@ type DemoStore = {
   restoreNetworkBackup: (file: unknown, word: string) => Promise<SaveResult>;
   /** One task of the administration's table cleaner. */
   cleanTables: (task: CleanTask, days: number) => Promise<CleanResult>;
+  /** The administration's port forwards to routers behind the tunnel. */
+  loadForwards: () => Promise<ForwardsResult>;
+  addForward: (draft: ForwardDraft) => Promise<SaveResult>;
+  switchForward: (id: number, enabled: boolean) => Promise<SaveResult>;
+  removeForward: (id: number) => Promise<SaveResult>;
+  /** Restarts one VPS service; there is no stop. */
+  restartService: (unit: RestartUnit) => Promise<SaveResult>;
   loadLog: () => Promise<LogResult>;
   logEntries: LogEntry[];
   savePlan: (plan: Plan) => void;
@@ -298,6 +320,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   const [deletedServers, setDeleted] = useState(seed.deletedServers);
   // Without platform_db the operations of the open tab are kept here.
   const [log, setLog] = useState<LogEntry[]>(demoLog);
+  // Without platform_db the forwards of the open tab; the page reads them again after each change.
+  const localForwards = useRef<PortForward[]>([]);
   const [packages, setPackages] = useState(seed.packages);
   // Every account RADIUS knows: subscribers added by hand and generated cards.
   const [savedAccounts, setSubscribers] = useState(seed.subscribers);
@@ -328,6 +352,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     ipsec: true,
     database: true,
     web: true,
+    caddy: true,
   });
 
   // Fresh records from the server (after sign-in or a refused save) replace the shown ones.
@@ -395,6 +420,11 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     exportNetworkBackup: useServerFn(exportNetworkBackupFn),
     restoreNetworkBackup: useServerFn(restoreNetworkBackupFn),
     cleanTables: useServerFn(cleanTablesFn),
+    getForwards: useServerFn(getForwards),
+    createForward: useServerFn(createForwardFn),
+    switchForward: useServerFn(switchForwardFn),
+    deleteForward: useServerFn(deleteForwardFn),
+    restartService: useServerFn(restartServiceFn),
     getLog: useServerFn(getLog),
   };
   const sendRef = useRef(send);
@@ -1118,6 +1148,55 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         } catch {
           return { ok: false, error: "تعذّر الاتصال بالخادم، لم تُنفّذ المهمة." };
         }
+      },
+      loadForwards: async () => {
+        if (!live) return { ok: true, forwards: localForwards.current };
+        try {
+          return await sendRef.current.getForwards();
+        } catch {
+          return { ok: false, error: UNREACHABLE };
+        }
+      },
+      addForward: async (draft) => {
+        if (live) return sendRef.current.createForward({ data: draft }).catch(() => NOT_SENT);
+        const taken = localForwards.current;
+        const problem = forwardProblem(draft, taken);
+        if (problem) return { ok: false, error: problem };
+        const port = draft.externalPort || pickForwardPort(draft.protocol, taken);
+        if (!port) return { ok: false, error: "كل بورتات النطاق مستخدمة. احذف توجيهاً قديماً." };
+        localForwards.current = [
+          ...taken,
+          {
+            ...draft,
+            id: taken.reduce((max, f) => Math.max(max, f.id), 0) + 1,
+            externalPort: port,
+            enabled: true,
+            expiresAt: forwardExpiry(draft.autoMinutes, Date.now()),
+          },
+        ];
+        note("forward_saved", `${draft.protocol}/${port} → ${draft.internalPort}`);
+        return { ok: true };
+      },
+      switchForward: async (id, enabled) => {
+        if (live) return sendRef.current.switchForward({ data: { id, enabled } }).catch(() => NOT_SENT);
+        localForwards.current = localForwards.current.map((f) =>
+          f.id === id
+            ? { ...f, enabled, expiresAt: enabled ? forwardExpiry(f.autoMinutes, Date.now()) : null }
+            : f,
+        );
+        note(enabled ? "forward_on" : "forward_off", String(id));
+        return { ok: true };
+      },
+      removeForward: async (id) => {
+        if (live) return sendRef.current.deleteForward({ data: { id } }).catch(() => NOT_SENT);
+        localForwards.current = localForwards.current.filter((f) => f.id !== id);
+        note("forward_deleted", String(id));
+        return { ok: true };
+      },
+      restartService: async (unit) => {
+        if (live) return sendRef.current.restartService({ data: { unit } }).catch(() => NOT_SENT);
+        note("service_restarted", unit);
+        return { ok: true };
       },
       loadLog: async () => {
         if (!live) return { ok: true, entries: log };
