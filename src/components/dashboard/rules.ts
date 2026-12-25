@@ -512,7 +512,7 @@ export function radiusStatus(
       reason: `وصل عدد المتصلين الآن إلى ${activeSubscribers} من ${plan.maxActiveSubscribers} في خطة «${plan.name}». المشتركون الحاليون يكملون، ولا يُقبل مشترك جديد حتى ترقية الخطة أو نقص عدد المتصلين.`,
     };
   }
-  return { state: "running", label: "يعمل", reason: "ريديس هذه الشبكة يعمل بشكل طبيعي." };
+  return { state: "running", label: "يعمل", reason: "RADIUS هذه الشبكة يعمل بشكل طبيعي." };
 }
 
 /**
@@ -882,17 +882,35 @@ export const permanentSubscribers = <T extends Pick<Subscriber, "batchId">>(list
 
 /** Counts sessions, including two simultaneous logins of one account. */
 export function liveSessionCount(list: Pick<Subscriber, "onlineServerId" | "liveSessions">[], serverId?: number) {
-  return list.reduce((total, s) => total + (s.liveSessions
-    ? s.liveSessions.filter((r) => serverId === undefined || r.serverId === serverId).length
-    : s.onlineServerId !== null && (serverId === undefined || s.onlineServerId === serverId) ? 1 : 0), 0);
+  return list.reduce(
+    (total, s) =>
+      total +
+      (s.liveSessions
+        ? s.liveSessions.filter((r) => serverId === undefined || r.serverId === serverId).length
+        : s.onlineServerId !== null && (serverId === undefined || s.onlineServerId === serverId)
+          ? 1
+          : 0),
+    0,
+  );
 }
 
 /** One visible row per session; actions still target the account and disconnect all its sessions. */
 export function onlineSessionRows(list: Subscriber[]): Subscriber[] {
-  return list.flatMap((s) => s.liveSessions
-    ? s.liveSessions.map((r) => ({ ...s, liveSessions: [r], sessionKey: r.id, onlineServerId: r.serverId,
-      ip: r.ip, lastMac: r.mac || s.lastMac || "", lastLoginAt: r.startedAt }))
-    : s.onlineServerId === null ? [] : [s]);
+  return list.flatMap((s) =>
+    s.liveSessions
+      ? s.liveSessions.map((r) => ({
+          ...s,
+          liveSessions: [r],
+          sessionKey: r.id,
+          onlineServerId: r.serverId,
+          ip: r.ip,
+          lastMac: r.mac || s.lastMac || "",
+          lastLoginAt: r.startedAt,
+        }))
+      : s.onlineServerId === null
+        ? []
+        : [s],
+  );
 }
 
 /** Monitoring describes account validity separately from its connection. */
@@ -923,10 +941,7 @@ export function subscriberState(s: Standing, today: string): SubscriberState {
 }
 
 /** Broadband and hotspot are followed separately; an account open to both services has its own line. */
-export function serviceFigures(
-  list: (Standing & Pick<Subscriber, "service" | "liveSessions">)[],
-  now: string,
-) {
+export function serviceFigures(list: (Standing & Pick<Subscriber, "service" | "liveSessions">)[], now: string) {
   // Accounts allowed on both services are the network's ordinary subscribers: counted with broadband.
   return (["pppoe", "hotspot"] as const).map((service) => {
     const own = list.filter((s) => (s.service === "hotspot") === (service === "hotspot"));
@@ -2002,8 +2017,7 @@ export function backupError(file: unknown, kind: BackupKind): string | null {
       : "هذه النسخة أُخذت من خادم المنصة، وتُستعاد من لوحة الخادم نفسه.";
   }
   const tables = backup.tables as Record<string, unknown>;
-  const needed =
-    kind === "database" ? BACKUP_TABLES : kind === "panel" ? ["plans", "managers"] : NETWORK_BACKUP_TABLES;
+  const needed = kind === "database" ? BACKUP_TABLES : kind === "panel" ? ["plans", "managers"] : NETWORK_BACKUP_TABLES;
   for (const name of needed) {
     if (!Array.isArray(tables[name])) return `النسخة ناقصة: لا يوجد جدول ${name}.`;
   }
@@ -2321,7 +2335,11 @@ export const licenseNumber = (manager: Pick<Manager, "id" | "licenseNo">) =>
 
 /** Twelve random hex characters as a licence number: KRT-1A2B-3C4D-5E6F. */
 export function formatLicense(hex: string): string {
-  const clean = hex.toUpperCase().replace(/[^0-9A-F]/g, "").padEnd(12, "0").slice(0, 12);
+  const clean = hex
+    .toUpperCase()
+    .replace(/[^0-9A-F]/g, "")
+    .padEnd(12, "0")
+    .slice(0, 12);
   return `KRT-${clean.slice(0, 4)}-${clean.slice(4, 8)}-${clean.slice(8, 12)}`;
 }
 
