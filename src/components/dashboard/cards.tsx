@@ -1011,7 +1011,7 @@ function BatchForm({
       <DialogContent dir="rtl" className="wide-dialog">
         <DialogTitle>توليد دفعة كروت</DialogTitle>
         <DialogDescription>
-          كل كرت يُكتب في الريديس فور التوليد. صلاحيته تبدأ من أول تسجيل دخول به أو تنتهي في موعد ثابت تختاره. حتى{" "}
+          كل كرت يتم اضافته الى RADIUS. صلاحيته تبدأ من أول تسجيل دخول به أو تنتهي في موعد ثابت تختاره. حتى{" "}
           {n(MAX_BATCH_CARDS)} كرت في الدفعة.
         </DialogDescription>
         <form
