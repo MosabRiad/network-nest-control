@@ -68,9 +68,7 @@ export function ServersPage() {
     const result = await resyncServer(server.id);
     setSyncing(null);
     setSyncNote(
-      result.ok
-        ? { ok: true, text: `تمت مزامنة ${server.name} مع الخادم.` }
-        : { ok: false, text: result.error },
+      result.ok ? { ok: true, text: `تمت مزامنة ${server.name} مع الخادم.` } : { ok: false, text: result.error },
     );
   };
   const [q, setQ] = useState("");
@@ -101,9 +99,7 @@ export function ServersPage() {
   const up = (s: Server) => s.ping !== null && s.state !== "موقوف";
   const rows = servers.filter(
     (s) =>
-      `${s.name} ${s.ip} ${s.id} ${managerName(s.managerId)}`
-        .toLowerCase()
-        .includes(q.toLowerCase()) &&
+      `${s.name} ${s.ip} ${s.id} ${managerName(s.managerId)}`.toLowerCase().includes(q.toLowerCase()) &&
       (owner === "all" || String(s.managerId) === owner) &&
       (link === "all" ||
         (link === "up" && up(s)) ||
@@ -124,15 +120,9 @@ export function ServersPage() {
       : !cred
         ? ""
         : mode === "activate"
-          ? generateActivationScript(
-              scriptServer,
-              managerName(scriptServer.managerId),
-              settings,
-              cred,
-            )
+          ? generateActivationScript(scriptServer, managerName(scriptServer.managerId), settings, cred)
           : generateVpsCommands(scriptServer, cred);
-  const needsIpsecKey =
-    mode === "activate" && scriptServer?.tunnel === "l2tp" && !settings.ipsecSecret;
+  const needsIpsecKey = mode === "activate" && scriptServer?.tunnel === "l2tp" && !settings.ipsecSecret;
   const copyLabel = {
     activate: "نسخ سكريبت التفعيل",
     vps: "نسخ أوامر الخادم",
@@ -196,10 +186,7 @@ export function ServersPage() {
 
   return (
     <DashboardShell title="السيرفرات">
-      <PageHeading
-        title="السيرفرات"
-        description="راوترات MikroTik المرتبطة بالمنصة. إضافة السيرفرات من الإدارة فقط."
-      >
+      <PageHeading title="السيرفرات" description="راوترات MikroTik المرتبطة بالمنصة..">
         <button className="primary-button" onClick={openForm}>
           <Plus size={17} />
           إضافة سيرفر
@@ -244,11 +231,7 @@ export function ServersPage() {
           ]}
         />
         <div className="table-toolbar">
-          <SearchField
-            value={q}
-            onChange={setQ}
-            placeholder="ابحث باسم السيرفر أو الآيبي أو المدير..."
-          />
+          <SearchField value={q} onChange={setQ} placeholder="ابحث باسم السيرفر أو الآيبي أو المدير..." />
           <div style={{ width: 170 }}>
             <FormSelect
               label="تصفية حسب المدير"
@@ -321,104 +304,106 @@ export function ServersPage() {
         )}
         {view === "active" && (
           <>
-        <p className="table-count">اجمالي النتائج ({rows.length}) صف</p>
-        <TableTools name="servers" />
-        <div className="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>إسم السيرفر</th>
-                <th>الآيبي/الهوست</th>
-                <th>المشتركين</th>
-                <th>الأونلاين</th>
-                <th>اتصال النفق</th>
-                <th>الخادم</th>
-                <th>الحالة</th>
-                <th>ping</th>
-                <th>packet loss</th>
-                <th>أنشئ بواسطة</th>
-                <th>تابع لـ</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((s) => (
-                <tr key={s.id}>
-                  <td dir="ltr">{s.id}</td>
-                  <td dir="ltr">
-                    <strong>{s.name}</strong>
-                  </td>
-                  <td dir="ltr">{s.ip}</td>
-                  <td>{n(s.subscribers)}</td>
-                  <td>{n(s.online)}</td>
-                  <td>
-                    <TunnelBadge server={s} />
-                  </td>
-                  <td>
-                    <Badge tone={syncLabel(s).tone}>{syncLabel(s).label}</Badge>
-                  </td>
-                  <td>
-                    <Badge tone={stateTone[s.state]}>{s.state}</Badge>
-                  </td>
-                  <td>
-                    <PingValue ping={s.ping} />
-                  </td>
-                  <td>
-                    <LossValue loss={s.loss} />
-                  </td>
-                  <td>{s.createdBy}</td>
-                  <td>{managerName(s.managerId)}</td>
-                  <td>
-                    <div className="row-actions">
-                      <button
-                        className="text-link"
-                        aria-label={`سكريبت ${s.name}`}
-                        onClick={() => openScript(s)}
-                      >
-                        <Terminal size={14} />
-                        السكريبت
-                      </button>
-                      {!s.synced && (
-                        <button
-                          className="text-link"
-                          aria-label={`مزامنة ${s.name}`}
-                          disabled={syncing === s.id}
-                          onClick={() => confirmAction("مزامنة السيرفر", `إعادة تسجيل ${s.name} على الخادم بإعداداته الحالية.`, () => resync(s))}
-                        >
-                          <RefreshCcw size={14} />
-                          {syncing === s.id ? "جارٍ…" : "مزامنة"}
-                        </button>
-                      )}
-                      <button
-                        className="text-link"
-                        aria-label={`تفاصيل ${s.name}`}
-                        onClick={() => setDetailId(s.id)}
-                      >
-                        التفاصيل
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {!rows.length &&
-            (servers.length ? (
-              <EmptyState icon={ServerIcon} title="لا توجد سيرفرات تطابق البحث" />
-            ) : (
-              <EmptyState
-                icon={ServerIcon}
-                title="لا توجد سيرفرات بعد"
-                text="أضف راوتر MikroTik لأحد المدراء، ثم انسخ سكريبت التفعيل إلى Terminal الراوتر ليرتبط بالمنصة."
-              >
-                <button className="primary-button" onClick={openForm}>
-                  <Plus size={17} />
-                  إضافة سيرفر
-                </button>
-              </EmptyState>
-            ))}
-        </div>
+            <p className="table-count">اجمالي النتائج ({rows.length}) صف</p>
+            <TableTools name="servers" />
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>إسم السيرفر</th>
+                    <th>الآيبي/الهوست</th>
+                    <th>المشتركين</th>
+                    <th>الأونلاين</th>
+                    <th>اتصال النفق</th>
+                    <th>الخادم</th>
+                    <th>الحالة</th>
+                    <th>ping</th>
+                    <th>packet loss</th>
+                    <th>أنشئ بواسطة</th>
+                    <th>تابع لـ</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((s) => (
+                    <tr key={s.id}>
+                      <td dir="ltr">{s.id}</td>
+                      <td dir="ltr">
+                        <strong>{s.name}</strong>
+                      </td>
+                      <td dir="ltr">{s.ip}</td>
+                      <td>{n(s.subscribers)}</td>
+                      <td>{n(s.online)}</td>
+                      <td>
+                        <TunnelBadge server={s} />
+                      </td>
+                      <td>
+                        <Badge tone={syncLabel(s).tone}>{syncLabel(s).label}</Badge>
+                      </td>
+                      <td>
+                        <Badge tone={stateTone[s.state]}>{s.state}</Badge>
+                      </td>
+                      <td>
+                        <PingValue ping={s.ping} />
+                      </td>
+                      <td>
+                        <LossValue loss={s.loss} />
+                      </td>
+                      <td>{s.createdBy}</td>
+                      <td>{managerName(s.managerId)}</td>
+                      <td>
+                        <div className="row-actions">
+                          <button className="text-link" aria-label={`سكريبت ${s.name}`} onClick={() => openScript(s)}>
+                            <Terminal size={14} />
+                            السكريبت
+                          </button>
+                          {!s.synced && (
+                            <button
+                              className="text-link"
+                              aria-label={`مزامنة ${s.name}`}
+                              disabled={syncing === s.id}
+                              onClick={() =>
+                                confirmAction(
+                                  "مزامنة السيرفر",
+                                  `إعادة تسجيل ${s.name} على الخادم بإعداداته الحالية.`,
+                                  () => resync(s),
+                                )
+                              }
+                            >
+                              <RefreshCcw size={14} />
+                              {syncing === s.id ? "جارٍ…" : "مزامنة"}
+                            </button>
+                          )}
+                          <button
+                            className="text-link"
+                            aria-label={`تفاصيل ${s.name}`}
+                            onClick={() => setDetailId(s.id)}
+                          >
+                            التفاصيل
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!rows.length &&
+                (servers.length ? (
+                  <EmptyState icon={ServerIcon} title="لا توجد سيرفرات تطابق البحث" />
+                ) : (
+                  <EmptyState
+                    icon={ServerIcon}
+                    title="لا توجد سيرفرات بعد"
+                    text="أضف راوتر MikroTik لأحد المدراء، ثم انسخ سكريبت التفعيل إلى Terminal الراوتر ليرتبط بالمنصة."
+                  >
+                    <button className="primary-button" onClick={openForm}>
+                      <Plus size={17} />
+                      إضافة سيرفر
+                    </button>
+                  </EmptyState>
+                ))}
+            </div>
           </>
         )}
       </section>
@@ -430,8 +415,8 @@ export function ServersPage() {
           </DialogTitle>
           <DialogDescription>
             يُحذف حساب النفق ومفتاح RADIUS من الخادم ويُقطع اتصال الراوتر، ثم يتحرر العنوان{" "}
-            <span dir="ltr">{removing?.ip}</span> ليُعطى لسيرفر جديد. المشتركون والباقات المقفلة على
-            هذا السيرفر يصبحون على أي سيرفر في الشبكة. لا يمكن التراجع.
+            <span dir="ltr">{removing?.ip}</span> ليُعطى لسيرفر جديد. المشتركون والباقات المقفلة على هذا السيرفر يصبحون
+            على أي سيرفر في الشبكة. لا يمكن التراجع.
           </DialogDescription>
           <div className="button-row">
             <button
@@ -456,8 +441,7 @@ export function ServersPage() {
         <DialogContent dir="rtl">
           <DialogTitle>إضافة سيرفر</DialogTitle>
           <DialogDescription>
-            يأخذ السيرفر رقماً وعنواناً داخلياً خاصاً به ويُسجَّل على الخادم تلقائياً، ثم يظهر
-            سكريبت التفعيل لنسخه.
+            يأخذ السيرفر رقماً وعنواناً داخلياً خاصاً به ويُسجَّل على الخادم تلقائياً، ثم يظهر سكريبت التفعيل لنسخه.
           </DialogDescription>
           <form
             className="edit-form"
@@ -493,7 +477,7 @@ export function ServersPage() {
                 />
               </label>
               <label>
-                موديل الراوتر (اختياري)
+                موديل السيرفر (اختياري)
                 <input
                   dir="ltr"
                   placeholder="RB4011"
@@ -527,10 +511,7 @@ export function ServersPage() {
               <div className="switch-row">
                 <span id="api-label">
                   حساب API محدود للمنصة
-                  <small>
-                    يضيفه السكريبت للقراءة من الراوتر، ولا يقبل الاتصال إلا من عنوان الريديس داخل
-                    النفق.
-                  </small>
+                  <small>يضيفه السكريبت للقراءة من الراوتر، ولا يقبل الاتصال إلا من عنوان الريديس داخل النفق.</small>
                 </span>
                 <Switch
                   dir="ltr"
@@ -545,10 +526,7 @@ export function ServersPage() {
               <div className="switch-row">
                 <span id="snmp-label">
                   تفعيل SNMP للقراءة فقط
-                  <small>
-                    يولّد السكريبت Community خاصاً بهذا السيرفر، ولا يجيب إلا لعنوان الريديس داخل
-                    النفق.
-                  </small>
+                  <small>يولّد السكريبت Community خاصاً بهذا السيرفر، ولا يجيب إلا لعنوان الريديس داخل النفق.</small>
                 </span>
                 <Switch
                   dir="ltr"
@@ -562,8 +540,8 @@ export function ServersPage() {
             {overLimit ? (
               <>
                 <div className="info-box">
-                  حد الخطة للتنبيه فقط؛ الإدارة تستطيع إضافة السيرفر فوق الحد. لرفع الحد نهائياً
-                  عدّل «عدد السيرفرات» من صفحة الخطط (0 = بلا حد).
+                  حد الخطة للتنبيه فقط؛ الإدارة تستطيع إضافة السيرفر فوق الحد. لرفع الحد نهائياً عدّل «عدد السيرفرات» من
+                  صفحة الخطط (0 = بلا حد).
                 </div>
                 <button
                   className="primary-button"
@@ -586,7 +564,9 @@ export function ServersPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!script && !!scriptServer} onOpenChange={(o) => {
+      <Dialog
+        open={!!script && !!scriptServer}
+        onOpenChange={(o) => {
           if (o) return;
           setScript(null);
           setRenewAsk(false);
@@ -623,8 +603,7 @@ export function ServersPage() {
           </div>
           {mode !== "remove" && renewAsk && script && (
             <div className="info-box" data-testid="renew-ask">
-              المفاتيح الجديدة تُلغي الحالية: الراوتر المتصل سيتوقف حتى تنفّذ أوامر الخادم ثم سكريبت
-              التفعيل من جديد.
+              المفاتيح الجديدة تُلغي الحالية: الراوتر المتصل سيتوقف حتى تنفّذ أوامر الخادم ثم سكريبت التفعيل من جديد.
               <div className="button-row" style={{ marginTop: 10 }}>
                 <button
                   className="secondary-button small-button danger-button"
@@ -644,8 +623,7 @@ export function ServersPage() {
             <p className="table-count">جارٍ تجهيز مفاتيح السيرفر…</p>
           ) : needsIpsecKey ? (
             <p className="form-error" data-testid="ipsec-missing">
-              أدخل مفتاح IPsec لخادم النفق من «إعدادات النظام ← ربط MikroTik والريديس» ليظهر سكريبت
-              L2TP/IPsec.
+              أدخل مفتاح IPsec لخادم النفق من «إعدادات النظام ← ربط MikroTik والريديس» ليظهر سكريبت L2TP/IPsec.
             </p>
           ) : (
             <>
@@ -666,12 +644,10 @@ export function ServersPage() {
             </div>
           )}
           <div className="info-box">
-            <strong>الدخول من خارج الشبكة:</strong> اتصل بالـ VPN الخاص بك على الخادم، ثم افتح
-            Winbox على العنوان <span dir="ltr">{scriptServer?.ip}</span>. لا يُفتح أي منفذ Winbox
-            على الإنترنت.
+            <strong>الدخول من خارج الشبكة:</strong> اتصل بالـ VPN الخاص بك على الخادم، ثم افتح Winbox على العنوان{" "}
+            <span dir="ltr">{scriptServer?.ip}</span>. لا يُفتح أي منفذ Winbox على الإنترنت.
             <br />
-            عنوان خادم النفق: <span dir="ltr">{settings.vpnHost}</span> (يمكن تعديله من إعدادات
-            النظام).
+            عنوان خادم النفق: <span dir="ltr">{settings.vpnHost}</span> (يمكن تعديله من إعدادات النظام).
           </div>
         </DialogContent>
       </Dialog>
@@ -699,7 +675,9 @@ export function ServersPage() {
                 <dd dir="auto">{detail.apiEnabled ? `مفعّل · المنفذ ${detail.apiPort}` : "غير مفعّل"}</dd>
                 <dt>SNMP</dt>
                 <dd dir="auto">
-                  {detail.snmpEnabled ? `مفعّل · ${detail.snmpCommunity || "Community يُولَّد عند الحفظ"}` : "غير مفعّل"}
+                  {detail.snmpEnabled
+                    ? `مفعّل · ${detail.snmpCommunity || "Community يُولَّد عند الحفظ"}`
+                    : "غير مفعّل"}
                 </dd>
                 <dt>التسجيل على الخادم</dt>
                 <dd>
@@ -728,7 +706,11 @@ export function ServersPage() {
                 <button
                   className="secondary-button small-button"
                   onClick={() =>
-                    confirmAction(detail.state === "موقوف" ? "قبول السيرفر" : "إيقاف السيرفر", `السيرفر ${detail.name} — سيؤثر الإجراء على النفق واتصال الحسابات.`, () => updateServer(detail.id, { state: detail.state === "موقوف" ? "مقبول" : "موقوف" }))
+                    confirmAction(
+                      detail.state === "موقوف" ? "قبول السيرفر" : "إيقاف السيرفر",
+                      `السيرفر ${detail.name} — سيؤثر الإجراء على النفق واتصال الحسابات.`,
+                      () => updateServer(detail.id, { state: detail.state === "موقوف" ? "مقبول" : "موقوف" }),
+                    )
                   }
                 >
                   {detail.state === "موقوف" ? "قبول السيرفر" : "إيقاف السيرفر"}
@@ -736,15 +718,16 @@ export function ServersPage() {
                 <button
                   className="secondary-button small-button"
                   disabled={syncing === detail.id}
-                  onClick={() => confirmAction("مزامنة السيرفر", `إعادة تسجيل ${detail.name} على الخادم بإعداداته الحالية.`, () => resync(detail))}
+                  onClick={() =>
+                    confirmAction("مزامنة السيرفر", `إعادة تسجيل ${detail.name} على الخادم بإعداداته الحالية.`, () =>
+                      resync(detail),
+                    )
+                  }
                 >
                   <RefreshCcw size={14} />
                   {syncing === detail.id ? "جارٍ المزامنة…" : "إعادة المزامنة مع الخادم"}
                 </button>
-                <button
-                  className="secondary-button small-button danger-button"
-                  onClick={() => setRemoving(detail)}
-                >
+                <button className="secondary-button small-button danger-button" onClick={() => setRemoving(detail)}>
                   <Trash2 size={14} />
                   حذف السيرفر نهائياً
                 </button>
