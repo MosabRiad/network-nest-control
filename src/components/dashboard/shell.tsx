@@ -80,13 +80,7 @@ type NavItem = {
 );
 type NavGroup = { caption: string; hint: string; items: NavItem[] };
 
-export function DashboardShell({
-  children,
-  title = "الرئيسية",
-}: {
-  children: ReactNode;
-  title?: string;
-}) {
+export function DashboardShell({ children, title = "الرئيسية" }: { children: ReactNode; title?: string }) {
   const navigating = useRouterState({ select: (s) => s.isLoading });
   const path = useRouterState({ select: (s) => s.location.pathname });
   const openTab = useRouterState({
@@ -95,18 +89,7 @@ export function DashboardShell({
       return typeof tab === "string" ? tab : "";
     },
   });
-  const {
-    managers,
-    can,
-    plans,
-    servers,
-    subscribers,
-    cards,
-    settings,
-    session,
-    saveError,
-    clearSaveError,
-  } = useDemo();
+  const { managers, can, plans, servers, subscribers, cards, settings, session, saveError, clearSaveError } = useDemo();
   const navigate = useNavigate();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -188,7 +171,7 @@ export function DashboardShell({
   const groups: NavGroup[] = [
     {
       caption: "المشتركون",
-      hint: "حسابات Hotspot و PPPoE الدائمة",
+      hint: "حسابات Hotspot و PPPoE ",
       items: [
         { to: "/subscribers", label: "قائمة المشتركين", icon: Users },
         {
@@ -368,11 +351,7 @@ export function DashboardShell({
           </button>
         </div>
         <nav aria-label="القائمة الرئيسية">
-          <Link
-            to={home}
-            onClick={close}
-            className={`nav-home ${path.startsWith(home) ? "active" : ""}`}
-          >
+          <Link to={home} onClick={close} className={`nav-home ${path.startsWith(home) ? "active" : ""}`}>
             <span className="nav-home-icon">
               <LayoutGrid size={20} />
             </span>
@@ -408,25 +387,22 @@ export function DashboardShell({
               <strong>{account.name}</strong>
               <small>{account.role}</small>
             </div>
-            <button
-              className="logout-button"
-              aria-label="تسجيل الخروج"
-              onClick={() => void leave(false)}
-            >
+            <button className="logout-button" aria-label="تسجيل الخروج" onClick={() => void leave(false)}>
               <LogOut size={17} />
             </button>
           </div>
         </div>
       </aside>
       <div className="main-area">
-        {navigating && <div className="navigation-progress" role="status" aria-label="جارٍ فتح الصفحة"><span /><span className="sr-only">جارٍ فتح الصفحة</span></div>}
+        {navigating && (
+          <div className="navigation-progress" role="status" aria-label="جارٍ فتح الصفحة">
+            <span />
+            <span className="sr-only">جارٍ فتح الصفحة</span>
+          </div>
+        )}
         <header className="topbar">
           <div className="breadcrumb">
-            <button
-              className="menu-toggle"
-              aria-label="فتح القائمة"
-              onClick={() => setMobile(true)}
-            >
+            <button className="menu-toggle" aria-label="فتح القائمة" onClick={() => setMobile(true)}>
               <Menu size={21} />
             </button>
             <LayoutDashboard size={17} />
@@ -552,8 +528,8 @@ export function DashboardShell({
           <DialogTitle>مرحباً بك في كرتي اونلاين</DialogTitle>
           <DialogDescription>دليل البدء السريع لإدارة السيرفرات والمدراء.</DialogDescription>
           <p className="help-copy">
-            أضف مديراً من صفحة المدراء، ثم أضف له سيرفراً من صفحة السيرفرات وانسخ سكريبت التفعيل إلى
-            Terminal المايكروتيك لربطه بخادم النفق (<span dir="ltr">{settings.vpnHost}</span>).
+            أضف مديراً من صفحة المدراء، ثم أضف له سيرفراً من صفحة السيرفرات وانسخ سكريبت التفعيل إلى Terminal
+            المايكروتيك لربطه بخادم النفق (<span dir="ltr">{settings.vpnHost}</span>).
           </p>
           <Link to="/servers" className="primary-button" onClick={() => setHelp(false)}>
             افتح صفحة السيرفرات <ArrowUpLeft size={17} />
