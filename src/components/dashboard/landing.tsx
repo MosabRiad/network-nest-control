@@ -11,8 +11,8 @@ import {
   Server,
   ShieldCheck,
   TerminalSquare,
-  Wifi,
 } from "lucide-react";
+import { BrandMark, BrandName } from "./brand";
 import { useDemo } from "./store";
 
 const pillars = [
@@ -99,10 +99,8 @@ export function LandingPage() {
     <div className="lp" dir="rtl">
       <header className="lp-header">
         <Link to="/" className="lp-brand">
-          <span className="brand-symbol">
-            <Wifi size={22} />
-          </span>
-          كرتي اونلاين
+          <BrandMark size={42} />
+          <BrandName height={40} />
         </Link>
         <nav className="lp-nav" aria-label="أقسام الصفحة">
           <a href="#radius">ما هو الريديس؟</a>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { licenseNotice, serviceFigures } from "@/components/dashboard/rules";
+import { cardPeriodStats, dashboardFigures, licenseNotice, serviceFigures } from "@/components/dashboard/rules";
 
 describe("licence notice in a network's panel", () => {
   it("appears only when fewer than 10 days are left", () => {
@@ -38,5 +38,45 @@ describe("broadband and hotspot follow-up", () => {
     expect(figures.map((f) => f.service)).toEqual(["pppoe", "hotspot"]);
     expect(figures[0]).toMatchObject({ total: 3, online: 2, expiringToday: 0 });
     expect(figures[1]).toMatchObject({ total: 3, online: 2, expiringToday: 1 });
+  });
+});
+
+describe("owner dashboard keeps subscribers and cards apart", () => {
+  const sub = (service: "pppoe" | "hotspot", onlineServerId: number | null, expiresAt = "2027-06-01") => ({
+    service,
+    onlineServerId,
+    expiresAt,
+    suspended: false,
+  });
+  it("counts connected subscribers by service and connected cards on their own", () => {
+    const figures = dashboardFigures(
+      [sub("pppoe", 1), sub("pppoe", null), sub("hotspot", 1), sub("hotspot", null, "2026-12-01")],
+      [{ onlineServerId: 1 }, { onlineServerId: 1 }, { onlineServerId: null }],
+      "2026-12-25T08:00",
+    );
+    expect(figures).toMatchObject({
+      total: 4,
+      onlineSubscribers: 2,
+      onlinePppoe: 1,
+      onlineHotspot: 1,
+      onlineCards: 2,
+      onlineTotal: 4,
+      activeOffline: 1,
+      active: 3,
+      expired: 1,
+    });
+  });
+  it("counts a card first used late at night on the viewer's own day", () => {
+    const card = {
+      suspended: false,
+      expiresAt: "2027-06-01",
+      onlineServerId: null,
+      usedBytes: 1,
+      createdAt: "2026-12-20",
+      firstUsedAt: "2026-12-25T22:30:00",
+    };
+    const tomorrow = { from: "2026-12-26", to: "2026-12-26" };
+    expect(cardPeriodStats([card], tomorrow, "2026-12-25T23:00").activated).toBe(0);
+    expect(cardPeriodStats([card], tomorrow, "2026-12-25T23:00", 120).activated).toBe(1);
   });
 });

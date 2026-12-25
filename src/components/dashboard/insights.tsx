@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Cable,
@@ -9,7 +10,12 @@ import {
   MemoryStick,
   Ticket,
   TicketCheck,
+  Timer,
+  UserCheck,
+  UserMinus,
   UserPlus,
+  UserX,
+  Users,
   Wifi,
   Zap,
 } from "lucide-react";
@@ -20,6 +26,7 @@ import {
   addDays,
   cardPeriodStats,
   dailyCounts,
+  dashboardFigures,
   isoNow,
   isoToday,
   periodDays,
@@ -83,9 +90,12 @@ export function CardInsights({
   search: PeriodSearch;
   onSearch: (next: PeriodSearch) => void;
 }) {
-  const today = isoToday();
+  // The viewer's own day: read after the page is live, the server's clock may be a day apart.
+  const [offset, setOffset] = useState(0);
+  useEffect(() => setOffset(-new Date().getTimezoneOffset()), []);
+  const today = isoToday(new Date(Date.now() + offset * 60_000));
   const { kind, days } = chosenPeriod(search, today);
-  const stats = cardPeriodStats(cards, days, isoNow());
+  const stats = cardPeriodStats(cards, days, isoNow(), offset);
   return (
     <section className="panel insight-panel">
       <div className="panel-header">
@@ -141,10 +151,10 @@ export function CardInsights({
       <div className="kpi-grid insight-grid">
         <Kpi label="وُلّدت في الفترة" value={n(stats.generated)} icon={Ticket} tone="blue" />
         <Kpi label="شُبكت في الفترة" value={n(stats.activated)} icon={Zap} tone="violet" />
-        <Kpi label="متصلة الآن" value={n(stats.online)} icon={Wifi} />
-        <Kpi label="فعّالة الآن" value={n(stats.working)} icon={CircleCheck} tone="orange" />
-        <Kpi label="منتهية" value={n(stats.expired)} icon={Clock} tone="pink" />
-        <Kpi label="متاحة للبيع" value={n(stats.available)} icon={TicketCheck} tone="blue" />
+        <Kpi label="متصلة الآن" value={n(stats.online)} icon={Wifi} tone="green" />
+        <Kpi label="فعّالة الآن" value={n(stats.working)} icon={CircleCheck} tone="teal" />
+        <Kpi label="منتهية" value={n(stats.expired)} icon={Clock} tone="red" />
+        <Kpi label="متاحة للبيع" value={n(stats.available)} icon={TicketCheck} tone="orange" />
       </div>
     </section>
   );
@@ -202,6 +212,109 @@ export function ServiceFollowUp({ list }: { list: Subscriber[] }) {
         );
       })}
     </div>
+  );
+}
+
+/**
+ * The owner's permanent subscribers, apart from cards: six coloured tiles, the connected one
+ * split into broadband and hotspot sessions.
+ */
+export function SubscriberTiles({ list, cards }: { list: Subscriber[]; cards: Subscriber[] }) {
+  const f = dashboardFigures(list, cards, isoNow());
+  const tiles = [
+    { key: "total", label: "المشتركون", value: f.total, icon: Users, tone: "blue" },
+    { key: "online", label: "المتصلون الآن", value: f.onlineSubscribers, icon: Wifi, tone: "green" },
+    { key: "idle", label: "فعّالون غير متصلين", value: f.activeOffline, icon: UserMinus, tone: "slate" },
+    { key: "active", label: "المشتركون الفعّالون", value: f.active, icon: UserCheck, tone: "navy" },
+    { key: "expired", label: "المنتهي اشتراكهم", value: f.expired, icon: UserX, tone: "red" },
+    { key: "today", label: "ينتهي اشتراكهم اليوم", value: f.expiringToday, icon: Timer, tone: "amber" },
+  ] as const;
+  return (
+    <section className="panel insight-panel" aria-label="المشتركون الدائمون">
+      <div className="panel-header">
+        <div>
+          <h2>المشتركون الدائمون</h2>
+          <p>حسابات البرودباند والهوتسبوت التي أضفتها، بدون الكروت</p>
+        </div>
+        <div className="button-row">
+          <Link to="/subscribers" search={{ tab: "online" }} className="secondary-button">
+            المتصلون الآن
+          </Link>
+          <Link to="/subscribers" className="secondary-button">
+            قائمة المشتركين
+          </Link>
+        </div>
+      </div>
+      <div className="stat-tiles">
+        {tiles.map((t) => (
+          <div className={`stat-tile tile-${t.tone}`} key={t.key} data-testid={`tile-${t.key}`}>
+            <span className="tile-icon">
+              <t.icon size={22} />
+            </span>
+            <div>
+              <span>{t.label}</span>
+              <strong dir="ltr">{n(t.value)}</strong>
+              {t.key === "online" && (
+                <p className="tile-chips">
+                  <b>
+                    <Cable size={14} />
+                    <span dir="ltr">PPPoE</span> <span dir="ltr">{n(f.onlinePppoe)}</span>
+                  </b>
+                  <b>
+                    <Wifi size={14} />
+                    <span dir="ltr">Hotspot</span> <span dir="ltr">{n(f.onlineHotspot)}</span>
+                  </b>
+                </p>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** The VPS as a network's owner sees it: processor, disk and uptime. */
+export function HostSummary() {
+  const host = useHost(true);
+  const meters = [
+    { label: "المعالج", icon: Cpu, percent: host.cpuPercent, value: host.cpu, detail: host.cpuDetail, tone: "violet" },
+    { label: "القرص", icon: HardDrive, percent: host.diskPercent, value: host.disk, detail: host.diskDetail, tone: "orange" },
+  ] as const;
+  return (
+    <section className="panel insight-panel" aria-label="موارد الخادم">
+      <div className="panel-header">
+        <div>
+          <h2>موارد الخادم</h2>
+          <p>خادم المنصة الذي تتصل به راوتراتك</p>
+        </div>
+      </div>
+      <div className="resource-grid">
+        {meters.map((m) => (
+          <div className={`resource-card kpi-${m.tone}`} key={m.label}>
+            <div className="resource-head">
+              <span className={`icon-tile ${m.tone}`}>
+                <m.icon size={18} />
+              </span>
+              <span>{m.label}</span>
+              <strong dir="ltr">{m.value}</strong>
+            </div>
+            <Meter value={m.percent} label={m.label} />
+            <small dir="auto">{m.detail}</small>
+          </div>
+        ))}
+        <div className="resource-card kpi-green">
+          <div className="resource-head">
+            <span className="icon-tile green">
+              <CalendarClock size={18} />
+            </span>
+            <span>مدة التشغيل</span>
+          </div>
+          <strong className="resource-uptime">{host.uptime}</strong>
+          <small>منذ آخر إعادة تشغيل للخادم</small>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -324,10 +437,10 @@ export function HostResources() {
   const { services, session } = useDemo();
   const states = host.services ?? services;
   const meters = [
-    { label: "المعالج", icon: Cpu, percent: host.cpuPercent, value: host.cpu, detail: host.cpuDetail },
-    { label: "الذاكرة (RAM)", icon: MemoryStick, percent: host.ramPercent, value: host.ram, detail: host.ramDetail },
-    { label: "القرص", icon: HardDrive, percent: host.diskPercent, value: host.disk, detail: host.diskDetail },
-  ];
+    { label: "المعالج", icon: Cpu, percent: host.cpuPercent, value: host.cpu, detail: host.cpuDetail, tone: "violet" },
+    { label: "الذاكرة (RAM)", icon: MemoryStick, percent: host.ramPercent, value: host.ram, detail: host.ramDetail, tone: "blue" },
+    { label: "القرص", icon: HardDrive, percent: host.diskPercent, value: host.disk, detail: host.diskDetail, tone: "orange" },
+  ] as const;
   return (
     <section className="panel insight-panel">
       <div className="panel-header">
@@ -344,9 +457,9 @@ export function HostResources() {
       </div>
       <div className="resource-grid">
         {meters.map((m) => (
-          <div className="resource-card" key={m.label}>
+          <div className={`resource-card kpi-${m.tone}`} key={m.label}>
             <div className="resource-head">
-              <span className="icon-tile teal">
+              <span className={`icon-tile ${m.tone}`}>
                 <m.icon size={18} />
               </span>
               <span>{m.label}</span>
@@ -356,9 +469,9 @@ export function HostResources() {
             <small dir="auto">{m.detail}</small>
           </div>
         ))}
-        <div className="resource-card">
+        <div className="resource-card kpi-green">
           <div className="resource-head">
-            <span className="icon-tile teal">
+            <span className="icon-tile green">
               <CalendarClock size={18} />
             </span>
             <span>مدة التشغيل</span>

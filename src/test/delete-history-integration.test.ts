@@ -114,7 +114,7 @@ describe.skipIf(!enabled)("deleting accounts, same-name protection, network back
     expect(after.sessions).toBe(0);
     expect(after).toMatchObject({ firstUse: 1, started: false });
     expect(after.radcheck).toBeGreaterThan(0);
-    const fresh = (await loadNetworkData(2)).subscribers.find((s) => s.username === "user2");
+    const fresh = (await loadNetworkData(2, true)).subscribers.find((s) => s.username === "user2");
     expect(fresh).toMatchObject({ usedSeconds: 0, usedBytes: 0, startedAt: null, firstUsedAt: null });
     await p`update managers set purge_history = true where id = 1`;
   });
@@ -227,7 +227,7 @@ describe.skipIf(!enabled)("deleting accounts, same-name protection, network back
       await session(name, 1);
     }
     const { loadNetworkData } = await import("@/lib/subscribers.server");
-    await loadNetworkData(2);
+    await loadNetworkData(2, true);
     const cleaned = await cleanTables("sessions", 30);
     expect(cleaned).toEqual({ ok: true, deleted: 1 });
     expect((await history("timed1")).sessions).toBe(2);

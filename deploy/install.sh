@@ -45,6 +45,8 @@ else
 fi
 # Servers installed before sign-in existed get the cookie key added.
 grep -q '^SESSION_SECRET=' "$ENV_FILE" || printf '\nSESSION_SECRET=%s\n' "$(secret 48)" >> "$ENV_FILE"
+# The daily job proves itself to the website with this token.
+grep -q '^UPKEEP_TOKEN=' "$ENV_FILE" || printf '\nUPKEEP_TOKEN=%s\n' "$(secret 48)" >> "$ENV_FILE"
 if [[ ! -f /etc/karty/ipsec-psk ]]; then secret 40 > /etc/karty/ipsec-psk; chmod 600 /etc/karty/ipsec-psk; fi
 
 echo "== 4/8 Databases: platform_db and radius_db =="
@@ -101,6 +103,8 @@ printf 'karty ALL=(root) NOPASSWD: /usr/local/sbin/karty-router-state, /usr/loca
 chmod 440 /etc/sudoers.d/karty-router-state
 visudo -cf /etc/sudoers.d/karty-router-state
 printf '15 3 * * * root /usr/local/sbin/karty-backup\n' > /etc/cron.d/karty-backup
+# After the backup: repairs and ended-card cleanup, whoever has the panel open.
+printf '30 3 * * * root /usr/local/sbin/karty-upkeep\n' > /etc/cron.d/karty-upkeep
 
 echo "== 8/8 Website service and Caddy =="
 install -m 644 "$HERE/systemd/karty-web.service" /etc/systemd/system/karty-web.service

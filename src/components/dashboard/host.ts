@@ -55,14 +55,14 @@ const WAITING: Omit<HostView, "ready" | "services"> = {
   uptime: "—",
 };
 
-/** The VPS readings the administration sees. With platform_db they are read from the server itself. */
+/** The VPS readings. With platform_db they are read from the server itself; an owner gets no service states. */
 export function useHost(refresh = false): HostView {
   const { session } = useDemo();
   const read = useServerFn(getHostStatus);
   const { data } = useQuery({
     queryKey: ["host"],
     queryFn: () => read(),
-    enabled: session.live && session.user?.role === "admin",
+    enabled: session.live && Boolean(session.user),
     refetchInterval: refresh ? 15_000 : false,
   });
   if (!session.live) return { ready: true, ...view(demoHost), services: null };

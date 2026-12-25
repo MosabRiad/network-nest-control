@@ -6213,3 +6213,210 @@ tbody tr {
   min-height: 38px;
   font-size: 13px;
 }
+
+/* Brand: the uploaded mark and wordmark replace the drawn symbol and the typed name. */
+.brand-symbol.has-logo {
+  display: inline-grid;
+  flex: none;
+  background: none;
+  box-shadow: none;
+  border: 0;
+}
+.brand-symbol.has-logo img,
+.signin-mark img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+}
+.brand-name {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+.signin-mark {
+  background: none;
+}
+.signin-name .brand-name {
+  margin-inline: auto;
+}
+
+/* One colour language for figures everywhere: a tone per meaning. */
+:root {
+  --navy: oklch(0.36 0.075 250);
+  --slate: oklch(0.5 0.035 240);
+  --slate-soft: oklch(0.945 0.012 240);
+  --amber: oklch(0.72 0.15 75);
+  --emerald: oklch(0.56 0.13 160);
+  --gradient-save: linear-gradient(135deg, var(--emerald), oklch(0.66 0.14 165));
+}
+.kpi-card {
+  border-bottom: 4px solid var(--primary);
+}
+.kpi-card.kpi-blue,
+.resource-card.kpi-blue { border-bottom-color: var(--blue); }
+.kpi-card.kpi-violet,
+.resource-card.kpi-violet { border-bottom-color: var(--violet); }
+.kpi-card.kpi-orange,
+.resource-card.kpi-orange { border-bottom-color: var(--amber); }
+.kpi-card.kpi-pink,
+.resource-card.kpi-pink { border-bottom-color: var(--pink); }
+.kpi-card.kpi-green,
+.resource-card.kpi-green { border-bottom-color: var(--emerald); }
+.kpi-card.kpi-red { border-bottom-color: var(--danger); }
+.kpi-card.kpi-slate { border-bottom-color: var(--slate); }
+.resource-card {
+  background: var(--card);
+  border-bottom-width: 4px;
+}
+.icon-tile.teal { background: var(--primary); color: var(--primary-foreground); }
+.icon-tile.blue { background: var(--blue); color: var(--primary-foreground); }
+.icon-tile.violet { background: var(--violet); color: var(--primary-foreground); }
+.icon-tile.orange { background: var(--amber); color: var(--foreground); }
+.icon-tile.pink { background: var(--pink); color: var(--primary-foreground); }
+.icon-tile.green { background: var(--emerald); color: var(--primary-foreground); }
+.icon-tile.red { background: var(--danger); color: var(--primary-foreground); }
+.icon-tile.slate { background: var(--slate); color: var(--primary-foreground); }
+.resource-card.kpi-violet .meter i { background: var(--violet); }
+.resource-card.kpi-blue .meter i { background: var(--blue); }
+.resource-card.kpi-orange .meter i { background: var(--amber); }
+
+/* Filled tiles: the owner's permanent subscribers. */
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  padding: 16px 18px 18px;
+}
+.stat-tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  min-height: 104px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  color: var(--primary-foreground);
+  background: var(--tile);
+  background-image: radial-gradient(ellipse 120% 90% at 50% 130%, color-mix(in oklch, white 14%, transparent), transparent 70%);
+  box-shadow: 0 10px 24px -14px var(--tile);
+}
+.stat-tile > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.stat-tile span {
+  font-size: 13.5px;
+}
+.stat-tile strong {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: right;
+}
+.tile-icon {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in oklch, white 22%, transparent);
+}
+.tile-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.tile-chips b {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  background: color-mix(in oklch, white 24%, transparent);
+}
+.tile-chips span {
+  font-size: 12.5px;
+}
+.tile-blue { --tile: var(--blue); }
+.tile-green { --tile: var(--emerald); }
+.tile-slate { --tile: var(--slate); }
+.tile-navy { --tile: var(--navy); }
+.tile-red { --tile: var(--danger); }
+.tile-amber {
+  --tile: var(--amber);
+  color: var(--foreground);
+}
+
+/* Connected now on the network strip: the total, then where it comes from, then each router's ping. */
+.strip-live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.strip-total,
+.strip-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  border: 1.5px solid var(--border);
+  background: var(--card);
+}
+.strip-total {
+  color: var(--primary-foreground);
+  background: var(--emerald);
+  border-color: var(--emerald);
+  font-weight: 600;
+}
+.strip-total .live-dot {
+  background: var(--primary-foreground);
+}
+.strip-live b {
+  font-family: var(--font-display);
+  font-size: 15px;
+}
+.strip-ping {
+  border-color: color-mix(in oklch, var(--blue) 45%, var(--border));
+  background: var(--blue-soft);
+  font-weight: 600;
+}
+
+/* Buttons by what they do: save or add, a main action, a secondary one, and a removal. */
+button[type="submit"].primary-button:not(.signin-submit) {
+  background: var(--gradient-save);
+  box-shadow: 0 12px 28px -14px var(--emerald);
+}
+.secondary-button {
+  background: var(--card);
+  color: var(--primary);
+  border: 1.5px solid color-mix(in oklch, var(--primary) 45%, var(--border));
+}
+.secondary-button:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--primary);
+}
+.danger-button {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1.5px solid color-mix(in oklch, var(--danger) 55%, transparent);
+  font-weight: 600;
+}
+.danger-button:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--primary-foreground);
+}
+.danger-item {
+  color: var(--danger);
+}

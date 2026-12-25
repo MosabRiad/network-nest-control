@@ -1,7 +1,10 @@
 import { randomInt } from "node:crypto";
 import {
+  CARD_CLEANUP_MS,
   MAX_IMPORT,
   NOT_IN_PLAN,
+  UPKEEP_MS,
+  due,
   allowedRouterIps,
   batchError,
   canAddSubscriber,
@@ -30,6 +33,7 @@ import {
   type BatchInput,
   type CardBatch,
   type ImportedAccount,
+  type LiveReading,
   type Manager,
   type OpenSession,
   type Package,
@@ -268,7 +272,7 @@ async function addReadings(list: Subscriber[], scope: number | null): Promise<Su
       select radacctid::text as id, username, host(nasipaddress) as nas, host(framedipaddress) as ip,
              coalesce(callingstationid, '') as mac,
              to_char(acctstarttime at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as started
-      from radacct where acctstoptime is null and username = any(${names})`;
+      from radacct where acctstoptime is null and username = any(${names}) order by radacctid`;
     const used = await radius<
       { username: string; bytes: string; seconds: string; first: string | null; last: string | null }[]
     >`
@@ -339,14 +343,82 @@ async function closeLostSessions(names: string[]): Promise<void> {
     where acctstoptime is null and radacctid = any(${lost}::bigint[])`;
 }
 
+/** When the repairs and the card cleanup last ran in this process, per network ("all" for the administration). */
+const upkeepAt = new Map<string, number>();
+const cleanupAt = new Map<string, number>();
+
+/** The daily job: repairs and ended-card cleanup for every network, whoever has the panel open. */
+export async function dailyUpkeep(): Promise<void> {
+  await loadNetworkData(null, true);
+}
+
+/**
+ * Who is connected now, and nothing else: the open sessions of the accounts this scope may
+ * see. Read every few seconds, so it never touches the closed sessions or writes anything; a
+ * session whose router went silent is left out here and closed by the next full load.
+ */
+export async function loadLiveSessions(scope: number | null): Promise<LiveReading[]> {
+  if (!hasRadius()) return [];
+  try {
+    const scoped = await namesScoped();
+    const key = await namer();
+    const rows = await radiusDb()<
+      { id: string; username: string; nas: string | null; ip: string | null; mac: string; started: string | null; start: number | null; update: number | null }[]
+    >`
+      select radacctid::text as id, username, host(nasipaddress) as nas, host(framedipaddress) as ip,
+             coalesce(callingstationid, '') as mac,
+             to_char(acctstarttime at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as started,
+             extract(epoch from acctstarttime)::float8 as start,
+             extract(epoch from acctupdatetime)::float8 as update
+      from radacct where acctstoptime is null order by radacctid`;
+    const now = Date.now() / 1000;
+    const open = rows.filter((r) => r.start === null || !sessionStale({ start: r.start, update: r.update }, now));
+    if (open.length === 0) return [];
+    const names = [...new Set(open.map((r) => (scoped ? bareName(r.username) : r.username)))];
+    const sql = db();
+    const accounts = await sql<{ id: number; manager_id: number; username: string; server_id: number | null }[]>`
+      select id::int as id, manager_id::int as manager_id, username, server_id::int as server_id
+      from subscribers
+      where (${scope}::bigint is null or manager_id = ${scope}) and username = any(${names})`;
+    const routers = await sql<{ id: number; ip: string }[]>`
+      select id::int as id, host(tunnel_ip) as ip from servers
+      where ${scope}::bigint is null or manager_id = ${scope}`;
+    const routerByIp = new Map(routers.map((r) => [r.ip, r.id]));
+    return accounts.flatMap((a) => {
+      const name = key(a.manager_id, a.username);
+      const sessions = open
+        .filter((r) => r.username === name)
+        .map((r) => ({
+          id: r.id,
+          serverId: routerByIp.get(r.nas ?? "") ?? a.server_id ?? 0,
+          ip: r.ip,
+          mac: normalizeMac(r.mac),
+          startedAt: r.started,
+        }));
+      return sessions.length > 0 ? [{ id: a.id, sessions }] : [];
+    });
+  } catch (error) {
+    console.error("live sessions could not be read", error);
+    return [];
+  }
+}
+
 /** Packages and subscribers the account may see: one network for a manager. */
 export async function loadNetworkData(
   scope: number | null,
+  /** Run the repairs and the card cleanup now, whenever they last ran. */
+  force = false,
 ): Promise<{ packages: Package[]; subscribers: Subscriber[]; batches: CardBatch[] }> {
   // First, so everything below reads FreeRADIUS by the names it holds now.
   await namesScoped();
-  await healRouterChecks();
-  await convertPackageAccounts(scope);
+  const now = Date.now();
+  const key = String(scope ?? "all");
+  // Repairs of accounts written by older versions: not needed on every refresh.
+  if (force || due(upkeepAt.get(key) ?? 0, UPKEEP_MS, now)) {
+    upkeepAt.set(key, now);
+    await healRouterChecks();
+    await convertPackageAccounts(scope);
+  }
   const sql = db();
   const packages = await sql<PackageRow[]>`
     select ${sql.unsafe(PACKAGE_COLUMNS)}
@@ -357,8 +429,13 @@ export async function loadNetworkData(
     from card_batches where ${scope}::bigint is null or manager_id = ${scope} order by id desc`;
   await absorbFirstUse(scope);
   const read = await bindCardDevices(await addReadings(await readSubscribers(scope), scope));
-  const gone = new Set(await deleteEndedCards(read, packages.map(toPackage), scope));
-  const subscribers = read.filter((s) => !gone.has(s.id));
+  let subscribers = read;
+  // Ended cards leave once a day: by the 03:30 job, or by the first load of a day without it.
+  if (force || due(cleanupAt.get(key) ?? 0, CARD_CLEANUP_MS, now)) {
+    cleanupAt.set(key, now);
+    const gone = new Set(await deleteEndedCards(read, packages.map(toPackage), scope));
+    subscribers = read.filter((s) => !gone.has(s.id));
+  }
   return { packages: packages.map(toPackage), subscribers, batches: batches.map(toBatch) };
 }
 

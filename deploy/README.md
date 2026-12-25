@@ -206,6 +206,7 @@ sudo ufw allow 4443/tcp
   cd /opt/karty && sudo -u karty git pull && sudo bash deploy/update.sh
   ```
 - نسخة يومية للقاعدتين الساعة 03:15 في `/var/backups/karty` (تُحفظ 14 يوماً). نسخة فورية: `sudo karty-backup`.
+- مهمة يومية الساعة 03:30 (`karty-upkeep`) تحذف الكروت المنتهية حسب إعداد كل شبكة وتصلح الحسابات القديمة، حتى لو لم يفتح أحد اللوحة. `install.sh` يضيف رمزها `UPKEEP_TOKEN` إلى `/etc/karty/karty.env` ويجدولها؛ تشغيل فوري: `sudo karty-upkeep`.
 - استرجاع: `sudo -u postgres pg_restore -c -d platform_db /var/backups/karty/platform_db-<التاريخ>.dump`.
 
 ## 11. عند ظهور مشكلة

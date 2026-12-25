@@ -42,7 +42,7 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
     const [startedAt, endsAt] = [second(login), second(login + 3_600_000)];
     await r`insert into radacct(acctsessionid,acctuniqueid,username,acctstarttime,nasipaddress,acctsessiontime,acctinputoctets,acctoutputoctets) values ('s1','u1','card1',${new Date(login)},'10.143.11.2',0,0,0)`;
     await p`update packages set valid_minutes = 120 where id = 1`;
-    await loadNetworkData(1);
+    await loadNetworkData(1, true);
     const rows = await p<
       { started_at: string; expires_at: string }[]
     >`select started_at, expires_at from subscribers where id = 1`;
@@ -136,10 +136,10 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
       ('5946','Cleartext-Password',':=','5946'),('5946','NAS-IP-Address','=~','^(10[.]143[.]11[.]2|10[.]143[.]11[.]3)$')`;
     // The repair runs once per server process; a fresh module stands for the restart after an update.
     vi.resetModules();
-    const { loadNetworkData, syncRadius } = await import("@/lib/subscribers.server");
+    const { loadLiveSessions, loadNetworkData, syncRadius } = await import("@/lib/subscribers.server");
     const fresh = await import("@/lib/db.server");
     clients.push(fresh.db(), fresh.radiusDb());
-    await loadNetworkData(1);
+    await loadNetworkData(1, true);
     const nas = () =>
       r<{ username: string; op: string; value: string }[]>`
         select username, op, value from radcheck where attribute = 'NAS-IP-Address' order by username`;
@@ -162,8 +162,16 @@ describe.skipIf(!enabled)("first login on PostgreSQL", () => {
     ).toEqual([{ value: "180" }]);
     await r`insert into radacct(acctsessionid,acctuniqueid,username,nasipaddress,acctstarttime,callingstationid,acctsessiontime,acctinputoctets,acctoutputoctets)
       values('usage-s','usage-u','5946','10.143.11.2',${new Date(Date.now() - 30_000).toISOString()},'AA-BB-CC-11-22-33',65,1024,2048)`;
-    const loaded = (await loadNetworkData(1)).subscribers.find(s => s.username === '5946');
+    const loaded = (await loadNetworkData(1, true)).subscribers.find(s => s.username === '5946');
     expect(loaded).toMatchObject({ lastMac: 'AA:BB:CC:11:22:33', mac: '', usedBytes: 3072, usedSeconds: 65, onlineServerId: 1 });
+    // The quick reading: the open session only, for this network only, and never a silent one.
+    expect(await loadLiveSessions(1)).toEqual([
+      { id: 1, sessions: [expect.objectContaining({ serverId: 1, mac: 'AA:BB:CC:11:22:33' })] },
+    ]);
+    expect(await loadLiveSessions(999)).toEqual([]);
+    await r`update radacct set acctstarttime = now() - interval '2 hours' where acctuniqueid = 'usage-u'`;
+    expect(await loadLiveSessions(1)).toEqual([]);
+    await r`update radacct set acctstarttime = now() - interval '30 seconds' where acctuniqueid = 'usage-u'`;
     expect(await r`select 1 from radcheck where username='5946' and attribute='Calling-Station-Id'`).toHaveLength(0);
 
     // One router left: a plain row again, and the unused group is removed.

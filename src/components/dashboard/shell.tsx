@@ -42,6 +42,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { bootQuery } from "@/lib/boot";
 import { signOut } from "@/lib/platform.functions";
 import { daysLeft, idleExpired, isoToday, licenseNotice, managerSummary, type PlanPermission } from "./rules";
+import { BrandMark, BrandName } from "./brand";
 import { useDemo } from "./store";
 import { ActionConfirmation } from "./confirm-action";
 import { DoneCard } from "./ui";
@@ -339,12 +340,8 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
       <aside className={`sidebar ${mobile ? "is-open" : ""}`}>
         <div className="brand">
           <Link to={home} className="brand-link" onClick={close}>
-            <span className="brand-symbol">
-              <Wifi size={22} />
-            </span>
-            <span>
-              كرتي اونلاين<span className="brand-en">KARTY ONLINE</span>
-            </span>
+            <BrandMark size={42} />
+            <BrandName height={40} />
           </Link>
           <button className="mobile-close" aria-label="إغلاق القائمة" onClick={close}>
             <X size={18} />

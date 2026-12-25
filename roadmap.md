@@ -101,3 +101,15 @@
 - [x] Owner activity log keeps the latest 20 records (older rows are deleted, for the administration's log too).
 - [x] 182 tests pass with the two PostgreSQL test databases.
 - [ ] User runs git pull + install.sh + update.sh on the VPS, in that order and without a pause: until both ran, usernames stay unique across the platform. Not verified on the VPS's own FreeRADIUS (PostgreSQL driver) from here.
+
+## Logo, sign-in, owner home, colours, processor reading, lighter refresh (25 December 2026)
+- [x] Uploaded mark and wordmark replace the Wi-Fi symbol and typed name (sidebar, sign-in, public page, tab icon).
+- [x] Sign-in form cannot put credentials in the address: POST form, button off until the page is live; checked with scripts off and on.
+- [x] Owner home: connected-now strip split into subscribers/cards with router pings, six filled subscriber tiles, card figures on the viewer's day, server processor/disk/uptime.
+- [x] Coloured figure cards and function-coloured buttons site-wide.
+- [x] Processor measured between two readings, before the service checks.
+- [x] Refresh tiers 5 s / 30 s / 60 s; lost sessions closed after 3 minutes (1 hour when never reported); repairs every 5 minutes; ended cards deleted daily (03:30 cron `karty-upkeep`). 178 tests pass with the two PostgreSQL test databases.
+- [x] Example link removed from the public page (the user had already edited that paragraph himself).
+- [ ] User runs git pull + install.sh (adds UPKEEP_TOKEN and the 03:30 cron) + update.sh on the VPS: no VPS access here.
+- [ ] Agreed, not built: admin port forwarding (Winbox, 20000-21000), safe service restart buttons, daily encrypted full backup to Telegram, fail2ban/SSH key hardening.
+- [ ] "PPPoE shows 0 while users are connected" needs the live router: accounting for PPPoE must reach FreeRADIUS; cannot be checked from here.

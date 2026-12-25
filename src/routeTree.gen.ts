@@ -35,6 +35,7 @@ import { Route as UsageRouteImport } from './routes/usage'
 import { Route as ManagersIndexRouteImport } from './routes/managers.index'
 import { Route as ManagersManagerIdRouteImport } from './routes/managers.$managerId'
 import { Route as ApiDesignImageIdRouteImport } from './routes/api/design-image.$id'
+import { Route as ApiPublicUpkeepRouteImport } from './routes/api/public/upkeep'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -166,6 +167,11 @@ const ApiDesignImageIdRoute = ApiDesignImageIdRouteImport.update({
   path: '/api/design-image/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicUpkeepRoute = ApiPublicUpkeepRouteImport.update({
+  id: '/api/public/upkeep',
+  path: '/api/public/upkeep',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -194,6 +200,7 @@ export interface FileRoutesByFullPath {
   '/managers/$managerId': typeof ManagersManagerIdRoute
   '/managers/': typeof ManagersIndexRoute
   '/api/design-image/$id': typeof ApiDesignImageIdRoute
+  '/api/public/upkeep': typeof ApiPublicUpkeepRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -222,6 +229,7 @@ export interface FileRoutesByTo {
   '/managers/$managerId': typeof ManagersManagerIdRoute
   '/managers': typeof ManagersIndexRoute
   '/api/design-image/$id': typeof ApiDesignImageIdRoute
+  '/api/public/upkeep': typeof ApiPublicUpkeepRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -251,6 +259,7 @@ export interface FileRoutesById {
   '/managers/$managerId': typeof ManagersManagerIdRoute
   '/managers/': typeof ManagersIndexRoute
   '/api/design-image/$id': typeof ApiDesignImageIdRoute
+  '/api/public/upkeep': typeof ApiPublicUpkeepRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -281,6 +290,7 @@ export interface FileRouteTypes {
     | '/managers/$managerId'
     | '/managers/'
     | '/api/design-image/$id'
+    | '/api/public/upkeep'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -309,6 +319,7 @@ export interface FileRouteTypes {
     | '/managers/$managerId'
     | '/managers'
     | '/api/design-image/$id'
+    | '/api/public/upkeep'
   id:
     | '__root__'
     | '/'
@@ -337,6 +348,7 @@ export interface FileRouteTypes {
     | '/managers/$managerId'
     | '/managers/'
     | '/api/design-image/$id'
+    | '/api/public/upkeep'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -366,6 +378,7 @@ export interface RootRouteChildren {
   ManagersManagerIdRoute: typeof ManagersManagerIdRoute
   ManagersIndexRoute: typeof ManagersIndexRoute
   ApiDesignImageIdRoute: typeof ApiDesignImageIdRoute
+  ApiPublicUpkeepRoute: typeof ApiPublicUpkeepRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -552,6 +565,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDesignImageIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/upkeep': {
+      id: '/api/public/upkeep'
+      path: '/api/public/upkeep'
+      fullPath: '/api/public/upkeep'
+      preLoaderRoute: typeof ApiPublicUpkeepRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -582,6 +602,7 @@ const rootRouteChildren: RootRouteChildren = {
   ManagersManagerIdRoute: ManagersManagerIdRoute,
   ManagersIndexRoute: ManagersIndexRoute,
   ApiDesignImageIdRoute: ApiDesignImageIdRoute,
+  ApiPublicUpkeepRoute: ApiPublicUpkeepRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

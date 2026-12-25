@@ -880,6 +880,34 @@ export type LiveSession = { id: string; serverId: number; ip: string | null; mac
 export const permanentSubscribers = <T extends Pick<Subscriber, "batchId">>(list: T[]) =>
   list.filter((s) => s.batchId === null);
 
+/** The open sessions of one account, as the quick refresh sends them. */
+export type LiveReading = { id: number; sessions: LiveSession[] };
+
+/**
+ * Who is connected now, laid over the account list between two full refreshes. An account
+ * whose sessions did not change keeps its object, so its row is not drawn again.
+ */
+export function applyLive<T extends Pick<Subscriber, "id" | "onlineServerId" | "ip" | "liveSessions">>(
+  list: T[],
+  live: LiveReading[],
+): T[] {
+  const open = new Map(live.map((r) => [r.id, r.sessions]));
+  let changed = false;
+  const next = list.map((s) => {
+    const sessions = open.get(s.id) ?? [];
+    const before = s.liveSessions ?? [];
+    const same =
+      (s.onlineServerId === null) === (sessions.length === 0) &&
+      before.length === sessions.length &&
+      before.every((b, i) => b.id === sessions[i]?.id && b.ip === sessions[i]?.ip);
+    if (same) return s;
+    changed = true;
+    const first = sessions[0];
+    return { ...s, onlineServerId: first ? first.serverId : null, ip: first?.ip ?? null, liveSessions: sessions };
+  });
+  return changed ? next : list;
+}
+
 /** Counts sessions, including two simultaneous logins of one account. */
 export function liveSessionCount(list: Pick<Subscriber, "onlineServerId" | "liveSessions">[], serverId?: number) {
   return list.reduce(
@@ -948,6 +976,29 @@ export function serviceFigures(list: (Standing & Pick<Subscriber, "service" | "l
     const stats = subscriberStats(own, now);
     return { service, total: stats.total, online: liveSessionCount(own), expiringToday: stats.expiringToday };
   });
+}
+
+/**
+ * The owner's dashboard keeps permanent subscribers and cards apart: the figures of the
+ * subscribers with their sessions by service, and how many sessions each kind holds now.
+ */
+export function dashboardFigures(
+  subscribers: (Standing & Pick<Subscriber, "service" | "liveSessions">)[],
+  cards: Pick<Subscriber, "onlineServerId" | "liveSessions">[],
+  now: string,
+) {
+  const hotspot = subscribers.filter((s) => s.service === "hotspot");
+  const onlineHotspot = liveSessionCount(hotspot);
+  const onlineSubscribers = liveSessionCount(subscribers);
+  const onlineCards = liveSessionCount(cards);
+  return {
+    ...subscriberStats(subscribers, now),
+    onlinePppoe: onlineSubscribers - onlineHotspot,
+    onlineHotspot,
+    onlineSubscribers,
+    onlineCards,
+    onlineTotal: onlineSubscribers + onlineCards,
+  };
 }
 
 /** The six figures shown on top of a network's panel. */
@@ -1100,9 +1151,19 @@ export type RadiusRow = { attribute: string; op: string; value: string };
 /** How often a router reports an open session to FreeRADIUS. */
 export const INTERIM_SECONDS = 60;
 /** A session silent for this long after it had been reporting is closed as lost. */
-export const STALE_SECONDS = 10 * 60;
+export const STALE_SECONDS = 3 * 60;
 /** A session that never reported at all is closed after this long. */
-export const SILENT_SECONDS = 24 * 3600;
+export const SILENT_SECONDS = 3600;
+
+/** How often the panel asks who is connected now, the whole account list, and the platform's records. */
+export const LIVE_REFRESH_MS = 5_000;
+export const LIST_REFRESH_MS = 30_000;
+export const PLATFORM_REFRESH_MS = 60_000;
+/** Repairs of old accounts run this far apart, and ended cards are deleted once a day. */
+export const UPKEEP_MS = 5 * 60_000;
+export const CARD_CLEANUP_MS = 24 * 3600_000;
+/** True when a job last run at `last` (0 = never) is due again at `now`. */
+export const due = (last: number, every: number, now: number) => last === 0 || now - last >= every;
 
 /**
  * An open session whose router stopped reporting it (power cut, restart, lost link): the
@@ -1697,14 +1758,24 @@ export function periodDays(kind: "today" | "yesterday" | "week" | "month", today
   return { from: today, to: today };
 }
 
-/** Card figures of a period: what was generated and first used in it, and how the stock stands now. */
+/** The day a UTC stamp falls on for a viewer whose clock is `offsetMinutes` ahead of UTC. */
+export function localDay(stamp: string, offsetMinutes: number): string {
+  if (stamp.length === 10 || offsetMinutes === 0) return stamp.slice(0, 10);
+  return new Date(stampMs(stamp) + offsetMinutes * 60_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Card figures of a period: what was generated and first used in it, and how the stock stands
+ * now. The period's days are the viewer's own days (`offsetMinutes` ahead of UTC).
+ */
 export function cardPeriodStats(
   cards: (Standing & Reading & Pick<Subscriber, "createdAt" | "firstUsedAt">)[],
   period: Period,
   now: string,
+  offsetMinutes = 0,
 ) {
   const inside = (stamp: string | null) => {
-    const day = stamp?.slice(0, 10);
+    const day = stamp ? localDay(stamp, offsetMinutes) : undefined;
     return day !== undefined && day >= period.from && day <= period.to;
   };
   const stats = { generated: 0, activated: 0, online: 0, working: 0, expired: 0, available: 0 };

@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, Eye, EyeOff, Gauge, Lock, ShieldCheck, User, Wifi } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Gauge, Lock, ShieldCheck, User } from "lucide-react";
 import { bootQuery } from "@/lib/boot";
 import { lookupUsage, signIn } from "@/lib/platform.functions";
 import type { UsageResult } from "@/lib/platform.types";
 import { IDLE_SIGNED_OUT, SUBSCRIBER_STATE_LABEL, formatBytes, isoToday, speedLabel, subscriberState } from "./rules";
 import { ACTIVITY_KEY, SIGNED_OUT_KEY } from "./shell";
+import { BrandMark, BrandName } from "./brand";
 import { useDemo } from "./store";
 import { Badge } from "./ui";
 
@@ -22,6 +23,9 @@ export function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // False in the page the server sends: the browser cannot submit the form on its own.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   // Set by the panel when it signs an idle account out.
   useEffect(() => {
     if (sessionStorage.getItem(SIGNED_OUT_KEY) === "idle") setNotice(IDLE_SIGNED_OUT);
@@ -62,10 +66,8 @@ export function LoginPage() {
       <div className="usage-page" dir="rtl">
         <section className="panel usage-card">
           <div className="login-brand" style={{ marginBottom: 18 }}>
-            <span className="brand-symbol">
-              <Wifi size={22} />
-            </span>
-            كرتي اونلاين
+            <BrandMark size={42} />
+            <BrandName height={40} />
           </div>
           <h1 style={{ fontSize: 21 }}>هذا الرابط غير مرتبط بأي شبكة</h1>
           <p style={{ marginTop: 10 }}>تأكد من عنوان شبكتك، أو تواصل مع إدارة المنصة للحصول على رابط الدخول الصحيح.</p>
@@ -80,11 +82,11 @@ export function LoginPage() {
           <i />
           <i />
           <i />
-          <Wifi size={36} />
+          <img src="/karty-icon.png" alt="" width={84} height={84} fetchPriority="high" />
           <b />
           <b />
         </div>
-        <div className="signin-name">{network ? network.network : "كرتي اونلاين"}</div>
+        <div className="signin-name">{network ? network.network : <BrandName height={58} />}</div>
         <div className="signin-chip">
           <ShieldCheck size={15} />
           {network ? "حساب صاحب الشبكة" : "حساب إدارة المنصة"}
@@ -98,8 +100,11 @@ export function LoginPage() {
             {notice}
           </p>
         )}
+        {/* Sent by the handler only. Until the page is live the button is off, and the form is a
+            POST, so a browser can never put the name and password in the address. */}
         <form
           className="edit-form"
+          method="post"
           onSubmit={(e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
@@ -138,7 +143,7 @@ export function LoginPage() {
               {error}
             </p>
           )}
-          <button className="primary-button signin-submit" type="submit" disabled={busy}>
+          <button className="primary-button signin-submit" type="submit" disabled={busy || !ready}>
             {busy ? "جارٍ التحقق..." : "دخول للوحة التحكم"}
             <ArrowLeft size={18} />
           </button>
@@ -183,10 +188,8 @@ export function UsagePage() {
     <div className="usage-page" dir="rtl">
       <section className="panel usage-card">
         <div className="login-brand" style={{ marginBottom: 18 }}>
-          <span className="brand-symbol">
-            <Wifi size={22} />
-          </span>
-          كرتي اونلاين
+          <BrandMark size={42} />
+          <BrandName height={40} />
         </div>
         <h1 style={{ fontSize: 21 }}>متابعة استهلاك المشترك</h1>
         <form

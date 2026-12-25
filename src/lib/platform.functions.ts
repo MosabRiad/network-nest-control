@@ -75,6 +75,15 @@ export const getNetworkReadings = createServerFn({ method: "GET" }).handler(asyn
   return network.loadNetworkData(user.role === "manager" ? user.managerId : null);
 });
 
+/** Who is connected now, asked every few seconds: open sessions only, nothing is written. */
+export const getLiveSessions = createServerFn({ method: "GET" }).handler(async () => {
+  setResponseHeader("Cache-Control", "no-store");
+  if (!hasDatabase()) return null;
+  const user = await readUser();
+  if (!user) return null;
+  return network.loadLiveSessions(user.role === "manager" ? user.managerId : null);
+});
+
 export const signIn = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z
@@ -424,13 +433,25 @@ export const lookupUsage = createServerFn({ method: "POST" })
     return network.lookupUsage(data.username, data.password);
   });
 
-/** Readings of the VPS itself, for the administration only. */
+/**
+ * Readings of the VPS itself. A network's owner sees the processor, disk and uptime on his
+ * dashboard; which services run stays with the administration.
+ */
 export const getHostStatus = createServerFn({ method: "GET" }).handler(
   async (): Promise<HostStatus | null> => {
     setResponseHeader("Cache-Control", "no-store");
     if (!hasDatabase()) return null;
     const user = await readUser();
-    return user?.role === "admin" ? readHostStatus() : null;
+    if (!user) return null;
+    const status = await readHostStatus();
+    if (user.role === "admin") return status;
+    return {
+      ...status,
+      ram: 0,
+      ramUsedBytes: 0,
+      ramTotalBytes: 0,
+      services: { freeradius: true, accounting: true, tunnel: true, ipsec: true, database: true, web: true },
+    };
   },
 );
 

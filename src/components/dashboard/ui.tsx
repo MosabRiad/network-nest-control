@@ -66,6 +66,8 @@ export function Meter({ value, label }: { value: number; label: string }) {
   );
 }
 
+export type KpiTone = "teal" | "blue" | "violet" | "orange" | "pink" | "green" | "red" | "slate";
+
 export function Kpi({
   label,
   value,
@@ -80,7 +82,7 @@ export function Kpi({
   /** The value is words ("12 يوم و5 ساعة"), not a number: it reads right to left and may wrap. */
   wording?: boolean;
   icon: LucideIcon;
-  tone?: "teal" | "blue" | "violet" | "orange" | "pink";
+  tone?: KpiTone;
 }) {
   return (
     <div className={`kpi-card kpi-${tone}`}>
@@ -371,7 +373,7 @@ export function RouterRefresh() {
         <RefreshCw size={15} />
         {busy ? "جارٍ الفحص…" : "تحديث الاتصال والمتصلين"}
       </button>
-      {session.live && <small>تحديث تلقائي كل 3 ثوانٍ · المتصلون بحسب سجل RADIUS</small>}
+      {session.live && <small>تحديث تلقائي: المتصلون كل 5 ثوانٍ والقائمة كل 30 ثانية · بحسب سجل RADIUS</small>}
     </div>
   );
 }

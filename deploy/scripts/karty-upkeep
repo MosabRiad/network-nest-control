@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Daily job (cron, 03:30): asks the website to repair old accounts and delete the cards each
+# network chose to drop. Runs as root so it can read the token; the website checks it.
+set -euo pipefail
+ENV_FILE=/etc/karty/karty.env
+value() { grep -E "^$1=" "$ENV_FILE" | tail -n 1 | cut -d= -f2-; }
+TOKEN=$(value UPKEEP_TOKEN)
+PORT=$(value PORT); PORT=${PORT:-3000}
+DOMAIN=$(value PLATFORM_DOMAIN)
+[[ -n $TOKEN ]] || { echo "UPKEEP_TOKEN is missing in $ENV_FILE; run install.sh" >&2; exit 1; }
+# The token goes through a private file, never the process list.
+HEADER=$(mktemp); trap 'rm -f "$HEADER"' EXIT; chmod 600 "$HEADER"
+printf 'Authorization: Bearer %s\n' "$TOKEN" > "$HEADER"
+curl --silent --show-error --fail --max-time 600 -X POST \
+  -H @"$HEADER" -H "Host: ${DOMAIN:-localhost}" "http://127.0.0.1:${PORT}/api/public/upkeep" > /dev/null

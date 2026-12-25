@@ -11,7 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { bootQuery, networkReadingsQuery } from "@/lib/boot";
+import { bootQuery, liveSessionsQuery, networkReadingsQuery } from "@/lib/boot";
 import {
   createBatch as createBatchFn,
   createManager,
@@ -72,6 +72,8 @@ import {
   RESTORE_WORD,
   backupError,
   batchError,
+  PLATFORM_REFRESH_MS,
+  applyLive,
   countsAsSubscriber,
   liveSessionCount,
   networkSettingsError,
@@ -276,12 +278,16 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   const readings = useQuery({
     ...bootQuery,
     enabled: live && boot.user !== null,
-    refetchInterval: 30_000,
+    refetchInterval: PLATFORM_REFRESH_MS,
     refetchIntervalInBackground: false,
     notifyOnChangeProps: ["data"],
   });
   const networkReadings = useQuery({
     ...networkReadingsQuery,
+    enabled: live && boot.user !== null,
+  });
+  const liveSessions = useQuery({
+    ...liveSessionsQuery,
     enabled: live && boot.user !== null,
   });
   const currentBoot = live ? (readings.data ?? boot) : boot;
@@ -349,6 +355,14 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     setBatches(data.batches);
   }, [networkReadings.data, networkReadings.dataUpdatedAt, readings.dataUpdatedAt]);
 
+  // Between two full lists only who is connected changes; an older snapshot never overrides a list.
+  useEffect(() => {
+    const data = liveSessions.data;
+    const newest = Math.max(networkReadings.dataUpdatedAt, readings.dataUpdatedAt);
+    if (!data || liveSessions.dataUpdatedAt < newest) return;
+    setSubscribers((list) => applyLive(list, data));
+  }, [liveSessions.data, liveSessions.dataUpdatedAt, networkReadings.dataUpdatedAt, readings.dataUpdatedAt]);
+
   const queryClient = useQueryClient();
   const router = useRouter();
   useEffect(() => {
@@ -402,6 +416,8 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         .then((result) => {
           if (!result.ok) return failed(result.error);
           setSaveError(null);
+          // The list is read every 30 seconds; a change shows its saved result at once.
+          void queryClient.invalidateQueries({ queryKey: networkReadingsQuery.queryKey });
           return reload ? refresh() : undefined;
         })
         .catch(() => failed("تعذّر الاتصال بالخادم، لم يُحفظ التغيير."));

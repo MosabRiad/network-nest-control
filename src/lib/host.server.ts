@@ -4,6 +4,10 @@ import type { HostStatus } from "./platform.types";
 const percent = (part: number, whole: number) =>
   whole > 0 ? Math.min(100, Math.max(0, Math.round((part / whole) * 100))) : 0;
 
+/** Shorter gaps between two readers reuse the last figure: a tiny sample is all noise. */
+const MIN_SAMPLE_MS = 5_000;
+let previous: { stat: string; at: number; busy: number | null } = { stat: "", at: 0, busy: null };
+
 /** Readings of the VPS the website runs on. Only called when platform_db is configured. */
 export async function readHostStatus(): Promise<HostStatus> {
   const os = await import("node:os");
@@ -16,15 +20,16 @@ export async function readHostStatus(): Promise<HostStatus> {
       );
     });
   const anyActive = async (units: string[]) => (await Promise.all(units.map(active))).some(Boolean);
-  // What the processor did during a quarter of a second, the way `top` measures it.
-  const stat = () => readFile("/proc/stat", "utf8").catch(() => "");
-  const measured = (async () => {
-    const before = await stat();
-    await new Promise((resolve) => setTimeout(resolve, 250));
-    return cpuUsage(before, await stat());
-  })();
-  const [busy, disk, meminfo, freeradius, xl2tpd, ipsec, database, web] = await Promise.all([
-    measured,
+  // The processor's work since the previous reading (the panel asks every 15 seconds), read
+  // before the service checks start: a short sample taken while they run shows their own burst.
+  const stat = await readFile("/proc/stat", "utf8").catch(() => "");
+  const now = Date.now();
+  let busy = previous.busy;
+  if (now - previous.at >= MIN_SAMPLE_MS) {
+    busy = previous.stat ? cpuUsage(previous.stat, stat) : null;
+    previous = { stat, at: now, busy };
+  }
+  const [disk, meminfo, freeradius, xl2tpd, ipsec, database, web] = await Promise.all([
     statfs("/"),
     readFile("/proc/meminfo", "utf8").catch(() => ""),
     active("freeradius"),
@@ -44,7 +49,7 @@ export async function readHostStatus(): Promise<HostStatus> {
   const diskTotal = disk.blocks * disk.bsize;
   const diskUsed = (disk.blocks - disk.bfree) * disk.bsize;
   return {
-    // The load average is the fallback where /proc/stat cannot be read.
+    // The load average stands in for the first reading and where /proc/stat cannot be read.
     cpu: busy ?? percent(one, cores),
     cores,
     load: [one, five, fifteen],

@@ -108,7 +108,7 @@ describe.skipIf(!enabled)("usernames per network on PostgreSQL", () => {
       { nasip: "10.143.11.3", scope: "2" },
     ]);
     state.user = owner(1);
-    const mine = (await loadNetworkData(1)).subscribers.find((s) => s.username === "same1");
+    const mine = (await loadNetworkData(1, true)).subscribers.find((s) => s.username === "same1");
     expect(mine).toMatchObject({ usedSeconds: 600, usedBytes: 3000 });
     expect(mine?.startedAt).not.toBeNull();
   });
@@ -122,7 +122,7 @@ describe.skipIf(!enabled)("usernames per network on PostgreSQL", () => {
     expect(await passwordOf("1/same1")).toBe("pw11");
     expect(await passwordOf("2/same1")).toBe("pw22");
     // The other network's time and first login are not this account's.
-    const theirs = (await loadNetworkData(2)).subscribers.find((s) => s.username === "same1");
+    const theirs = (await loadNetworkData(2, true)).subscribers.find((s) => s.username === "same1");
     expect(theirs).toMatchObject({ usedSeconds: 0, usedBytes: 0, startedAt: null });
     // The public usage page finds the account by its own password.
     expect(await lookupUsage("same1", "pw11")).toMatchObject({ ok: true, usedBytes: 3000 });
