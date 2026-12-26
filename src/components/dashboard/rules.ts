@@ -1045,6 +1045,12 @@ export function macMatches(mac: string, query: string, mode: MacSearch): boolean
   return have === wanted;
 }
 
+/** A wa.me link for the account's number: spaces, dashes and a leading + are dropped. */
+export function whatsappLink(mobile: string, message: string): string {
+  const digits = mobile.replace(/\D/g, "");
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
 /**
  * What a renewal does, shown before it is confirmed: the added period starts at the current
  * end, or now when the subscription already ended, and lasts one package validity.

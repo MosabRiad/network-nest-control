@@ -1173,17 +1173,16 @@ td:last-child {
 }
 footer {
   display: flex;
-  justify-content: space-between;
+  justify-content: center;
+  text-align: center;
   border-top: 1px solid var(--border);
   padding: 20px 32px;
   font-size: 11px;
   color: var(--muted-foreground);
   gap: 20px;
 }
-footer .status-dot {
-  margin-left: 5px;
-  height: 5px;
-  width: 5px;
+footer .footer-credit {
+  letter-spacing: 0.01em;
 }
 .menu-toggle,
 .mobile-close {
@@ -6584,4 +6583,81 @@ button[type="submit"].primary-button:not(.signin-submit) {
 /* The wrapper that decides when a menu may open, without changing the row's layout. */
 .press-menu {
   display: contents;
+}
+
+/* The live summary above the edit form: what the account looks like right now, and the
+   actions an owner reaches for most often. */
+.subscriber-summary {
+  margin-bottom: 18px;
+}
+.subscriber-summary .summary-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.subscriber-summary .summary-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+}
+.subscriber-summary .summary-head span {
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.subscriber-summary .summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 1px;
+  margin: 14px 0 0;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+.subscriber-summary .summary-grid > div {
+  background: var(--card);
+  padding: 10px 12px;
+}
+.subscriber-summary .summary-grid dt {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin-bottom: 3px;
+}
+.subscriber-summary .summary-grid dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+.subscriber-summary .quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.subscriber-summary .quick-actions .secondary-button,
+.subscriber-summary .quick-actions .primary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.expiry-field {
+  margin-top: 14px;
+}
+.mac-lock {
+  align-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 640px) {
+  .subscriber-summary .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .subscriber-summary .quick-actions > * {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
 }

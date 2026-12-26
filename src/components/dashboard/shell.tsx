@@ -443,10 +443,7 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
           {children}
         </main>
         <footer>
-          <span>كرتي اونلاين · إدارة RADIUS وسيرفرات MikroTik</span>
-          <span>
-            <span className="status-dot" /> <span dir="ltr">{settings.domain}</span>
-          </span>
+          <span className="footer-credit">تم التطوير بواسطة (كرتي اونلاين) © 2027</span>
         </footer>
       </div>
       <nav className="mobile-tabs" aria-label="تنقل سريع">

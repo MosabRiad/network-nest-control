@@ -1,23 +1,65 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowRight, UserX } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarPlus,
+  Clock,
+  Lock,
+  LockOpen,
+  MessageCircle,
+  PlugZap,
+  Smartphone,
+  Trash2,
+  UserX,
+} from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   SERVICE_LABEL,
+  accountLeft,
   addMinutes,
   atEndHour,
+  connectionTimeLabel,
   durationLabel,
+  expiryLabel,
+  formatBytes,
   isoNow,
+  leftLabel,
+  momentLabel,
+  monitoringState,
   normalizeMac,
+  renewalPreview,
+  speedLabel,
+  subscriberState,
   timeLabel,
+  timeLeft,
+  whatsappLink,
   type Manager,
   type ServiceType,
+  type Subscriber,
+  type SubscriberState,
 } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
 import { useDemo, type SubscriberInput } from "./store";
 import { asInput } from "./subscribers";
-import { EmptyState, FormSelect, NumberInput } from "./ui";
+import { confirmAction } from "./confirm-action";
+import {
+  Badge,
+  EmptyState,
+  ExpiryInput,
+  FormSelect,
+  NumberInput,
+  notifyDone,
+  type Tone,
+} from "./ui";
 
 const services: ServiceType[] = ["any", "hotspot", "pppoe"];
+
+const stateTone: Record<SubscriberState, Tone> = {
+  online: "success",
+  offline: "neutral",
+  expired: "danger",
+  suspended: "warning",
+};
 
 /** A new period's end, moved to the hour the network ends its subscriptions at. */
 const endFor = (
@@ -83,6 +125,7 @@ export function SubscriberFormPage() {
           العودة إلى قائمة المشتركين
         </Link>
       </PageHeading>
+      {existing && <SubscriberSummary sub={existing} onDeleted={back} />}
       <section className="panel form-page">
         {start ? (
           <SubscriberForm start={start} onClose={back} />
@@ -102,6 +145,183 @@ export function SubscriberFormPage() {
   );
 }
 
+/**
+ * What the account looks like right now, and the actions an owner reaches for most often,
+ * above the edit form so they are never buried in the row menu.
+ */
+function SubscriberSummary({ sub, onDeleted }: { sub: Subscriber; onDeleted: () => void }) {
+  const store = useDemo();
+  const { servers, packages, managers, settings } = store;
+  const [expiryOpen, setExpiryOpen] = useState(false);
+  const [expiresAt, setExpiresAt] = useState(sub.expiresAt);
+  const pkg = packages.find((p) => p.id === sub.packageId);
+  const period = pkg?.validMinutes ?? 43_200;
+  const state = subscriberState(sub, isoNow());
+  const left = timeLeft(pkg, sub.usedSeconds);
+  // The first session FreeRADIUS recorded; a connected account has logged in even before that.
+  const firstLogin = sub.startedAt ?? sub.firstUsedAt ?? (sub.onlineServerId !== null ? sub.lastLoginAt : null);
+  const server = servers.find((s) => s.id === sub.onlineServerId);
+  const mac = sub.mac || sub.lastMac || "";
+  const renewal = atEndHour(
+    renewalPreview(sub.expiresAt, period, isoNow()).to,
+    managers.find((m) => m.id === sub.managerId)?.endHour,
+    settings.timezone,
+    period,
+  );
+  const networkName =
+    managers.find((m) => m.id === sub.managerId)?.network ?? store.session.network ?? "الشبكة";
+  const message = [
+    `مرحباً ${sub.firstName || sub.username}،`,
+    `بيانات دخولك في ${networkName}:`,
+    `اسم المستخدم: ${sub.username}`,
+    `كلمة المرور: ${sub.password}`,
+    pkg ? `الباقة: ${pkg.name}` : "",
+    `ينتهي الاشتراك: ${expiryLabel(sub.expiresAt, settings.timezone)}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return (
+    <section className="panel subscriber-summary" aria-label="ملخص المشترك">
+      <div className="summary-head">
+        <Badge tone={stateTone[state]}>{monitoringState(sub, isoNow())}</Badge>
+        <h2 dir="ltr">{sub.username}</h2>
+        <span>{`${sub.firstName} ${sub.lastName}`.trim() || "بلا اسم"}</span>
+      </div>
+      <dl className="summary-grid">
+        <div>
+          <dt>الباقة</dt>
+          <dd>{pkg ? `${pkg.name} — ${speedLabel(pkg)}` : "—"}</dd>
+        </div>
+        <div>
+          <dt>السيرفر المتصل</dt>
+          <dd>{server ? server.name : "غير متصل"}</dd>
+        </div>
+        <div>
+          <dt>عنوان IP</dt>
+          <dd dir="ltr">{sub.ip || sub.staticIp || "—"}</dd>
+        </div>
+        <div>
+          <dt>الماك</dt>
+          <dd dir="ltr">{mac || "—"}</dd>
+        </div>
+        <div>
+          <dt>أول دخول</dt>
+          <dd dir="ltr">{firstLogin ? momentLabel(firstLogin, settings.timezone) : "لم يدخل بعد"}</dd>
+        </div>
+        <div>
+          <dt>الانتهاء الفعلي</dt>
+          <dd dir="ltr">{expiryLabel(sub.expiresAt, settings.timezone)}</dd>
+        </div>
+        <div>
+          <dt>الوقت المستخدم</dt>
+          <dd dir="ltr">{connectionTimeLabel(sub.usedSeconds)}</dd>
+        </div>
+        <div>
+          <dt>المتبقي من وقت الاتصال</dt>
+          <dd>{left === null ? "بلا حد" : connectionTimeLabel(left)}</dd>
+        </div>
+        <div>
+          <dt>البيانات المستهلكة</dt>
+          <dd dir="ltr">{formatBytes(sub.usedBytes)}</dd>
+        </div>
+        <div>
+          <dt>المتبقي حتى التوقف</dt>
+          <dd>{leftLabel(accountLeft(sub, pkg, isoNow()))}</dd>
+        </div>
+      </dl>
+      <div className="quick-actions">
+        <button
+          className="primary-button"
+          onClick={() => {
+            store.patchSubscribers([sub.id], { expiresAt: renewal });
+            notifyDone("تم التجديد", `ينتهي الاشتراك الآن في ${expiryLabel(renewal, settings.timezone)}`);
+          }}
+        >
+          <CalendarPlus size={16} />
+          تجديد الباقة
+        </button>
+        <button className="secondary-button" onClick={() => setExpiryOpen(true)}>
+          <Clock size={16} />
+          تعديل الانتهاء
+        </button>
+        <button
+          className="secondary-button"
+          disabled={sub.onlineServerId === null}
+          onClick={() =>
+            void store.disconnectSubscribers([sub.id]).then((result) => {
+              if (result.ok) notifyDone("تم الفصل", "أُغلقت الجلسات المفتوحة لهذا الحساب.");
+            })
+          }
+        >
+          <PlugZap size={16} />
+          فصل الجلسة
+        </button>
+        <button
+          className="secondary-button"
+          onClick={() => store.patchSubscribers([sub.id], { suspended: !sub.suspended })}
+        >
+          {sub.suspended ? <LockOpen size={16} /> : <Lock size={16} />}
+          {sub.suspended ? "تشغيل الحساب" : "إيقاف الحساب"}
+        </button>
+        {sub.mobile.trim() !== "" && (
+          <a
+            className="secondary-button"
+            href={whatsappLink(sub.mobile, message)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <MessageCircle size={16} />
+            إرسال البيانات واتساب
+          </a>
+        )}
+        <button
+          className="secondary-button danger-button"
+          onClick={() =>
+            confirmAction(
+              "حذف المشترك",
+              `سيُحذف حساب ${sub.username} نهائياً مع سجله في RADIUS.`,
+              () => {
+                store.removeSubscribers([sub.id]);
+                onDeleted();
+              },
+            )
+          }
+        >
+          <Trash2 size={16} />
+          حذف
+        </button>
+      </div>
+      <Dialog open={expiryOpen} onOpenChange={(open) => !open && setExpiryOpen(false)}>
+        <DialogContent dir="rtl">
+          <DialogTitle>تعديل تاريخ الانتهاء</DialogTitle>
+          <DialogDescription>
+            <span>{`${sub.firstName} ${sub.lastName}`.trim()}</span> · <span dir="ltr">{sub.username}</span>
+          </DialogDescription>
+          <form
+            className="edit-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              store.patchSubscribers([sub.id], { expiresAt });
+              setExpiryOpen(false);
+            }}
+          >
+            <ExpiryInput label="تاريخ الانتهاء" value={expiresAt} onChange={setExpiresAt} />
+            <div className="button-row form-actions">
+              <button className="primary-button" type="submit">
+                حفظ
+              </button>
+              <button className="secondary-button" type="button" onClick={() => setExpiryOpen(false)}>
+                إلغاء
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+
 function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: () => void }) {
   const { managers, servers, packages, subscribers, session, saveSubscriber } = useDemo();
   const [draft, setDraft] = useState(start);
@@ -112,6 +332,8 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
   const routers = servers.filter((s) => s.managerId === draft.managerId);
   const set = (patch: Partial<SubscriberInput>) => setDraft((d) => ({ ...d, ...patch }));
   const selectedPackage = packages.find((p) => p.id === draft.packageId);
+  // The device accounting saw last, so an owner can lock the account to it without typing.
+  const connectedMac = (draft.liveSessions?.[0]?.mac || draft.lastMac || "").trim();
   const pickPackage = (packageId: number, managerId = draft.managerId) => {
     set({ packageId, managerId, expiresAt: managers.find((m) => m.id === managerId)?.expiresAt ?? draft.expiresAt });
   };
@@ -213,6 +435,9 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
             <span>تبدأ من أول دخول وتستمر حتى أثناء انقطاع الاتصال. وقت الاتصال: {timeLabel(selectedPackage?.timeMinutes ?? 0)}.</span>
           </div>
         </div>
+        <div className="expiry-field">
+          <ExpiryInput label="تاريخ الانتهاء" value={draft.expiresAt} onChange={(expiresAt) => set({ expiresAt })} />
+        </div>
       </fieldset>
       <fieldset className="form-section">
         <legend>الملف الشخصي</legend>
@@ -300,6 +525,16 @@ function SubscriberForm({ start, onClose }: { start: SubscriberInput; onClose: (
               onChange={(e) => set({ mac: e.target.value })}
             />
           </label>
+          {!isNew && connectedMac !== "" && (
+            <button
+              type="button"
+              className="secondary-button small-button mac-lock"
+              onClick={() => set({ mac: normalizeMac(connectedMac) })}
+            >
+              <Smartphone size={15} />
+              قفل على الجهاز المتصل الآن
+            </button>
+          )}
         </div>
       </fieldset>
       {error && (
