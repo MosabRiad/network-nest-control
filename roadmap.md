@@ -1,5 +1,8 @@
 # Current work
 
+- [x] Remove speed from package descriptions beside the name without changing configured speeds.
+- [x] Give action buttons identity-based gradients; subscriber buttons reflect account status.
+- [x] Verify the same button opens and closes its menu on desktop and phone; touch brushing remains safe.
 - [x] Merge the reference look with the platform identity: quiet white panels, light tables (grey head, thin lines, no striped rows), one filled button and white secondary buttons.
 - [x] Replace the plain loading circle with the logo mark and a turning ring, in the page loader and in running actions.
 - [x] Remove the server address from the panel footer.

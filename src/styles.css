@@ -6507,15 +6507,28 @@ button[type="submit"].primary-button:not(.signin-submit) {
   border-radius: 11px;
 }
 .action-trigger {
-  background: var(--card);
-  border: 1px solid var(--border);
-  color: var(--foreground);
+  --action-color: var(--primary);
+  background: linear-gradient(135deg, var(--action-color), color-mix(in oklch, var(--action-color) 86%, var(--foreground)));
+  border: 1px solid color-mix(in oklch, var(--action-color) 82%, var(--foreground));
+  color: var(--primary-foreground);
+  box-shadow: 0 3px 7px -3px color-mix(in oklch, var(--action-color) 35%, transparent), inset 0 1px 0 color-mix(in oklch, var(--card) 18%, transparent);
+  transition: filter 140ms ease, box-shadow 140ms ease;
 }
+.action-trigger.action-offline { --action-color: var(--success); }
+.action-trigger.action-expired { --action-color: var(--warning); }
+.action-trigger.action-suspended { --action-color: var(--danger); }
 .action-trigger:hover,
 .action-trigger[data-state="open"] {
-  background: var(--accent);
-  border-color: color-mix(in oklch, var(--primary) 45%, transparent);
-  color: var(--primary);
+  background: linear-gradient(135deg, var(--action-color), color-mix(in oklch, var(--action-color) 86%, var(--foreground)));
+  border-color: var(--action-color);
+  color: var(--primary-foreground);
+  filter: brightness(1.07);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--action-color) 15%, transparent);
+}
+.action-trigger svg { transition: transform 140ms ease; }
+.action-trigger[data-state="open"] svg { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .action-trigger, .action-trigger svg { transition: none; }
 }
 
 /* Fields: soft corners and one clear focus. */

@@ -513,7 +513,7 @@ export function CardsPage() {
                             <strong>{pkg?.name ?? "—"}</strong>
                             {pkg && (
                               <small>
-                                <span dir="ltr">{speedLabel(pkg)}</span> · {timeLabel(pkg.timeMinutes)}
+                                {timeLabel(pkg.timeMinutes)}
                               </small>
                             )}
                           </div>

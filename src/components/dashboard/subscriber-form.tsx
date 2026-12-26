@@ -28,7 +28,6 @@ import {
   monitoringState,
   normalizeMac,
   renewalPreview,
-  speedLabel,
   subscriberState,
   timeLabel,
   timeLeft,
@@ -191,7 +190,7 @@ function SubscriberSummary({ sub, onDeleted }: { sub: Subscriber; onDeleted: () 
       <dl className="summary-grid">
         <div>
           <dt>الباقة</dt>
-          <dd>{pkg ? `${pkg.name} — ${speedLabel(pkg)}` : "—"}</dd>
+          <dd>{pkg ? pkg.name : "—"}</dd>
         </div>
         <div>
           <dt>السيرفر المتصل</dt>

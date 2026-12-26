@@ -38,7 +38,6 @@ import {
   macMatches,
   normalizeMac,
   renewalPreview,
-  speedLabel,
   atEndHour,
   type Manager,
   accountLeft,
@@ -444,7 +443,7 @@ export function SubscribersPage() {
                       </td>
                       <td>
                         <PressMenu
-                          className="action-trigger"
+                          className={`action-trigger action-${state}`}
                           ariaLabel={`إجراءات ${s.username}`}
                           label={
                             <>
@@ -519,7 +518,6 @@ export function SubscribersPage() {
                       <td>
                         <div className="owner-cell">
                           <strong>{pkg?.name ?? "—"}</strong>
-                          {pkg && <small dir="ltr">{speedLabel(pkg)}</small>}
                         </div>
                       </td>
                       <td dir="ltr">{SERVICE_LABEL[s.service]}</td>
@@ -663,7 +661,7 @@ function QuickEdit({ kind, sub, onClose }: { kind: QuickKind; sub: Subscriber; o
                 <Badge tone={stateTone[state]}>{monitoringState(sub, isoNow())}</Badge>
               </dd>
               <dt>الباقة</dt>
-              <dd>{pkg ? `${pkg.name} — ${speedLabel(pkg)}` : "—"}</dd>
+              <dd>{pkg ? pkg.name : "—"}</dd>
               <dt>البيانات المستهلكة</dt>
               <dd dir="ltr">{formatBytes(sub.usedBytes)}</dd>
               <dt>وقت الاتصال المستخدم</dt>
@@ -720,7 +718,7 @@ function QuickEdit({ kind, sub, onClose }: { kind: QuickKind; sub: Subscriber; o
                 </div>
                 <dl className="detail-grid">
                   <dt>الباقة</dt>
-                  <dd>{pkg ? `${pkg.name} — ${speedLabel(pkg)}` : "—"}</dd>
+                  <dd>{pkg ? pkg.name : "—"}</dd>
                   <dt>الانتهاء الحالي</dt>
                   <dd dir="ltr">{expiryLabel(sub.expiresAt, settings.timezone)}</dd>
                 </dl>
