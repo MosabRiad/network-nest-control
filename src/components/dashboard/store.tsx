@@ -667,6 +667,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
               packages.find((p) => p.id === input.packageId)?.validMinutes ?? 43_200,
               s.startedAt ?? s.firstUsedAt, manager.expiresAt),
               ...(s.firstUse && s.startedAt ? { expiresAt: s.expiresAt } : {}),
+              ...(input.suspended ? { onlineServerId: null, ip: null, liveSessions: [] } : {}),
             } : s)),
       );
       persist((fns) => fns.saveSubscriber({ data: input }), true);

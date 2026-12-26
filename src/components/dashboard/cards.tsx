@@ -20,12 +20,10 @@ import {
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { PressMenu } from "./press-menu";
 import { Switch } from "@/components/ui/switch";
 import { confirmAction } from "./confirm-action";
 import { cardsPdf } from "./card-pdf";
@@ -214,7 +212,7 @@ function BatchDownload({
         </DialogDescription>
         {!batch || all.length === 0 ? (
           <p className="help-copy" role="status">
-            جارٍ حفظ الكروت في الريديس…
+            جارٍ حفظ الكروت في RADIUS…
           </p>
         ) : (
           <div className="edit-form">
@@ -343,7 +341,7 @@ export function CardsPage() {
       <DialogContent dir="rtl">
         <DialogTitle>حذف دفعة «{removing?.name}»</DialogTitle>
         <DialogDescription>
-          تُحذف الدفعة وكل كروتها من اللوحة ومن الريديس، والكروت المستخدمة منها تتوقف عن العمل. لا يمكن التراجع.
+          تُحذف الدفعة وكل كروتها من اللوحة ومن RADIUS، والكروت المستخدمة منها تتوقف عن العمل. لا يمكن التراجع.
         </DialogDescription>
         <div className="button-row">
           <button
@@ -462,14 +460,16 @@ export function CardsPage() {
                     return (
                       <tr key={b.id}>
                         <td>
-                          <DropdownMenu dir="rtl">
-                            <DropdownMenuTrigger asChild>
-                              <button className="action-trigger" aria-label={`إجراءات ${b.name}`}>
+                          <PressMenu
+                            className="action-trigger"
+                            ariaLabel={`إجراءات ${b.name}`}
+                            label={
+                              <>
                                 إجراءات
                                 <ChevronDown size={15} />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="start" className="action-menu">
+                              </>
+                            }
+                          >
                               <DropdownMenuItem
                                 onSelect={() => void navigate({ to: "/cards", search: { batch: b.id } })}
                               >
@@ -497,8 +497,7 @@ export function CardsPage() {
                                   </DropdownMenuItem>
                                 </>
                               )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          </PressMenu>
                         </td>
                         <td>
                           <div className="owner-cell">

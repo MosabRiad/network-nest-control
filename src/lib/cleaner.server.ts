@@ -90,7 +90,7 @@ export async function cleanTables(task: CleanTask, days: number): Promise<CleanR
         delete from audit_log where at < now() - make_interval(days => ${days})`;
       deleted = done.count;
     } else if (!hasRadius()) {
-      return { ok: false, error: "قاعدة الريديس غير متصلة على هذا الخادم." };
+      return { ok: false, error: "قاعدة RADIUS غير متصلة على هذا الخادم." };
     } else {
       deleted = task === "sessions" ? await cleanSessions(days) : await cleanLeftovers();
     }

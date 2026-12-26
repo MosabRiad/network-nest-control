@@ -310,6 +310,7 @@ export function ServersPage() {
               <table>
                 <thead>
                   <tr>
+                    <th />
                     <th>ID</th>
                     <th>إسم السيرفر</th>
                     <th>الآيبي/الهوست</th>
@@ -322,36 +323,11 @@ export function ServersPage() {
                     <th>packet loss</th>
                     <th>أنشئ بواسطة</th>
                     <th>تابع لـ</th>
-                    <th />
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((s) => (
                     <tr key={s.id}>
-                      <td dir="ltr">{s.id}</td>
-                      <td dir="ltr">
-                        <strong>{s.name}</strong>
-                      </td>
-                      <td dir="ltr">{s.ip}</td>
-                      <td>{n(s.subscribers)}</td>
-                      <td>{n(s.online)}</td>
-                      <td>
-                        <TunnelBadge server={s} />
-                      </td>
-                      <td>
-                        <Badge tone={syncLabel(s).tone}>{syncLabel(s).label}</Badge>
-                      </td>
-                      <td>
-                        <Badge tone={stateTone[s.state]}>{s.state}</Badge>
-                      </td>
-                      <td>
-                        <PingValue ping={s.ping} />
-                      </td>
-                      <td>
-                        <LossValue loss={s.loss} />
-                      </td>
-                      <td>{s.createdBy}</td>
-                      <td>{managerName(s.managerId)}</td>
                       <td>
                         <div className="row-actions">
                           <button className="text-link" aria-label={`سكريبت ${s.name}`} onClick={() => openScript(s)}>
@@ -384,6 +360,30 @@ export function ServersPage() {
                           </button>
                         </div>
                       </td>
+                      <td dir="ltr">{s.id}</td>
+                      <td dir="ltr">
+                        <strong>{s.name}</strong>
+                      </td>
+                      <td dir="ltr">{s.ip}</td>
+                      <td>{n(s.subscribers)}</td>
+                      <td>{n(s.online)}</td>
+                      <td>
+                        <TunnelBadge server={s} />
+                      </td>
+                      <td>
+                        <Badge tone={syncLabel(s).tone}>{syncLabel(s).label}</Badge>
+                      </td>
+                      <td>
+                        <Badge tone={stateTone[s.state]}>{s.state}</Badge>
+                      </td>
+                      <td>
+                        <PingValue ping={s.ping} />
+                      </td>
+                      <td>
+                        <LossValue loss={s.loss} />
+                      </td>
+                      <td>{s.createdBy}</td>
+                      <td>{managerName(s.managerId)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -511,7 +511,7 @@ export function ServersPage() {
               <div className="switch-row">
                 <span id="api-label">
                   حساب API محدود للمنصة
-                  <small>يضيفه السكريبت للقراءة من الراوتر، ولا يقبل الاتصال إلا من عنوان الريديس داخل النفق.</small>
+                  <small>يضيفه السكريبت للقراءة من الراوتر، ولا يقبل الاتصال إلا من عنوان RADIUS داخل النفق.</small>
                 </span>
                 <Switch
                   dir="ltr"
@@ -526,7 +526,7 @@ export function ServersPage() {
               <div className="switch-row">
                 <span id="snmp-label">
                   تفعيل SNMP للقراءة فقط
-                  <small>يولّد السكريبت Community خاصاً بهذا السيرفر، ولا يجيب إلا لعنوان الريديس داخل النفق.</small>
+                  <small>يولّد السكريبت Community خاصاً بهذا السيرفر، ولا يجيب إلا لعنوان RADIUS داخل النفق.</small>
                 </span>
                 <Switch
                   dir="ltr"
@@ -623,7 +623,7 @@ export function ServersPage() {
             <p className="table-count">جارٍ تجهيز مفاتيح السيرفر…</p>
           ) : needsIpsecKey ? (
             <p className="form-error" data-testid="ipsec-missing">
-              أدخل مفتاح IPsec لخادم النفق من «إعدادات النظام ← ربط MikroTik والريديس» ليظهر سكريبت L2TP/IPsec.
+              أدخل مفتاح IPsec لخادم النفق من «إعدادات النظام ← ربط MikroTik وRADIUS» ليظهر سكريبت L2TP/IPsec.
             </p>
           ) : (
             <>

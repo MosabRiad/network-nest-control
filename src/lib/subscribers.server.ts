@@ -814,7 +814,7 @@ export async function healRouterChecks(): Promise<void> {
 }
 
 const NOT_IN_RADIUS =
-  "حُفظ التغيير في اللوحة لكن تعذّرت كتابته في قاعدة الريديس. تأكد أن radius_db تعمل ثم احفظ مرة أخرى.";
+  "حُفظ التغيير في اللوحة لكن تعذّرت كتابته في قاعدة RADIUS. تأكد أن radius_db تعمل ثم احفظ مرة أخرى.";
 const SIGNED_OUT = "انتهت جلسة الدخول. سجّل الدخول من جديد.";
 const NOT_YOURS = "هذا السجل ليس من شبكتك.";
 
@@ -982,7 +982,15 @@ export type SubscriberInput = Omit<
   id: number | null;
 };
 
-export const saveSubscriber = (input: SubscriberInput) =>
+/** Saving a stopped account also ends the session it has open now, like the row's stop button. */
+export const saveSubscriber = async (input: SubscriberInput) => {
+  const result = await saveSubscriberRecord(input);
+  if (result.ok && input.suspended && input.id !== null)
+    await disconnectSubscribers([input.id], "subscribers_stopped");
+  return result;
+};
+
+const saveSubscriberRecord = (input: SubscriberInput) =>
   change(input.id === null ? "subscriber_created" : "subscriber_saved", async (user) => {
     if (!mayUse(user, input.managerId)) return NOT_YOURS;
     const sql = db();
@@ -1002,7 +1010,7 @@ export const saveSubscriber = (input: SubscriberInput) =>
       where p.id = ${input.packageId} and p.manager_id = ${input.managerId}`;
     const pkg = selected[0];
     if (!pkg) return "اختر الباقة.";
-    if (hasRadius() && !(await firstUseReady())) return "نفّذ تحديث إعدادات الريديس على الخادم أولاً بواسطة deploy/install.sh.";
+    if (hasRadius() && !(await firstUseReady())) return "نفّذ تحديث إعدادات RADIUS على الخادم أولاً بواسطة deploy/install.sh.";
     const old = input.id === null ? undefined : (await readSubscribers(input.managerId, [input.id]))[0];
     const recorded = old && !old.startedAt && hasRadius() ? await radiusDb()<{ at: string | null }[]>`
       select to_char(min(acctstarttime) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at
@@ -1127,7 +1135,7 @@ export const createBatch = (input: BatchInput) =>
       const block = await newSubscriberBlock(input.managerId);
       if (block) return block;
       if (input.firstUse && hasRadius() && !(await firstUseReady())) {
-        return "صلاحية «من أول دخول» تحتاج تحديث قاعدة الريديس على الخادم: نفّذ sudo bash deploy/install.sh ثم أعد المحاولة.";
+        return "صلاحية «من أول دخول» تحتاج تحديث قاعدة RADIUS على الخادم: نفّذ sudo bash deploy/install.sh ثم أعد المحاولة.";
       }
       // Names are drawn a little wide, then the ones another account holds are dropped: an
       // account of this network, or of any network while FreeRADIUS cannot tell them apart.

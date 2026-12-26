@@ -6451,3 +6451,137 @@ button[type="submit"].primary-button:not(.signin-submit) {
   align-items: center;
   gap: 8px;
 }
+
+/* ------------------------------------------------------------------ */
+/* Merged look: quiet white surfaces, light tables, one strong button. */
+.panel,
+.kpi-card,
+.status-box,
+.info-box,
+.form-section,
+.server-card,
+.resource-card,
+.service-card,
+.network-strip,
+.plan-box {
+  border: 1px solid color-mix(in oklch, var(--border) 78%, transparent);
+}
+.panel {
+  border-radius: 16px;
+  box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 4%, transparent);
+}
+
+/* Tables: a white frame, a calm grey head, thin lines, no striped rows. */
+.table-scroll th {
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-weight: 500;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+  padding-block: 10px;
+}
+.table-scroll tbody tr + tr td {
+  border-top: 1px solid var(--line);
+}
+.table-scroll tbody tr:nth-child(even) {
+  background: transparent;
+}
+.table-scroll tbody tr {
+  transition: background 120ms ease;
+}
+.table-scroll tbody tr:hover {
+  background: color-mix(in oklch, var(--accent) 40%, var(--card));
+}
+.pager {
+  border-top: 1px solid var(--line);
+}
+
+/* Buttons: one filled action, everything else white with a light edge. */
+.primary-button {
+  border-radius: 11px;
+  box-shadow: 0 1px 2px color-mix(in oklch, var(--primary) 22%, transparent);
+}
+.secondary-button,
+.date-button,
+.tool-button,
+.action-trigger {
+  border-radius: 11px;
+}
+.action-trigger {
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--foreground);
+}
+.action-trigger:hover,
+.action-trigger[data-state="open"] {
+  background: var(--accent);
+  border-color: color-mix(in oklch, var(--primary) 45%, transparent);
+  color: var(--primary);
+}
+
+/* Fields: soft corners and one clear focus. */
+.edit-form input,
+.edit-form textarea,
+.search-field,
+.form-select {
+  border-radius: 11px;
+}
+
+/* The page loader: the platform's own mark turning, not a plain circle. */
+.page-loader {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in oklch, var(--border) 80%, transparent);
+  background: color-mix(in oklch, var(--card) 94%, transparent);
+  box-shadow: 0 18px 44px color-mix(in oklch, var(--foreground) 14%, transparent);
+  animation: page-loader-in 180ms ease both;
+}
+@keyframes page-loader-in {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+.brand-spinner {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.brand-spinner img {
+  border-radius: 50%;
+}
+.brand-spinner::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--primary);
+  border-right-color: color-mix(in oklch, var(--primary) 35%, transparent);
+  animation: brand-spin 900ms linear infinite;
+  pointer-events: none;
+}
+@keyframes brand-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-loader,
+  .brand-spinner::after {
+    animation: none;
+  }
+}
+/* The wrapper that decides when a menu may open, without changing the row's layout. */
+.press-menu {
+  display: contents;
+}

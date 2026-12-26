@@ -28,7 +28,7 @@ export function MonitorPage() {
     <DashboardShell title="المراقبة والخدمات">
       <PageHeading
         title="المراقبة والخدمات"
-        description="استهلاك الخادم، حالة الخدمات، وريديس كل شبكة لوحدها."
+        description="استهلاك الخادم، حالة الخدمات، وRADIUS كل شبكة لوحدها."
       />
       <div className="kpi-grid">
         <Kpi label="معالج الخادم" value={host.cpu} hint={host.cpuDetail} icon={Cpu} />
@@ -122,7 +122,7 @@ export function MonitorPage() {
       <section className="panel">
         <div className="panel-header">
           <div>
-            <h2>ريديس كل شبكة</h2>
+            <h2>RADIUS كل شبكة</h2>
             <p>إيقاف شبكة لا يؤثر على باقي الشبكات</p>
           </div>
         </div>
@@ -130,11 +130,11 @@ export function MonitorPage() {
           <table>
             <thead>
               <tr>
+                <th />
                 <th>الشبكة</th>
                 <th>النشطون / الحد</th>
                 <th>الحالة</th>
                 <th>السبب</th>
-                <th />
               </tr>
             </thead>
             <tbody>
@@ -142,6 +142,16 @@ export function MonitorPage() {
                 const { plan, active, status } = managerSummary(m, plans, servers, subscribers, today);
                 return (
                   <tr key={m.id}>
+                    <td>
+                      <button
+                        className="text-link"
+                        aria-label={`${m.suspended ? "تشغيل" : "إيقاف"} RADIUS ${m.network}`}
+                        onClick={() => confirmAction(m.suspended ? "تشغيل RADIUS الشبكة" : "إيقاف RADIUS الشبكة", `الشبكة ${m.network} — سيؤثر الإجراء على حساباتها.`, () => updateManager(m.id, { suspended: !m.suspended }))}
+                      >
+                        <Power size={14} />
+                        {m.suspended ? "تشغيل" : "إيقاف"}
+                      </button>
+                    </td>
                     <td>
                       <div className="owner-cell">
                         <strong>{m.network}</strong>
@@ -159,16 +169,6 @@ export function MonitorPage() {
                     </td>
                     <td className="date-cell" style={{ whiteSpace: "normal", minWidth: 220 }}>
                       {status.reason}
-                    </td>
-                    <td>
-                      <button
-                        className="text-link"
-                        aria-label={`${m.suspended ? "تشغيل" : "إيقاف"} ريديس ${m.network}`}
-                        onClick={() => confirmAction(m.suspended ? "تشغيل ريديس الشبكة" : "إيقاف ريديس الشبكة", `الشبكة ${m.network} — سيؤثر الإجراء على حساباتها.`, () => updateManager(m.id, { suspended: !m.suspended }))}
-                      >
-                        <Power size={14} />
-                        {m.suspended ? "تشغيل" : "إيقاف"}
-                      </button>
                     </td>
                   </tr>
                 );

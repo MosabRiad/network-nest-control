@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { ShieldCheck, LoaderCircle } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { BrandSpinner } from "./brand";
 
 const EVENT = "karty-confirm-action";
 type Request = { title: string; description: string; run: () => unknown | Promise<unknown> };
@@ -47,7 +48,7 @@ export function ActionConfirmation() {
               setBusy(false);
             }
           }}>
-            {busy && <LoaderCircle className="action-spinner" size={17} />}
+            {busy && <BrandSpinner size={17} />}
             {busy ? "جارٍ التنفيذ…" : "تأكيد"}
           </button>
           <button className="secondary-button" disabled={busy} onClick={close}>إلغاء</button>

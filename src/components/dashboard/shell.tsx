@@ -44,7 +44,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { bootQuery } from "@/lib/boot";
 import { signOut } from "@/lib/platform.functions";
 import { daysLeft, idleExpired, isoToday, licenseNotice, managerSummary, type PlanPermission } from "./rules";
-import { BrandMark, BrandName } from "./brand";
+import { BrandMark, BrandName, BrandSpinner } from "./brand";
 import { useDemo } from "./store";
 import { ActionConfirmation } from "./confirm-action";
 import { DoneCard } from "./ui";
@@ -398,8 +398,8 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
       </aside>
       <div className="main-area">
         {navigating && (
-          <div className="navigation-progress" role="status" aria-label="جارٍ فتح الصفحة">
-            <span />
+          <div className="page-loader" role="status" aria-label="جارٍ فتح الصفحة">
+            <BrandSpinner size={34} />
             <span className="sr-only">جارٍ فتح الصفحة</span>
           </div>
         )}
@@ -409,7 +409,7 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
               <Menu size={21} />
             </button>
             <LayoutDashboard size={17} />
-            <span>{ownerView ? "شبكتي" : "إدارة الريديس"}</span>
+            <span>{ownerView ? "شبكتي" : "إدارة RADIUS"}</span>
             <ChevronLeft size={14} />
             <strong>{title}</strong>
           </div>
@@ -445,8 +445,7 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
         <footer>
           <span>كرتي اونلاين · إدارة RADIUS وسيرفرات MikroTik</span>
           <span>
-            <span className="status-dot" /> <span dir="ltr">{settings.domain}</span> ·{" "}
-            <span dir="ltr">{settings.vpsIp}</span>
+            <span className="status-dot" /> <span dir="ltr">{settings.domain}</span>
           </span>
         </footer>
       </div>

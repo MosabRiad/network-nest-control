@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Columns3 } from "lucide-react";
 import {
-  DropdownMenu,
   DropdownMenuCheckboxItem,
-  DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { PressMenu } from "./press-menu";
 import {
   DEFAULT_TABLE_PREFS,
   PAGE_SIZE,
@@ -56,15 +54,18 @@ export function TableTools({ name }: { name: string }) {
       {hidden.length > 0 && (
         <style>{`${hidden.map((i) => `${scope} :is(th, td):nth-child(${i})`).join(",")}{display:none}`}</style>
       )}
-      <DropdownMenu dir="rtl">
-        <DropdownMenuTrigger asChild>
-          <button type="button" className="tool-button" disabled={choices.length === 0}>
+      <PressMenu
+        className="tool-button"
+        align="end"
+        disabled={choices.length === 0}
+        label={
+          <>
             <Columns3 size={15} />
             الأعمدة
             {hidden.length > 0 && <b dir="ltr">{choices.length - hidden.length}/{choices.length}</b>}
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="action-menu">
+          </>
+        }
+      >
           <DropdownMenuLabel>الأعمدة الظاهرة</DropdownMenuLabel>
           <DropdownMenuSeparator />
           {choices.map((h) => (
@@ -77,8 +78,7 @@ export function TableTools({ name }: { name: string }) {
               {h}
             </DropdownMenuCheckboxItem>
           ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      </PressMenu>
     </div>
   );
 }

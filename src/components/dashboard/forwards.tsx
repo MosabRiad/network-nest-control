@@ -187,12 +187,12 @@ export function ForwardsPage() {
             <table>
               <thead>
                 <tr>
+                  <th />
                   <th>السيرفر</th>
                   <th>العنوان من الخارج</th>
                   <th>البروتوكول</th>
                   <th>بورت الراوتر</th>
                   <th>الحالة</th>
-                  <th />
                 </tr>
               </thead>
               <tbody>
@@ -202,23 +202,6 @@ export function ForwardsPage() {
                   const address = `${settings.vpnHost}:${f.externalPort}`;
                   return (
                     <tr key={f.id}>
-                      <td dir="ltr">{server?.name ?? "—"}</td>
-                      <td>
-                        <span className="forward-address">
-                          <b dir="ltr">{address}</b>
-                          <CopyButton text={address} label="نسخ العنوان" />
-                        </span>
-                      </td>
-                      <td dir="ltr">{f.protocol.toUpperCase()}</td>
-                      <td dir="ltr">{f.internalPort}</td>
-                      <td>
-                        <Badge tone={STATE_TONE[state]}>{FORWARD_STATE_LABEL[state]}</Badge>
-                        {state === "open" && f.expiresAt && (
-                          <small className="date-cell" style={{ display: "block" }}>
-                            يُغلق <span dir="ltr">{momentLabel(f.expiresAt, settings.timezone)}</span>
-                          </small>
-                        )}
-                      </td>
                       <td>
                         <div className="button-row">
                           <button
@@ -246,6 +229,23 @@ export function ForwardsPage() {
                             حذف
                           </button>
                         </div>
+                      </td>
+                      <td dir="ltr">{server?.name ?? "—"}</td>
+                      <td>
+                        <span className="forward-address">
+                          <b dir="ltr">{address}</b>
+                          <CopyButton text={address} label="نسخ العنوان" />
+                        </span>
+                      </td>
+                      <td dir="ltr">{f.protocol.toUpperCase()}</td>
+                      <td dir="ltr">{f.internalPort}</td>
+                      <td>
+                        <Badge tone={STATE_TONE[state]}>{FORWARD_STATE_LABEL[state]}</Badge>
+                        {state === "open" && f.expiresAt && (
+                          <small className="date-cell" style={{ display: "block" }}>
+                            يُغلق <span dir="ltr">{momentLabel(f.expiresAt, settings.timezone)}</span>
+                          </small>
+                        )}
                       </td>
                     </tr>
                   );

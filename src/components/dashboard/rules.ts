@@ -496,7 +496,7 @@ export function radiusStatus(
     return {
       state: "suspended",
       label: "موقوف من الإدارة",
-      reason: "أوقفت الإدارة ريديس هذه الشبكة يدوياً.",
+      reason: "أوقفت الإدارة RADIUS هذه الشبكة يدوياً.",
     };
   }
   if (manager.expiresAt < today) {
@@ -1930,7 +1930,7 @@ export const ACTION_LABEL: Record<string, string> = {
   batch_deleted: "حذف دفعة كروت",
   design_saved: "حفظ تصميم",
   design_deleted: "حذف تصميم",
-  accounts_imported: "استيراد حسابات من ريديس آخر",
+  accounts_imported: "استيراد حسابات من RADIUS آخر",
   backup_exported: "تنزيل نسخة احتياطية",
   backup_restored: "استعادة نسخة احتياطية",
   network_backup_exported: "تنزيل نسخة احتياطية للشبكة",
@@ -2466,7 +2466,7 @@ export const CLEAN_INFO: Record<CleanTask, { title: string; text: string }> = {
   log: { title: "سجلات النظام القديمة", text: "عمليات سجل النظام الأقدم من المدة المحددة." },
   leftovers: {
     title: "بقايا الأسماء المحذوفة",
-    text: "جلسات وتفعيل وحسابات ريديس لأسماء مستخدمين لم تعد موجودة في اللوحة.",
+    text: "جلسات وتفعيل وحسابات RADIUS لأسماء مستخدمين لم تعد موجودة في اللوحة.",
   },
 };
 export const MIN_CLEAN_DAYS = 7;

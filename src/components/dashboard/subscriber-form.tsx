@@ -76,7 +76,7 @@ export function SubscriberFormPage() {
     <DashboardShell title={title}>
       <PageHeading
         title={title}
-        description="يُكتب الحساب في الريديس فور الحفظ ويستطيع المشترك الدخول من راوترات الشبكة."
+        description="يُكتب الحساب في RADIUS فور الحفظ ويستطيع المشترك الدخول من راوترات الشبكة."
       >
         <Link to="/subscribers" className="secondary-button">
           <ArrowRight size={17} />

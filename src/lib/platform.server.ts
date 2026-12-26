@@ -325,7 +325,7 @@ async function asAdmin(
  */
 async function thenSync(result: SaveResult, managerId: number | undefined): Promise<SaveResult> {
   if (!result.ok || managerId === undefined || (await syncRadius(managerId))) return result;
-  return { ok: false, error: "حُفظ التغيير لكن تعذّر تحديث قاعدة الريديس لمشتركي الشبكة." };
+  return { ok: false, error: "حُفظ التغيير لكن تعذّر تحديث قاعدة RADIUS لمشتركي الشبكة." };
 }
 
 async function labelProblem(label: string, selfId?: number): Promise<string | null> {
@@ -816,13 +816,13 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
     }
     return written
       ? { ok: true }
-      : { ok: false, error: "استُعيدت السجلات، لكن تعذّرت كتابة المشتركين في قاعدة الريديس." };
+      : { ok: false, error: "استُعيدت السجلات، لكن تعذّرت كتابة المشتركين في قاعدة RADIUS." };
   } catch (error) {
     console.error("restore failed", error);
     return {
       ok: false,
       error: committed
-        ? "استُعيدت سجلات المنصة، لكن تعذّرت مزامنة الريديس. راجع الخادم قبل التشغيل."
+        ? "استُعيدت سجلات المنصة، لكن تعذّرت مزامنة RADIUS. راجع الخادم قبل التشغيل."
         : "تعذّرت الاستعادة: الملف لا يطابق جداول هذه النسخة من المنصة. لم يتغير شيء.",
     };
   }

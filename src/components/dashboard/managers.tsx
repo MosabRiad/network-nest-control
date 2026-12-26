@@ -118,7 +118,7 @@ export function ManagersPage() {
       <div className="kpi-grid">
         <Kpi label="إجمالي المدراء" value={n(managers.length)} icon={UserCog} />
         <Kpi
-          label="ريديس يعمل"
+          label="RADIUS يعمل"
           value={n(all.filter((s) => s === "running" || s === "full").length)}
           icon={Wifi}
           tone="blue"
@@ -160,14 +160,14 @@ export function ManagersPage() {
           <table>
             <thead>
               <tr>
+                <th />
                 <th>المدير</th>
                 <th>الشبكة</th>
                 <th>الخطة</th>
                 <th>السيرفرات</th>
                 <th>المشتركون النشطون</th>
                 <th>تاريخ الانتهاء</th>
-                <th>حالة الريديس</th>
-                <th />
+                <th>حالة RADIUS</th>
               </tr>
             </thead>
             <tbody>
@@ -176,6 +176,16 @@ export function ManagersPage() {
                 const maxServers = plan?.maxServers ?? 0;
                 return (
                   <tr key={manager.id}>
+                    <td>
+                      <Link
+                        to="/managers/$managerId"
+                        params={{ managerId: String(manager.id) }}
+                        className="text-link"
+                      >
+                        التفاصيل
+                        <ArrowLeft size={14} />
+                      </Link>
+                    </td>
                     <td>
                       <div className="person-cell">
                         <span className="profile-avatar small">{manager.name.charAt(0)}</span>
@@ -227,16 +237,6 @@ export function ManagersPage() {
                     </td>
                     <td>
                       <RadiusBadge status={status} />
-                    </td>
-                    <td>
-                      <Link
-                        to="/managers/$managerId"
-                        params={{ managerId: String(manager.id) }}
-                        className="text-link"
-                      >
-                        التفاصيل
-                        <ArrowLeft size={14} />
-                      </Link>
                     </td>
                   </tr>
                 );
@@ -458,16 +458,16 @@ export function ManagerDetailPage({ managerId }: { managerId: number }) {
         </button>
         <button
           className={manager.suspended ? "primary-button" : "secondary-button danger-button"}
-          onClick={() => confirmAction(manager.suspended ? "تشغيل ريديس الشبكة" : "إيقاف ريديس الشبكة", `سيؤثر الإجراء على حسابات ${manager.network}.`, () => updateManager(manager.id, { suspended: !manager.suspended }))}
+          onClick={() => confirmAction(manager.suspended ? "تشغيل RADIUS الشبكة" : "إيقاف RADIUS الشبكة", `سيؤثر الإجراء على حسابات ${manager.network}.`, () => updateManager(manager.id, { suspended: !manager.suspended }))}
         >
           <Power size={16} />
-          {manager.suspended ? "تشغيل ريديس الشبكة" : "إيقاف ريديس الشبكة"}
+          {manager.suspended ? "تشغيل RADIUS الشبكة" : "إيقاف RADIUS الشبكة"}
         </button>
       </PageHeading>
       <div className="status-box">
         <RadiusBadge status={status} />
         <div>
-          <strong>حالة ريديس {manager.network}</strong>
+          <strong>حالة RADIUS {manager.network}</strong>
           <p>{status.reason}</p>
         </div>
       </div>

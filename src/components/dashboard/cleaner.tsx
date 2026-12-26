@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { CircleAlert, CircleCheck, Eraser, LoaderCircle, ShieldAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Eraser, ShieldAlert } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CLEAN_INFO, CLEAN_TASKS, MIN_CLEAN_DAYS, type CleanTask } from "./rules";
 import { DashboardShell, PageHeading } from "./shell";
+import { BrandSpinner } from "./brand";
 import { useDemo } from "./store";
 import { EmptyState, NumberInput } from "./ui";
 
@@ -162,7 +163,7 @@ export function CleanerPage() {
                 <i style={{ width: `${percent}%` }} />
               </div>
               <p className="progress-note">
-                <LoaderCircle className="action-spinner" size={16} />
+                <BrandSpinner size={16} />
                 <span>
                   المهمة <b dir="ltr">{Math.min(results.length + 1, chosen.length)}</b> من{" "}
                   <b dir="ltr">{chosen.length}</b>

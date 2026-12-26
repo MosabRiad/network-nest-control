@@ -22,13 +22,8 @@ import {
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { PressMenu } from "./press-menu";
 import {
   SERVICE_LABEL,
   momentLabel,
@@ -448,17 +443,23 @@ export function SubscribersPage() {
                         />
                       </td>
                       <td>
-                        <DropdownMenu dir="rtl">
-                          <DropdownMenuTrigger asChild>
-                            <button className="action-trigger" aria-label={`إجراءات ${s.username}`}>
+                        <PressMenu
+                          className="action-trigger"
+                          ariaLabel={`إجراءات ${s.username}`}
+                          label={
+                            <>
                               إجراءات
                               <ChevronDown size={15} />
-                            </button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="start" className="action-menu">
+                            </>
+                          }
+                        >
                             <DropdownMenuItem disabled={!pkg} onSelect={() => setQuick({ kind: "renew", id: s.id })}>
                               <RefreshCw size={16} />
                               تجديد الباقة
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => setQuick({ kind: "expiry", id: s.id })}>
+                              <CalendarPlus size={16} />
+                              تعديل الانتهاء
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onSelect={() =>
@@ -506,8 +507,7 @@ export function SubscribersPage() {
                               <Trash2 size={16} />
                               حذف
                             </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        </PressMenu>
                       </td>
                       <td>
                         <div className="owner-cell">
@@ -555,7 +555,7 @@ export function SubscribersPage() {
                 <EmptyState
                   icon={Users}
                   title="لا يوجد مشتركون بعد"
-                  text="أضف مشتركاً على Hotspot أو PPPoE واختر باقته، فيُكتب حسابه في الريديس ويدخل من راوترات الشبكة."
+                  text="أضف مشتركاً على Hotspot أو PPPoE واختر باقته، فيُكتب حسابه في RADIUS ويدخل من راوترات الشبكة."
                 >
                   {managers.length > 0 && (
                     <Link to="/subscriber" search={newSearch} className="primary-button">
@@ -576,7 +576,7 @@ export function SubscribersPage() {
         <DialogContent dir="rtl">
           <DialogTitle>حذف {removing?.length === 1 ? "المشترك" : `${n(removing?.length ?? 0)} مشترك`}</DialogTitle>
           <DialogDescription>
-            يُحذف الحساب من اللوحة ومن الريديس ولا يستطيع الدخول بعدها. لا يمكن التراجع.
+            يُحذف الحساب من اللوحة ومن RADIUS ولا يستطيع الدخول بعدها. لا يمكن التراجع.
           </DialogDescription>
           <div className="button-row">
             <button

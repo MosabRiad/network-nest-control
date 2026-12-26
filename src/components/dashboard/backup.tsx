@@ -111,7 +111,7 @@ export function BackupPage() {
     <DashboardShell title="النسخ الاحتياطي والاستيراد">
       <PageHeading
         title="النسخ الاحتياطي والاستيراد"
-        description="احتفظ بنسخة من بياناتك، أو انقل حسابات المشتركين من نظام ريديس آخر."
+        description="احتفظ بنسخة من بياناتك، أو انقل حسابات المشتركين من نظام RADIUS آخر."
       />
       {error && (
         <p className="save-error" role="alert">
@@ -220,7 +220,7 @@ export function BackupPage() {
       <section className="panel backup-panel">
         <div className="panel-header">
           <h2>
-            <FileUp size={20} /> استيراد من ريديس آخر
+            <FileUp size={20} /> استيراد من RADIUS آخر
           </h2>
         </div>
         <div className="backup-body edit-form">

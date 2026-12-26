@@ -124,7 +124,7 @@ export function Overview() {
       <section className="panel" style={{ marginTop: 22 }}>
         <div className="panel-header">
           <div>
-            <h2>ريديس كل شبكة</h2>
+            <h2>RADIUS كل شبكة</h2>
             <p>كل شبكة تُحسب لوحدها، ولا تتأثر بغيرها</p>
           </div>
           <Link to="/managers" className="text-link">
@@ -141,7 +141,7 @@ export function Overview() {
                 <th>السيرفرات</th>
                 <th>النشطون / الحد</th>
                 <th>ينتهي في</th>
-                <th>حالة الريديس</th>
+                <th>حالة RADIUS</th>
               </tr>
             </thead>
             <tbody>

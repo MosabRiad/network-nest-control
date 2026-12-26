@@ -434,7 +434,7 @@ export const serviceInfo: Record<ServiceKey, { name: string; detail: string }> =
   accounting: { name: "خادم Accounting", detail: "يسجّل الجلسات والاستهلاك (UDP 1813)" },
   tunnel: { name: "خادم النفق L2TP", detail: "يربط راوترات MikroTik بالمنصة (xl2tpd)" },
   ipsec: { name: "تشفير IPsec", detail: "يشفّر نفق كل راوتر (strongSwan)" },
-  database: { name: "قاعدة البيانات", detail: "PostgreSQL: سجلات المنصة والريديس" },
+  database: { name: "قاعدة البيانات", detail: "PostgreSQL: سجلات المنصة وRADIUS" },
   web: { name: "واجهة المنصة", detail: "الموقع ولوحات التحكم (karty-web)" },
   caddy: { name: "خادم الويب Caddy", detail: "يستقبل الزوار ويجدّد شهادات HTTPS" },
 };

@@ -130,5 +130,5 @@ export async function restoreNetworkBackup(file: unknown, word: string): Promise
                     ${sql.json({ note: `${names.length} حساب` })})`;
   return (await syncRadius(own, undefined, removed))
     ? { ok: true }
-    : { ok: false, error: "استُعيدت سجلات الشبكة، لكن تعذّرت كتابة المشتركين في قاعدة الريديس." };
+    : { ok: false, error: "استُعيدت سجلات الشبكة، لكن تعذّرت كتابة المشتركين في قاعدة RADIUS." };
 }

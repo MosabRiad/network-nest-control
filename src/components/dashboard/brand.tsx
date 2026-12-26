@@ -24,3 +24,15 @@ export function BrandName({ height = 38 }: { height?: number }) {
     />
   );
 }
+
+/**
+ * The platform's mark with a ring turning around it: the loading signal everywhere in the
+ * panel, in place of a plain spinning circle.
+ */
+export function BrandSpinner({ size = 22 }: { size?: number }) {
+  return (
+    <span className="brand-spinner" style={{ width: size, height: size }} aria-hidden="true">
+      <img src="/karty-icon.png" alt="" width={size} height={size} decoding="async" />
+    </span>
+  );
+}

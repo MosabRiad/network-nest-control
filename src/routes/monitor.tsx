@@ -6,7 +6,7 @@ export const Route = createFileRoute("/monitor")({
   head: () =>
     pageHead(
       "المراقبة والخدمات",
-      "استهلاك المعالج والذاكرة، حالة خدمات FreeRADIUS وريديس كل شبكة.",
+      "استهلاك المعالج والذاكرة، حالة خدمات FreeRADIUS وRADIUS كل شبكة.",
     ),
   component: MonitorPage,
 });

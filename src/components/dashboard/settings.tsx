@@ -33,7 +33,7 @@ import { Badge, FormSelect, NumberInput, Tabs, saveFile } from "./ui";
 
 const tabs = [
   { id: "identity", label: "النظام والهوية", icon: SlidersHorizontal },
-  { id: "link", label: "ربط MikroTik والريديس", icon: Link2 },
+  { id: "link", label: "ربط MikroTik وRADIUS", icon: Link2 },
   { id: "security", label: "الأمان", icon: ShieldCheck },
   { id: "backup", label: "قواعد البيانات والنسخ الاحتياطي", icon: DatabaseBackup },
 ] as const;
@@ -153,7 +153,7 @@ export function SettingsPage() {
               </div>
               <div className="form-grid">
                 <label>
-                  عنوان الريديس داخل النفق
+                  عنوان RADIUS داخل النفق
                   <input
                     required
                     dir="ltr"
@@ -198,7 +198,7 @@ export function SettingsPage() {
                 />
               </div>
               <div className="info-box">
-                لكل سيرفر حساب نفق ومفتاح RADIUS خاصان به وحساب API محدود الصلاحية لا يقبل الاتصال إلا من عنوان الريديس
+                لكل سيرفر حساب نفق ومفتاح RADIUS خاصان به وحساب API محدود الصلاحية لا يقبل الاتصال إلا من عنوان RADIUS
                 داخل النفق. مفتاح IPsec واحد لخادم النفق، ومنفذ 443 على الخادم مخصص للموقع لذلك يعمل SSTP على منفذ آخر.
               </div>
             </>
@@ -238,7 +238,7 @@ export function SettingsPage() {
             <>
               <div className="info-box">
                 <strong>platform_db</strong> للمدراء والسيرفرات والإعدادات، و<strong>radius_db</strong> لـ FreeRADIUS
-                فقط. لتنزيل نسخة كاملة أو استعادتها أو استيراد حسابات من ريديس آخر افتح{" "}
+                فقط. لتنزيل نسخة كاملة أو استعادتها أو استيراد حسابات من RADIUS آخر افتح{" "}
                 <Link to="/backup" className="text-link">
                   صفحة النسخ الاحتياطي والاستيراد
                 </Link>
