@@ -101,7 +101,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "كرتي اونلاين" },
       { name: "description", content: "منصة عربية لإدارة RADIUS وسيرفرات MikroTik لأصحاب الشبكات" },
-      { name: "author", content: "Lovable" },
+      { name: "author", content: "karty online" },
+      { name: "copyright", content: "© 2027 karty online. جميع الحقوق محفوظة." },
       { property: "og:title", content: "كرتي اونلاين" },
       {
         property: "og:description",
@@ -109,7 +110,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
