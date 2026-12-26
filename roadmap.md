@@ -1,13 +1,22 @@
 # Current work
 
-- [x] Match administration and network-owner home layouts with the same filled tiles.
-- [x] Remove crossed-out strip chips, normal-status prose and subscriber-panel header, preserving the tiles, licence and server readings.
-- [x] Show total live sessions (Hotspot + PPPoE + cards) in the green tile with three non-overlapping icon breakdowns.
-- [x] Keep administration feature shortcuts, resources, alerts, networks and servers available.
-- [x] Counting tests and desktop/phone dashboard checks passed; 175 tests passed, 20 external database tests skipped.
+- [x] Merge the reference look with the platform identity: quiet white panels, light tables (grey head, thin lines, no striped rows), one filled button and white secondary buttons.
+- [x] Replace the plain loading circle with the logo mark and a turning ring, in the page loader and in running actions.
+- [x] Remove the server address from the panel footer.
+- [x] Row menus and the columns button open on a complete press on phones; a brush no longer opens them.
+- [x] Move the details/actions columns to the right edge in the managers, servers, monitor and forwards tables.
+- [x] Add «تعديل الانتهاء» to the subscriber row menu.
+- [x] Say RADIUS instead of the Arabic transliteration across the panel.
+- [x] Stopping an account from the edit form now ends its open session too.
+- [x] 175 tests passed, 20 external database tests skipped; desktop and phone checks passed.
+
+## Still open from the agreed list
+- [ ] Polish the pop-up windows and the confirmation window — the user has not said what specifically bothers them.
+- [ ] Trim the remaining verbose wording that reads as machine-written.
+- [ ] Develop the subscriber edit page: live summary strip and quick actions.
 
 ## Waiting outside this workspace
-- Live VPS/router accounting and forwarding verification needs the user's server; the user reports VPN access now works.
+- Live VPS/router accounting and forwarding verification needs the user's server.
 - Telegram backup credentials, actual delivery and SSH-key verification need the user's VPS.
 - Per-owner Telegram connection remains deferred; no change requested in this delivery.
 - Invoices/payments remain deferred by the user.
