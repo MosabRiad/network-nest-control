@@ -6674,3 +6674,206 @@ button[type="submit"].primary-button:not(.signin-submit) {
     justify-content: center;
   }
 }
+
+/* Independent pill-style filter tabs (icon + count + status dot, smooth scroll on mobile). */
+.pill-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pill-tabs::-webkit-scrollbar {
+  display: none;
+}
+.pill-tabs .tab-ink {
+  display: none;
+}
+.pill-tabs .tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.18s ease,
+    box-shadow 0.2s ease;
+}
+.pill-tabs .tab:hover {
+  background: var(--card);
+  border-color: color-mix(in oklch, var(--primary) 35%, var(--line));
+  color: var(--foreground);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px -10px color-mix(in oklch, var(--primary) 45%, transparent);
+}
+.pill-tabs .tab:active {
+  transform: translateY(0) scale(0.98);
+}
+.pill-tabs .tab[aria-pressed="true"] {
+  background: linear-gradient(135deg, var(--primary), color-mix(in oklch, var(--primary) 78%, var(--navy)));
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 10px 20px -12px color-mix(in oklch, var(--primary) 70%, transparent);
+}
+.pill-tabs .tab b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 0;
+  background: color-mix(in oklch, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.pill-tabs .tab[aria-pressed="true"] b {
+  background: color-mix(in oklch, var(--primary-foreground) 22%, transparent);
+  color: var(--primary-foreground);
+}
+.tab-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex: none;
+}
+.tab-dot-success { background: var(--emerald); }
+.tab-dot-info { background: var(--blue); }
+.tab-dot-warning { background: var(--warning); }
+.tab-dot-danger { background: var(--danger); }
+.pill-tabs .tab[aria-pressed="true"] .tab-dot {
+  background: var(--primary-foreground);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary-foreground) 26%, transparent);
+}
+
+/* Subtle motion & sheen on dashboard stat tiles and KPI cards. */
+@keyframes tile-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes tile-value-pop {
+  from {
+    opacity: 0.45;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes tile-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary-foreground) 65%, transparent);
+  }
+  60% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+.stat-tile {
+  position: relative;
+  overflow: hidden;
+  animation: tile-enter 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--tile-i, 0) * 45ms);
+  transition:
+    transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.22s ease;
+}
+.stat-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    color-mix(in oklch, var(--primary-foreground) 18%, transparent) 50%,
+    transparent 80%
+  );
+  transform: translateX(120%);
+  transition: transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+.stat-tile:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 30px -14px var(--tile);
+}
+.stat-tile:hover::after {
+  transform: translateX(-120%);
+}
+.stat-tile:active {
+  transform: translateY(-1px) scale(0.985);
+}
+.stat-tile .tile-icon {
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.stat-tile:hover .tile-icon {
+  transform: scale(1.08) rotate(-3deg);
+}
+.tile-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.tile-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--primary-foreground);
+  animation: tile-pulse 2s ease-out infinite;
+}
+.tile-value {
+  display: inline-block;
+  animation: tile-value-pop 0.28s ease-out;
+}
+.kpi-card {
+  transition:
+    transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px -16px color-mix(in oklch, var(--foreground) 22%, transparent);
+}
+.kpi-card:active {
+  transform: translateY(0) scale(0.99);
+}
+.kpi-card .icon-tile {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.kpi-card:hover .icon-tile {
+  transform: scale(1.07);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stat-tile,
+  .stat-tile::after,
+  .stat-tile .tile-icon,
+  .tile-live-dot,
+  .tile-value,
+  .kpi-card,
+  .kpi-card .icon-tile,
+  .pill-tabs .tab {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Cable,
@@ -232,14 +232,24 @@ export function SubscriberTiles({ list, cards }: { list: Subscriber[]; cards: Su
   return (
     <section className="panel insight-panel" aria-label="ملخص الحسابات والاتصالات">
       <div className="stat-tiles">
-        {tiles.map((t) => (
-          <div className={`stat-tile tile-${t.tone}`} key={t.key} data-testid={`tile-${t.key}`}>
+        {tiles.map((t, idx) => (
+          <div
+            className={`stat-tile tile-${t.tone}${t.key === "online" ? " tile-live" : ""}`}
+            key={t.key}
+            data-testid={`tile-${t.key}`}
+            style={{ "--tile-i": idx } as CSSProperties}
+          >
             <span className="tile-icon">
               <t.icon size={22} />
             </span>
             <div>
-              <span>{t.label}</span>
-              <strong dir="ltr">{n(t.value)}</strong>
+              <span className="tile-label">
+                {t.key === "online" && <i className="tile-live-dot" aria-hidden="true" />}
+                {t.label}
+              </span>
+              <strong dir="ltr" key={t.value} className="tile-value">
+                {n(t.value)}
+              </strong>
               {t.key === "online" && (
                 <p className="tile-chips">
                   <b>

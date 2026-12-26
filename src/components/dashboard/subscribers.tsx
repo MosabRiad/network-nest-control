@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
+  Ban,
   CalendarPlus,
   ChartLine,
   ChevronDown,
@@ -16,9 +17,12 @@ import {
   Smartphone,
   Timer,
   Trash2,
+  UserCheck,
   UserPlus,
+  UserX,
   Users,
   Wifi,
+  type LucideIcon,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -69,6 +73,7 @@ import {
   RouterRefresh,
   Tabs,
   saveFile,
+  type TabDot,
   type Tone,
 } from "./ui";
 import { confirmAction } from "./confirm-action";
@@ -87,11 +92,26 @@ export const SUBSCRIBER_TABS = ["all", "online", "active", "suspended", "expired
 export type SubscriberTab = (typeof SUBSCRIBER_TABS)[number];
 
 const tabLabel: Record<SubscriberTab, string> = {
-  all: "المشتركين",
-  online: "المتصلون الآن (Active)",
-  active: "المفعّلين",
-  suspended: "الموقوفين",
-  expired: "المنتهي",
+  all: "الكل",
+  online: "المتصلون الآن",
+  active: "المفعّلون",
+  suspended: "الموقوفون",
+  expired: "المنتهية",
+};
+
+const tabIcon: Record<SubscriberTab, LucideIcon> = {
+  all: Users,
+  online: Wifi,
+  active: UserCheck,
+  suspended: Ban,
+  expired: UserX,
+};
+
+const tabDot: Partial<Record<SubscriberTab, TabDot>> = {
+  online: "success",
+  active: "info",
+  suspended: "warning",
+  expired: "danger",
 };
 
 const inTab = (tab: SubscriberTab, state: SubscriberState) =>
@@ -183,6 +203,25 @@ export function SubscribersPage() {
   // Cards have their own pages; this one is for the permanent Hotspot and PPPoE accounts.
   const scoped = subscribers.filter((s) => s.batchId === null && (scope === undefined || s.managerId === scope));
   const word = q.trim().toLowerCase();
+  const tabCounts = useMemo<Record<SubscriberTab, number>>(() => {
+    let active = 0;
+    let suspended = 0;
+    let expired = 0;
+    for (const s of scoped) {
+      const st = subscriberState(s, today);
+      if (st === "online" || st === "offline") active += 1;
+      else if (st === "suspended") suspended += 1;
+      else if (st === "expired") expired += 1;
+    }
+    return {
+      all: scoped.length,
+      online: onlineSessionRows(scoped).length,
+      active,
+      suspended,
+      expired,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subscribers, scope, today]);
   // The list is filtered once per change of the records or the filters, then drawn a page at a time.
   const rows = useMemo(
     () =>
@@ -287,17 +326,23 @@ export function SubscribersPage() {
       {!overview && (
         <section className="panel">
           <Tabs
-            className="panel-tabs"
+            className="panel-tabs pill-tabs"
             label="تصفية المشتركين"
             value={tab}
             onChange={(t) => {
               setPicked([]);
               void navigate({ to: ".", search: t === "all" ? {} : { tab: t }, replace: true });
             }}
-            items={SUBSCRIBER_TABS.map((t) => ({
-              value: t,
-              label: tabLabel[t],
-            }))}
+            items={SUBSCRIBER_TABS.map((t) => {
+              const dot = tabDot[t];
+              return {
+                value: t,
+                label: tabLabel[t],
+                icon: tabIcon[t],
+                count: tabCounts[t],
+                ...(dot ? { dot } : {}),
+              };
+            })}
           />
           <div className="table-toolbar subscriber-toolbar">
             <SearchField value={q} onChange={setQ} placeholder="ابحث بالاسم أو اسم المستخدم أو الموبايل" />

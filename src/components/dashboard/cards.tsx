@@ -876,6 +876,7 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
           <table>
             <thead>
               <tr>
+                <th>إجراءات</th>
                 <th>الكرت</th>
                 <th>الدفعة</th>
                 {!ownerView && <th>الشبكة</th>}
@@ -885,7 +886,6 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
                 <th>الجهاز (ماك)</th>
                 <th>الاستهلاك</th>
                 <th>الوقت</th>
-                <th>إجراءات</th>
               </tr>
             </thead>
             <tbody>
@@ -894,6 +894,17 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
                 const batch = batches.find((b) => b.id === c.batchId);
                 return (
                   <tr key={c.sessionKey ?? c.id}>
+                    <td>
+                      <button
+                        className="text-link"
+                        disabled={!store.can("disconnect")}
+                        aria-label={`فصل ${c.username}`}
+                        onClick={() => void kick([c.id])}
+                      >
+                        <PlugZap size={14} />
+                        فصل
+                      </button>
+                    </td>
                     <td dir="ltr" className="code-cell">
                       {c.username}
                     </td>
@@ -919,17 +930,6 @@ function OnlineCards({ list }: { list: Subscriber[] }) {
                         <strong>{connectionTimeLabel(c.usedSeconds)}</strong>
                         <small className="remaining-value">المتبقي {leftLabel(accountLeft(c, pkg, isoNow()))}</small>
                       </div>
-                    </td>
-                    <td>
-                      <button
-                        className="text-link"
-                        disabled={!store.can("disconnect")}
-                        aria-label={`فصل ${c.username}`}
-                        onClick={() => void kick([c.id])}
-                      >
-                        <PlugZap size={14} />
-                        فصل
-                      </button>
                     </td>
                   </tr>
                 );

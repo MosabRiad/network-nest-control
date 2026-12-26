@@ -227,11 +227,14 @@ export function ServerCard({ server, children }: { server: Server; children?: Re
   );
 }
 
+export type TabDot = "success" | "info" | "warning" | "danger";
+
 export type TabItem<T extends string> = {
   value: T;
   label: string;
   count?: number;
   icon?: LucideIcon;
+  dot?: TabDot;
 };
 
 /** One row of tabs with a line that slides under the open one. */
@@ -278,6 +281,7 @@ export function Tabs<T extends string>({
           aria-pressed={value === item.value}
           onClick={() => onChange(item.value)}
         >
+          {item.dot && <span className={`tab-dot tab-dot-${item.dot}`} aria-hidden="true" />}
           {item.icon && <item.icon size={15} />}
           {item.label}
           {item.count !== undefined && <b>{item.count.toLocaleString("en-US")}</b>}
@@ -354,7 +358,6 @@ export function NumberInput({
 
 export function RouterRefresh() {
   const queryClient = useQueryClient();
-  const { session } = useDemo();
   const [busy, setBusy] = useState(false);
   return (
     <div className="router-refresh">
@@ -373,7 +376,6 @@ export function RouterRefresh() {
         <RefreshCw size={15} />
         {busy ? "جارٍ الفحص…" : "تحديث الاتصال والمتصلين"}
       </button>
-      {session.live && <small>تحديث تلقائي: المتصلون كل 5 ثوانٍ والقائمة كل 30 ثانية · بحسب سجل RADIUS</small>}
     </div>
   );
 }
