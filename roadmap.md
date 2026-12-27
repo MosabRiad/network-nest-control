@@ -16,10 +16,17 @@
 ## Still open from the agreed list
 - [ ] Polish the pop-up windows and the confirmation window — the user has not said what specifically bothers them.
 - [ ] Trim the remaining verbose wording that reads as machine-written.
-- [ ] Develop the subscriber edit page: live summary strip and quick actions.
+- [x] Develop the subscriber edit page: live summary strip and quick actions.
 
 ## Waiting outside this workspace
 - Live VPS/router accounting and forwarding verification needs the user's server.
 - Telegram backup credentials, actual delivery and SSH-key verification need the user's VPS.
 - Per-owner Telegram connection remains deferred; no change requested in this delivery.
 - Invoices/payments remain deferred by the user.
+
+## Current requested delivery
+- [x] Mobile subscriber tabs in 1+2+2 layout with identity-based status gradients; desktop one row.
+- [x] Excel export beside columns; compact subscriber table without hiding columns.
+- [x] Automatic editable batch name MDDMM-N, scoped per network/day.
+- [x] New-network card deletion defaults of 3 days, preserving existing preferences.
+- [x] 184 tests passed; 20 live-database tests skipped; desktop and 440/375px phone checks passed.

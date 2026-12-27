@@ -87,7 +87,19 @@ export type NetworkSettings = Required<
 
 export const MAX_CARD_DELETE_DAYS = 365;
 /** What the owner's form offers while the network has no period yet; ended cards must not pile up. */
-export const DEFAULT_CARD_DELETE_DAYS = 30;
+export const DEFAULT_CARD_DELETE_DAYS = 3;
+
+/** An editable daily sequence; only this network's names are passed by the form. */
+export function nextBatchName(day: string, names: string[]): string {
+  const prefix = `M${day.slice(8, 10)}${day.slice(5, 7)}-`;
+  let sequence = 0;
+  for (const name of names) {
+    if (!name.startsWith(prefix)) continue;
+    const suffix = name.slice(prefix.length);
+    if (/^\d+$/.test(suffix)) sequence = Math.max(sequence, Number(suffix));
+  }
+  return `${prefix}${sequence + 1}`;
+}
 
 export const networkSettingsOf = (manager: Manager | undefined): NetworkSettings => ({
   idleMinutes: manager?.idleMinutes ?? 0,

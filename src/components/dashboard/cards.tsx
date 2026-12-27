@@ -45,6 +45,7 @@ import {
   formatBytes,
   isoNow,
   isoToday,
+  nextBatchName,
   momentLabel,
   remainingLabel,
   sheetLayout,
@@ -965,13 +966,13 @@ function BatchForm({
   /** The batch was accepted: the page offers its files for download. */
   onMade: (batch: { managerId: number; name: string }) => void;
 }) {
-  const { managers, servers, packages, session, createBatch } = useDemo();
+  const { managers, servers, packages, batches, session, createBatch } = useDemo();
   const ownerView = session.user?.role === "manager" || session.label !== null;
   const today = isoNow();
   const start = packages.find((p) => p.managerId === managerId);
   const [draft, setDraft] = useState<BatchInput>({
     managerId,
-    name: "",
+    name: nextBatchName(isoToday(), batches.filter((b) => b.managerId === managerId).map((b) => b.name)),
     packageId: start?.id ?? 0,
     serverId: start?.serverId ?? null,
     service: "hotspot",
@@ -989,6 +990,7 @@ function BatchForm({
     expiresAt: addMinutes(today, ACTIVATE_WITHIN),
   });
   const [error, setError] = useState<string | null>(null);
+  const [manualName, setManualName] = useState(false);
   const own = packages.filter((p) => p.managerId === draft.managerId);
   const routers = servers.filter((s) => s.managerId === draft.managerId);
   const set = (patch: Partial<BatchInput>) => setDraft((d) => ({ ...d, ...patch }));
@@ -997,6 +999,7 @@ function BatchForm({
     const pkg = packages.find((p) => p.id === packageId);
     set({
       managerId: owner,
+      ...(!manualName ? { name: nextBatchName(isoToday(), batches.filter((b) => b.managerId === owner).map((b) => b.name)) } : {}),
       packageId,
       price: pkg?.price ?? 0,
       serverId: pkg?.serverId ?? null,
@@ -1044,7 +1047,7 @@ function BatchForm({
             )}
             <label>
               اسم الدفعة
-              <input required value={draft.name} onChange={(e) => set({ name: e.target.value })} />
+              <input required dir="ltr" value={draft.name} onChange={(e) => { setManualName(true); set({ name: e.target.value }); }} />
             </label>
             <FormSelect
               label="الباقة"

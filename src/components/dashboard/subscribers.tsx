@@ -326,7 +326,7 @@ export function SubscribersPage() {
       {!overview && (
         <section className="panel">
           <Tabs
-            className="panel-tabs pill-tabs"
+            className="panel-tabs pill-tabs subscriber-tabs"
             label="تصفية المشتركين"
             value={tab}
             onChange={(t) => {
@@ -384,10 +384,6 @@ export function SubscribersPage() {
                 />
               </div>
             )}
-            <button className="secondary-button" onClick={exportRows} disabled={rows.length === 0}>
-              <FileSpreadsheet size={16} />
-              تصدير Excel
-            </button>
           </div>
           {chosen.length > 0 && (
             <div className="bulk-bar" role="group" aria-label="إجراءات على المحددين">
@@ -445,8 +441,13 @@ export function SubscribersPage() {
             </p>
           )}
           <p className="table-count">اجمالي النتائج ({n(rows.length)}) صف</p>
-          <TableTools name="subscribers" />
-          <div className="table-scroll">
+          <TableTools name="subscribers">
+            <button className="tool-button subscriber-export" onClick={exportRows} disabled={rows.length === 0}>
+              <FileSpreadsheet size={16} />
+              تصدير Excel
+            </button>
+          </TableTools>
+          <div className="table-scroll subscriber-table">
             <table>
               <thead>
                 <tr>

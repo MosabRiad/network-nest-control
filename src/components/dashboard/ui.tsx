@@ -278,12 +278,14 @@ export function Tabs<T extends string>({
           key={item.value}
           type="button"
           className="tab"
+          data-value={item.value}
+          data-tone={item.dot ?? "primary"}
           aria-pressed={value === item.value}
           onClick={() => onChange(item.value)}
         >
           {item.dot && <span className={`tab-dot tab-dot-${item.dot}`} aria-hidden="true" />}
           {item.icon && <item.icon size={15} />}
-          {item.label}
+          <span className="tab-label">{item.label}</span>
           {item.count !== undefined && <b>{item.count.toLocaleString("en-US")}</b>}
         </button>
       ))}

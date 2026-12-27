@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Columns3 } from "lucide-react";
 import {
   DropdownMenuCheckboxItem,
@@ -22,7 +22,7 @@ const KEY = "karty-table:";
  * Which columns the table that follows it shows, kept in this browser per table. It reads the
  * table's own headings, so a table needs no column list of its own. Rows are always compact.
  */
-export function TableTools({ name }: { name: string }) {
+export function TableTools({ name, children }: { name: string; children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [headers, setHeaders] = useState<string[]>([]);
   const [prefs, setPrefs] = useState<TablePrefs>(DEFAULT_TABLE_PREFS);
@@ -79,6 +79,7 @@ export function TableTools({ name }: { name: string }) {
             </DropdownMenuCheckboxItem>
           ))}
       </PressMenu>
+      {children}
     </div>
   );
 }

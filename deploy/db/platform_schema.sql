@@ -254,9 +254,9 @@ CREATE INDEX IF NOT EXISTS audit_log_target_idx ON audit_log (target, id DESC);
 
 -- A deleted account's sessions and first login leave FreeRADIUS with it unless the network keeps them.
 ALTER TABLE managers ADD COLUMN IF NOT EXISTS purge_history boolean NOT NULL DEFAULT true;
--- A new network deletes its ended cards after 30 days until its owner chooses another period.
-ALTER TABLE managers ALTER COLUMN card_delete_days SET DEFAULT 30;
-ALTER TABLE managers ALTER COLUMN card_quota_delete_days SET DEFAULT 30;
+-- New networks delete ended cards after 3 days; existing saved policies stay unchanged.
+ALTER TABLE managers ALTER COLUMN card_delete_days SET DEFAULT 3;
+ALTER TABLE managers ALTER COLUMN card_quota_delete_days SET DEFAULT 3;
 
 -- Each network's licence number: drawn once, never changed.
 ALTER TABLE managers ADD COLUMN IF NOT EXISTS license_no text;
