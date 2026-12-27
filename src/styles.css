@@ -6910,11 +6910,11 @@ button[type="submit"].primary-button:not(.signin-submit) {
   .subscriber-table .code-cell { overflow-wrap: anywhere; }
 }
 @media (max-width: 767px) {
-  .subscriber-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; overflow: visible; padding: 14px; }
-  .subscriber-tabs .tab { display: grid; grid-template-columns: auto auto auto; justify-content: center; align-content: center; gap: 5px; padding: 12px 6px; min-height: 82px; white-space: normal; }
+  .subscriber-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; overflow: visible; padding: 10px; }
+  .subscriber-tabs .tab { display: grid; grid-template-columns: auto auto auto; justify-content: center; align-content: center; gap: 2px 5px; padding: 6px; min-height: 56px; border-radius: 9px; white-space: normal; }
   .subscriber-tabs .tab[data-value="all"] { grid-column: 1 / -1; }
   .subscriber-tabs .tab-label { font-size: 12px; }
-  .subscriber-tabs .tab b { grid-column: 1 / -1; justify-self: center; font-size: 19px; height: auto; padding: 3px 10px; background: transparent; }
+  .subscriber-tabs .tab b { grid-column: 1 / -1; justify-self: center; font-size: 15px; height: auto; padding: 0 8px; background: transparent; }
   .table-tools[data-table="subscribers"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .table-tools[data-table="subscribers"] .tool-button { width: 100%; min-width: 0; justify-content: center; }
 }
