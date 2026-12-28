@@ -62,11 +62,11 @@ export function CustomerPage() {
       >
         {networkLabel ? (
           <>
-            <Link to="/packages" className="secondary-button">
+            <Link to="/packages" className="secondary-button home-shortcut shortcut-packages">
               <Gauge size={17} />
               الباقات
             </Link>
-            <Link to="/cards" className="secondary-button">
+            <Link to="/cards" className="secondary-button home-shortcut shortcut-cards">
               <Ticket size={17} />
               الكروت
             </Link>

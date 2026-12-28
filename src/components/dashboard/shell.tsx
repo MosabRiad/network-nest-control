@@ -342,7 +342,7 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
     );
   };
   return (
-    <div className="app-shell" dir="rtl">
+    <div className={`app-shell${path === "/dashboard" || path === "/customers" ? " home-dashboard" : ""}`} dir="rtl">
       <aside className={`sidebar ${mobile ? "is-open" : ""}`}>
         <div className="brand">
           <Link to={home} className="brand-link" onClick={close}>

@@ -30,3 +30,9 @@
 - [x] Automatic editable batch name MDDMM-N, scoped per network/day.
 - [x] New-network card deletion defaults of 3 days, preserving existing preferences.
 - [x] 184 tests passed; 20 live-database tests skipped; desktop and 440/375px phone checks passed.
+
+## Dashboard visual refinement
+- [x] Refine packages/cards buttons and network status strip with visible restrained effects.
+- [x] Deepen home statistics gradients and add full coloured resource borders.
+- [x] Polish home tables and sidebar navigation without changing behaviour.
+- [x] Verify desktop/mobile layout, navigation, and reduced motion.

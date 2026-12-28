@@ -70,7 +70,7 @@ export function Overview() {
           <Server size={17} />
           إضافة سيرفر
         </Link>
-        <Link to="/cards" className="primary-button">
+        <Link to="/cards" className="primary-button home-shortcut shortcut-cards">
           <Ticket size={17} />
           توليد كروت
         </Link>

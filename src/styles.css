@@ -6918,3 +6918,115 @@ button[type="submit"].primary-button:not(.signin-submit) {
   .table-tools[data-table="subscribers"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .table-tools[data-table="subscribers"] .tool-button { width: 100%; min-width: 0; justify-content: center; }
 }
+
+/* Home: richer identity gradients, quiet resources and clear navigation. */
+.home-shortcut {
+  --shortcut-tone: var(--primary);
+  border-color: color-mix(in oklch, var(--shortcut-tone) 65%, var(--border));
+  color: var(--primary-foreground);
+  background: linear-gradient(125deg, var(--shortcut-tone), color-mix(in oklch, var(--shortcut-tone) 72%, var(--navy)));
+  box-shadow: 0 6px 16px -8px var(--shortcut-tone);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.shortcut-cards { --shortcut-tone: var(--emerald); }
+.home-shortcut:hover {
+  color: var(--primary-foreground);
+  background: linear-gradient(125deg, var(--shortcut-tone), color-mix(in oklch, var(--shortcut-tone) 65%, var(--navy)));
+  transform: translateY(-2px);
+  box-shadow: 0 10px 20px -9px var(--shortcut-tone);
+}
+.home-shortcut:active { transform: scale(0.97); }
+.home-dashboard .network-strip {
+  border-color: color-mix(in oklch, var(--primary) 60%, var(--border));
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in oklch, var(--primary-glow) 26%, transparent), transparent 70%),
+    linear-gradient(115deg, var(--card), color-mix(in oklch, var(--primary) 16%, var(--card)));
+  box-shadow: 0 9px 25px -18px var(--primary), inset 0 0 0 1px color-mix(in oklch, var(--primary) 12%, transparent);
+}
+.home-dashboard .network-strip > div { min-width: 0; }
+.home-dashboard .network-strip strong { color: var(--primary); }
+.home-dashboard .network-strip .meter-line { max-width: 480px; margin-top: 8px; }
+.home-dashboard .network-strip .meter { height: 8px; }
+.home-dashboard .network-strip .meter i { background: var(--gradient-brand); }
+.home-dashboard .network-strip .status-badge { box-shadow: 0 0 0 4px color-mix(in oklch, var(--primary) 8%, transparent); }
+.home-dashboard .signal-mark { box-shadow: 0 5px 18px -5px var(--primary); }
+.home-dashboard .signal-mark::before,
+.home-dashboard .signal-mark::after { border-width: 2px; border-color: color-mix(in oklch, var(--primary) 70%, transparent); }
+.home-dashboard .strip-scan {
+  height: 3px;
+  width: 28%;
+  background: linear-gradient(90deg, transparent, var(--primary), var(--primary-glow), transparent);
+}
+.home-dashboard .stat-tile {
+  border: 1px solid color-mix(in oklch, var(--tile) 75%, var(--navy));
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in oklch, var(--primary-foreground) 17%, transparent), transparent 65%),
+    linear-gradient(125deg, var(--tile), color-mix(in oklch, var(--tile) 78%, var(--navy)));
+  box-shadow: 0 9px 22px -15px var(--tile), inset 0 1px 0 color-mix(in oklch, var(--primary-foreground) 20%, transparent);
+}
+.home-dashboard .tile-amber {
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in oklch, var(--primary-foreground) 22%, transparent), transparent 65%),
+    linear-gradient(125deg, var(--amber), color-mix(in oklch, var(--amber) 85%, var(--card)));
+}
+.home-dashboard .tile-icon { border: 1px solid color-mix(in oklch, var(--primary-foreground) 28%, transparent); }
+.home-dashboard .tile-live::after { animation: home-tile-shine 6s ease-in-out infinite; }
+@keyframes home-tile-shine {
+  0%, 65% { transform: translateX(120%); }
+  95%, 100% { transform: translateX(-120%); }
+}
+.home-dashboard .resource-card { --resource-tone: var(--primary); }
+.home-dashboard .resource-card.kpi-violet { --resource-tone: var(--primary); }
+.home-dashboard .resource-card.kpi-blue { --resource-tone: var(--blue); }
+.home-dashboard .resource-card.kpi-orange { --resource-tone: var(--amber); }
+.home-dashboard .resource-card.kpi-green { --resource-tone: var(--emerald); }
+.home-dashboard .resource-card {
+  border: 1px solid color-mix(in oklch, var(--resource-tone) 65%, var(--border));
+  border-radius: 14px;
+  background: linear-gradient(130deg, var(--card), color-mix(in oklch, var(--resource-tone) 11%, var(--card)));
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--resource-tone) 8%, transparent), 0 7px 18px -17px var(--resource-tone);
+  padding: 16px;
+  gap: 12px;
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+.home-dashboard .resource-card .icon-tile { background: var(--resource-tone); color: var(--primary-foreground); border-radius: 10px; }
+.home-dashboard .resource-head strong { color: var(--foreground); font-family: var(--font-display); font-size: 21px; }
+.home-dashboard .resource-card .meter { height: 7px; background: color-mix(in oklch, var(--resource-tone) 14%, var(--card)); }
+.home-dashboard .resource-card .meter i { background: linear-gradient(90deg, var(--resource-tone), color-mix(in oklch, var(--resource-tone) 75%, var(--primary-glow))); }
+.home-dashboard .resource-uptime { color: var(--emerald); font-family: var(--font-display); line-height: 1.7; }
+.home-dashboard .resource-grid { padding-bottom: 18px; }
+.home-dashboard .table-scroll { border: 1px solid var(--line); border-radius: 12px; }
+.home-dashboard .table-scroll th { background: color-mix(in oklch, var(--primary) 7%, var(--card)); color: var(--foreground); padding-block: 12px; }
+.home-dashboard .table-scroll td { background: var(--card); border-bottom-color: var(--line); padding-block: 11px; }
+.home-dashboard .table-scroll tbody tr:last-child td { border-bottom: 0; }
+.home-dashboard .table-scroll tbody tr:hover td { background: color-mix(in oklch, var(--primary) 4%, var(--card)); }
+.sidebar {
+  background: linear-gradient(170deg, var(--card), color-mix(in oklch, var(--primary) 6%, var(--card)));
+  border-inline-start-color: color-mix(in oklch, var(--primary) 35%, var(--border));
+}
+.sidebar .nav-group { border-color: color-mix(in oklch, var(--primary) 28%, var(--line)); background: color-mix(in oklch, var(--card) 90%, transparent); }
+.sidebar .nav-caption { color: var(--primary); border-bottom-style: solid; border-bottom-color: var(--line); }
+.sidebar .nav-item { border-radius: 10px; transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease; }
+.sidebar .nav-item > svg:not(.nav-arrow) { color: var(--primary); }
+.sidebar .nav-item.active,
+.sidebar .nav-parent.is-open {
+  color: var(--primary);
+  background: linear-gradient(110deg, color-mix(in oklch, var(--primary) 16%, var(--card)), color-mix(in oklch, var(--primary-glow) 8%, var(--card)));
+  border-color: color-mix(in oklch, var(--primary) 45%, var(--border));
+  box-shadow: inset -3px 0 0 var(--primary), 0 4px 12px -10px var(--primary);
+}
+.sidebar .nav-item.active span { font-weight: 600; }
+.sidebar .nav-item:hover { background: color-mix(in oklch, var(--primary) 9%, var(--card)); border-color: color-mix(in oklch, var(--primary) 32%, var(--border)); }
+.sidebar .nav-children { border-inline-start: 2px solid color-mix(in oklch, var(--primary) 30%, var(--line)); margin-inline-start: 12px; padding-inline-start: 6px; }
+.home-shortcut:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+@media (hover: hover) {
+  .home-dashboard .resource-card:hover { transform: translateY(-2px); box-shadow: 0 10px 22px -16px var(--resource-tone); }
+}
+@media (max-width: 700px) {
+  .home-dashboard .network-strip { gap: 12px; }
+  .home-dashboard .network-strip strong { font-size: 14px; }
+  .home-dashboard .resource-grid { padding: 12px; gap: 10px; }
+  .home-dashboard .resource-card { padding: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-shortcut, .home-dashboard .resource-card, .sidebar .nav-item { transition: none; }
+  .home-dashboard .tile-live::after { animation: none; }
+  .home-shortcut:hover, .home-shortcut:active, .home-dashboard .resource-card:hover { transform: none; }
+}
