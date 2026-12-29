@@ -37,7 +37,7 @@ import {
   type Subscriber,
 } from "./rules";
 import { useDemo } from "./store";
-import { Badge, EmptyState, Kpi, Meter } from "./ui";
+import { Badge, CardArtwork, EmptyState, Kpi, Meter } from "./ui";
 
 const n = (value: number) => value.toLocaleString("en-US");
 
@@ -239,6 +239,7 @@ export function SubscriberTiles({ list, cards }: { list: Subscriber[]; cards: Su
             data-testid={`tile-${t.key}`}
             style={{ "--tile-i": idx } as CSSProperties}
           >
+            <CardArtwork icon={t.icon} />
             <span className="tile-icon">
               <t.icon size={22} />
             </span>
@@ -292,6 +293,7 @@ export function HostSummary() {
       <div className="resource-grid">
         {meters.map((m) => (
           <div className={`resource-card kpi-${m.tone}`} key={m.label}>
+            <CardArtwork icon={m.icon} />
             <div className="resource-head">
               <span className={`icon-tile ${m.tone}`}>
                 <m.icon size={18} />
@@ -304,6 +306,7 @@ export function HostSummary() {
           </div>
         ))}
         <div className="resource-card kpi-green">
+          <CardArtwork icon={CalendarClock} />
           <div className="resource-head">
             <span className="icon-tile green">
               <CalendarClock size={18} />
@@ -458,6 +461,7 @@ export function HostResources() {
       <div className="resource-grid">
         {meters.map((m) => (
           <div className={`resource-card kpi-${m.tone}`} key={m.label}>
+            <CardArtwork icon={m.icon} />
             <div className="resource-head">
               <span className={`icon-tile ${m.tone}`}>
                 <m.icon size={18} />
@@ -470,6 +474,7 @@ export function HostResources() {
           </div>
         ))}
         <div className="resource-card kpi-green">
+          <CardArtwork icon={CalendarClock} />
           <div className="resource-head">
             <span className="icon-tile green">
               <CalendarClock size={18} />

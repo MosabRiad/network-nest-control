@@ -7134,3 +7134,91 @@ button[type="submit"].primary-button:not(.signin-submit) {
   .home-dashboard .tile-live::after { animation: none; }
   .home-shortcut:is(:hover, :active), :is(.app-shell, [role="dialog"]) :is(.primary-button, .secondary-button):not(.home-shortcut):is(:hover, :active):not(:disabled), .app-shell .server-card:hover, .home-dashboard .resource-card:hover { transform: none; }
 }
+
+/* Technical card illustrations remain decorative: no simulated readings. */
+.card-artwork {
+  display: none;
+  position: absolute;
+  inset-inline-end: -18px;
+  top: 50%;
+  width: 180px;
+  height: 120px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: inherit;
+  opacity: 0.15;
+  z-index: 0;
+}
+.card-artwork .artwork-circuit { position: absolute; inset: 0; width: 100%; height: 100%; }
+.card-artwork .artwork-symbol { position: absolute; left: 67px; top: 37px; }
+.home-dashboard :is(.kpi-card, .stat-tile, .resource-card), .app-shell .server-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.home-dashboard :is(.kpi-card, .stat-tile, .resource-card) > .card-artwork,
+.app-shell .server-card > .card-artwork { display: block; }
+.home-dashboard :is(.kpi-card, .stat-tile, .resource-card) > :not(.card-artwork),
+.app-shell .server-card > :not(.card-artwork) { position: relative; z-index: 1; }
+.home-dashboard .kpi-card {
+  --kpi-tone: var(--primary);
+  padding: 20px;
+  min-height: 116px;
+  border: 1px solid color-mix(in srgb, var(--tech-cyan-glow) 60%, var(--kpi-tone));
+  border-radius: 16px;
+  color: var(--primary-foreground);
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--primary-foreground) 16%, transparent), transparent 65%),
+    linear-gradient(125deg, var(--kpi-tone), color-mix(in oklab, var(--kpi-tone) 65%, var(--banner)));
+  box-shadow: 0 10px 24px -17px var(--kpi-tone);
+  transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+.home-dashboard .kpi-card.kpi-blue { --kpi-tone: var(--blue); }
+.home-dashboard .kpi-card span:not(.icon-tile), .home-dashboard .kpi-card small { color: inherit; }
+.home-dashboard .kpi-card small { opacity: 0.85; }
+.home-dashboard .kpi-card strong { font-family: var(--font-display); font-size: 28px; }
+.home-dashboard .kpi-card .icon-tile {
+  color: var(--primary-foreground);
+  background: color-mix(in srgb, var(--primary-foreground) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--primary-foreground) 28%, transparent);
+  border-radius: 14px;
+  width: 48px;
+  height: 48px;
+}
+.home-dashboard .stat-tile > .card-artwork { opacity: 0.18; inset-inline-end: -24px; }
+.home-dashboard .resource-card > .card-artwork {
+  color: var(--resource-tone);
+  opacity: 0.14;
+  top: 66%;
+  inset-inline-end: -38px;
+}
+.app-shell .server-card {
+  --server-tone: var(--primary);
+  border-color: color-mix(in srgb, var(--server-tone) 55%, var(--tech-cyan-glow));
+  background: radial-gradient(ellipse at 0% 0%, color-mix(in srgb, var(--server-tone) 17%, transparent), transparent 70%),
+    linear-gradient(145deg, var(--card), color-mix(in srgb, var(--server-tone) 9%, var(--card)));
+  box-shadow: 0 10px 24px -18px var(--server-tone);
+  border-radius: 16px;
+}
+.app-shell .server-card[data-connection="offline"] { --server-tone: var(--danger); }
+.app-shell .server-card > .card-artwork { color: var(--server-tone); top: 58px; opacity: 0.16; inset-inline-end: 8px; }
+.app-shell .server-card .server-card-head { padding-bottom: 14px; border-bottom: 1px solid color-mix(in srgb, var(--server-tone) 20%, var(--line)); margin-bottom: 14px; }
+.app-shell .server-card .server-card-head h2 { color: var(--foreground); }
+.app-shell .server-card .stat-row div {
+  border-color: color-mix(in srgb, var(--server-tone) 28%, var(--line));
+  background: color-mix(in srgb, var(--server-tone) 7%, var(--card));
+  border-radius: 10px;
+}
+.app-shell .server-card .stat-row dd { color: var(--server-tone); font-family: var(--font-display); }
+@media (hover: hover) {
+  .home-dashboard .kpi-card:hover { transform: translateY(-3px); box-shadow: 0 16px 28px -18px var(--kpi-tone); }
+  .app-shell .server-card:hover { border-color: var(--server-tone); box-shadow: 0 16px 30px -18px var(--server-tone); }
+}
+@media (max-width: 700px) {
+  .home-dashboard .kpi-card { padding: 16px; min-height: 102px; }
+  .home-dashboard .stat-tile > .card-artwork { inset-inline-end: -42px; opacity: 0.14; }
+  .app-shell .server-card > .card-artwork { inset-inline-end: -16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-dashboard .kpi-card { transition: none; }
+  .home-dashboard .kpi-card:hover { transform: none; }
+}

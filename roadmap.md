@@ -40,3 +40,7 @@
 ## Technical cyan across the panel
 - [x] One active entry in the side menu and phone bar, filled teal to cyan.
 - [x] Router cards, buttons, statistic tiles, server resources and home tables.
+
+## Dashboard card artwork
+- [ ] Add decorative network illustrations to statistics, server and resource cards without changing figures or layout.
+- [ ] Verify desktop, phone, server states and reduced motion.

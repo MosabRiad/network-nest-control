@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
-import { CalendarDays, Check, Clock, Copy, RefreshCw, type LucideIcon } from "lucide-react";
+import { CalendarDays, Check, Clock, Copy, RefreshCw, Router, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 import {
   Select,
@@ -68,6 +68,23 @@ export function Meter({ value, label }: { value: number; label: string }) {
 
 export type KpiTone = "teal" | "blue" | "violet" | "orange" | "pink" | "green" | "red" | "slate";
 
+/** Decorative circuitry, not a chart or a reading from the server. */
+export function CardArtwork({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span className="card-artwork" aria-hidden="true">
+      <svg className="artwork-circuit" viewBox="0 0 180 120" fill="none">
+        <g stroke="currentColor" strokeWidth="1">
+          <path d="M0 28h28l16 16h28M0 94h36l18-18h18M108 44h22l16-16h34M108 76h28l18 18h26M90 0v22M90 98v22" />
+          <circle cx="90" cy="60" r="37" /><circle cx="90" cy="60" r="48" strokeDasharray="3 8" />
+          <circle cx="28" cy="28" r="3" /><circle cx="36" cy="94" r="3" />
+          <circle cx="146" cy="28" r="3" /><circle cx="154" cy="94" r="3" />
+        </g>
+      </svg>
+      <Icon className="artwork-symbol" size={46} strokeWidth={1.3} />
+    </span>
+  );
+}
+
 export function Kpi({
   label,
   value,
@@ -86,6 +103,7 @@ export function Kpi({
 }) {
   return (
     <div className={`kpi-card kpi-${tone}`}>
+      <CardArtwork icon={Icon} />
       <span className={`icon-tile ${tone}`}>
         <Icon size={20} />
       </span>
@@ -174,8 +192,10 @@ export function LossValue({ loss }: { loss: number }) {
 
 /** One router's own readings. Used wherever a manager's servers are listed separately. */
 export function ServerCard({ server, children }: { server: Server; children?: ReactNode }) {
+  const connected = server.ping !== null && server.state !== "موقوف";
   return (
-    <section className="panel server-card">
+    <section className="panel server-card" data-connection={connected ? "online" : "offline"}>
+      <CardArtwork icon={Router} />
       <div className="server-card-head">
         <div>
           <h2 dir="ltr">{server.name}</h2>
