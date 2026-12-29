@@ -39,6 +39,9 @@
   --primary-glow: oklch(0.72 0.115 192);
   --tech-cyan: #06b6d4;
   --tech-cyan-glow: #22d3ee;
+  /* White text sits on the teal part; the cyan stays at the far edge so it remains readable. */
+  --gradient-tech: linear-gradient(125deg, color-mix(in oklch, var(--primary) 80%, var(--banner)), var(--primary) 62%, color-mix(in srgb, var(--tech-cyan) 60%, var(--primary)));
+  --gradient-meter: linear-gradient(270deg, var(--primary), var(--tech-cyan), var(--tech-cyan-glow));
   --primary-foreground: oklch(1 0 0);
   --secondary: oklch(0.948 0.024 205);
   --muted: oklch(0.97 0.006 220);
@@ -6921,55 +6924,80 @@ button[type="submit"].primary-button:not(.signin-submit) {
   .table-tools[data-table="subscribers"] .tool-button { width: 100%; min-width: 0; justify-content: center; }
 }
 
-/* Home: richer identity gradients, quiet resources and clear navigation. */
+/* Home: richer identity gradients, quiet resources and clear navigation.
+   Mixed in oklab: white has hue 0, so mixing it in oklch turned teal tints pink. */
 .home-shortcut {
   --shortcut-tone: var(--primary);
   border-color: color-mix(in srgb, var(--tech-cyan-glow) 52%, var(--shortcut-tone));
   color: var(--primary-foreground);
-  background: linear-gradient(125deg, var(--shortcut-tone), color-mix(in oklch, var(--shortcut-tone) 72%, var(--navy)));
+  background: linear-gradient(125deg, var(--shortcut-tone), color-mix(in oklab, var(--shortcut-tone) 72%, var(--navy)));
   box-shadow: 0 6px 16px -8px var(--shortcut-tone), 0 0 0 1px color-mix(in srgb, var(--tech-cyan-glow) 22%, transparent);
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .shortcut-cards { --shortcut-tone: var(--emerald); }
 .home-shortcut:hover {
   color: var(--primary-foreground);
-  background: linear-gradient(125deg, var(--shortcut-tone), color-mix(in oklch, var(--shortcut-tone) 65%, var(--navy)));
+  background: linear-gradient(125deg, var(--shortcut-tone), color-mix(in oklab, var(--shortcut-tone) 65%, var(--navy)));
   border-color: var(--tech-cyan-glow);
   transform: translateY(-2px);
   box-shadow: 0 10px 22px -10px var(--shortcut-tone), 0 0 14px -6px color-mix(in srgb, var(--tech-cyan-glow) 65%, transparent);
 }
 .home-shortcut:active { transform: scale(0.97); }
-.home-dashboard .page-heading-actions :is(.primary-button, .secondary-button):not(.home-shortcut) {
+:is(.app-shell, [role="dialog"]) :is(.primary-button, .secondary-button):not(.home-shortcut) {
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
 }
-.home-dashboard .page-heading-actions .primary-button:not(.home-shortcut) {
+/* Save buttons keep their emerald fill (a stronger rule above); only the edge is shared. */
+:is(.app-shell, [role="dialog"]) .primary-button:not(.home-shortcut) {
   border: 1px solid color-mix(in srgb, var(--tech-cyan-glow) 55%, var(--tech-cyan));
-  background: linear-gradient(125deg, var(--primary), var(--tech-cyan));
+  background: var(--gradient-tech);
   color: var(--primary-foreground);
   box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--tech-cyan) 75%, transparent), 0 0 0 1px color-mix(in srgb, var(--tech-cyan-glow) 22%, transparent);
 }
-.home-dashboard .page-heading-actions .primary-button:not(.home-shortcut):hover {
-  border-color: var(--tech-cyan-glow);
-  transform: translateY(-2px);
-  box-shadow: 0 12px 24px -10px color-mix(in srgb, var(--tech-cyan) 80%, transparent), 0 0 16px -6px color-mix(in srgb, var(--tech-cyan-glow) 70%, transparent);
-}
-.home-dashboard .page-heading-actions .secondary-button:not(.home-shortcut) {
-  border-color: color-mix(in srgb, var(--tech-cyan) 42%, var(--border));
-  background: linear-gradient(135deg, var(--card), color-mix(in srgb, var(--tech-cyan) 6%, var(--card)));
+:is(.app-shell, [role="dialog"]) .secondary-button:not(.home-shortcut, .danger-button) {
+  border: 1px solid color-mix(in srgb, var(--tech-cyan) 48%, var(--border));
+  background: linear-gradient(135deg, var(--card), color-mix(in srgb, var(--tech-cyan) 8%, var(--card)));
   color: var(--foreground);
   box-shadow: 0 4px 12px -10px color-mix(in srgb, var(--tech-cyan) 65%, transparent);
 }
-.home-dashboard .page-heading-actions .secondary-button:not(.home-shortcut) svg {
-  color: var(--primary);
+:is(.app-shell, [role="dialog"]) .secondary-button:not(.home-shortcut, .danger-button) svg { color: var(--primary); }
+@media (hover: hover) {
+  :is(.app-shell, [role="dialog"]) .primary-button:not(.home-shortcut):hover:not(:disabled) {
+    border-color: var(--tech-cyan-glow);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 24px -10px color-mix(in srgb, var(--tech-cyan) 80%, transparent), 0 0 16px -6px color-mix(in srgb, var(--tech-cyan-glow) 70%, transparent);
+  }
+  :is(.app-shell, [role="dialog"]) .secondary-button:not(.home-shortcut, .danger-button):hover:not(:disabled) {
+    border-color: var(--tech-cyan);
+    background: linear-gradient(135deg, var(--card), color-mix(in srgb, var(--tech-cyan) 15%, var(--card)));
+    transform: translateY(-2px);
+    box-shadow: 0 10px 20px -12px color-mix(in srgb, var(--tech-cyan) 75%, transparent), 0 0 12px -6px color-mix(in srgb, var(--tech-cyan-glow) 55%, transparent);
+  }
 }
-.home-dashboard .page-heading-actions .secondary-button:not(.home-shortcut):hover {
-  border-color: var(--tech-cyan);
-  background: linear-gradient(135deg, var(--card), color-mix(in srgb, var(--tech-cyan) 12%, var(--card)));
-  transform: translateY(-2px);
-  box-shadow: 0 10px 20px -12px color-mix(in srgb, var(--tech-cyan) 75%, transparent), 0 0 12px -6px color-mix(in srgb, var(--tech-cyan-glow) 55%, transparent);
+:is(.app-shell, [role="dialog"]) :is(.primary-button, .secondary-button):not(.home-shortcut):active:not(:disabled) { transform: scale(0.97); }
+.app-shell .server-card {
+  border: 1px solid color-mix(in srgb, var(--tech-cyan) 52%, var(--border));
+  background: linear-gradient(150deg, var(--card) 45%, color-mix(in srgb, var(--tech-cyan) 9%, var(--card)));
+  box-shadow: 0 10px 24px -18px color-mix(in srgb, var(--tech-cyan) 80%, transparent), 0 0 0 1px color-mix(in srgb, var(--tech-cyan-glow) 14%, transparent);
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
 }
-.home-dashboard .page-heading-actions :is(.primary-button, .secondary-button):active {
-  transform: scale(0.97);
+.app-shell .server-card .stat-row div {
+  border: 1px solid color-mix(in srgb, var(--tech-cyan) 22%, var(--line));
+  background: color-mix(in srgb, var(--tech-cyan) 6%, var(--card));
+}
+.app-shell :is(.server-card, .resource-card) .meter { height: 7px; background: color-mix(in srgb, var(--tech-cyan) 15%, var(--card)); }
+/* A high reading keeps its warning colour. */
+.app-shell :is(.server-card, .resource-card) .meter:not(.warn, .bad) i {
+  background: var(--gradient-meter);
+  box-shadow: 0 0 8px -2px color-mix(in srgb, var(--tech-cyan-glow) 75%, transparent);
+}
+.app-shell :is(.server-card, .resource-card) .meter.warn i { background: var(--warning); }
+.app-shell :is(.server-card, .resource-card) .meter.bad i { background: var(--danger); }
+@media (hover: hover) {
+  .app-shell .server-card:hover {
+    border-color: var(--tech-cyan);
+    transform: translateY(-3px);
+    box-shadow: 0 16px 30px -18px color-mix(in srgb, var(--tech-cyan) 90%, transparent), 0 0 16px -6px color-mix(in srgb, var(--tech-cyan-glow) 55%, transparent);
+  }
 }
 .home-dashboard .network-strip {
   border-color: color-mix(in srgb, var(--tech-cyan-glow) 52%, var(--tech-cyan));
@@ -7010,16 +7038,16 @@ button[type="submit"].primary-button:not(.signin-submit) {
   box-shadow: 0 0 12px var(--tech-cyan-glow);
 }
 .home-dashboard .stat-tile {
-  border: 1px solid color-mix(in oklch, var(--tile) 75%, var(--navy));
-  background: radial-gradient(ellipse at 100% 0%, color-mix(in oklch, var(--primary-foreground) 17%, transparent), transparent 65%),
-    linear-gradient(125deg, var(--tile), color-mix(in oklch, var(--tile) 78%, var(--navy)));
-  box-shadow: 0 9px 22px -15px var(--tile), inset 0 1px 0 color-mix(in oklch, var(--primary-foreground) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tech-cyan-glow) 50%, var(--tile));
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in oklab, var(--primary-foreground) 17%, transparent), transparent 65%),
+    linear-gradient(125deg, var(--tile), color-mix(in oklab, var(--tile) 78%, var(--navy)));
+  box-shadow: 0 9px 22px -15px var(--tile), 0 0 14px -5px color-mix(in srgb, var(--tech-cyan-glow) 60%, transparent), inset 0 1px 0 color-mix(in oklab, var(--primary-foreground) 20%, transparent);
 }
 .home-dashboard .tile-amber {
-  background: radial-gradient(ellipse at 100% 0%, color-mix(in oklch, var(--primary-foreground) 22%, transparent), transparent 65%),
-    linear-gradient(125deg, var(--amber), color-mix(in oklch, var(--amber) 85%, var(--card)));
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in oklab, var(--primary-foreground) 22%, transparent), transparent 65%),
+    linear-gradient(125deg, var(--amber), color-mix(in oklab, var(--amber) 85%, var(--card)));
 }
-.home-dashboard .tile-icon { border: 1px solid color-mix(in oklch, var(--primary-foreground) 28%, transparent); }
+.home-dashboard .tile-icon { border: 1px solid color-mix(in oklab, var(--primary-foreground) 28%, transparent); }
 .home-dashboard .tile-live::after { animation: home-tile-shine 6s ease-in-out infinite; }
 @keyframes home-tile-shine {
   0%, 65% { transform: translateX(120%); }
@@ -7031,45 +7059,64 @@ button[type="submit"].primary-button:not(.signin-submit) {
 .home-dashboard .resource-card.kpi-orange { --resource-tone: var(--amber); }
 .home-dashboard .resource-card.kpi-green { --resource-tone: var(--emerald); }
 .home-dashboard .resource-card {
-  border: 1px solid color-mix(in oklch, var(--resource-tone) 65%, var(--border));
+  border: 1px solid color-mix(in oklab, var(--resource-tone) 65%, var(--border));
   border-radius: 14px;
-  background: linear-gradient(130deg, var(--card), color-mix(in oklch, var(--resource-tone) 11%, var(--card)));
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--resource-tone) 8%, transparent), 0 7px 18px -17px var(--resource-tone);
+  background: linear-gradient(130deg, var(--card), color-mix(in oklab, var(--resource-tone) 11%, var(--card)));
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--resource-tone) 8%, transparent), 0 7px 18px -17px var(--resource-tone);
   padding: 16px;
   gap: 12px;
   transition: transform 0.22s ease, box-shadow 0.22s ease;
 }
 .home-dashboard .resource-card .icon-tile { background: var(--resource-tone); color: var(--primary-foreground); border-radius: 10px; }
 .home-dashboard .resource-head strong { color: var(--foreground); font-family: var(--font-display); font-size: 21px; }
-.home-dashboard .resource-card .meter { height: 7px; background: color-mix(in oklch, var(--resource-tone) 14%, var(--card)); }
-.home-dashboard .resource-card .meter i { background: linear-gradient(90deg, var(--resource-tone), color-mix(in oklch, var(--resource-tone) 75%, var(--primary-glow))); }
 .home-dashboard .resource-uptime { color: var(--emerald); font-family: var(--font-display); line-height: 1.7; }
 .home-dashboard .resource-grid { padding-bottom: 18px; }
 .home-dashboard .table-scroll { border: 1px solid var(--line); border-radius: 12px; }
-.home-dashboard .table-scroll th { background: color-mix(in oklch, var(--primary) 7%, var(--card)); color: var(--foreground); padding-block: 12px; }
+.home-dashboard .table-scroll th { background: color-mix(in oklab, var(--primary) 7%, var(--card)); color: var(--foreground); padding-block: 12px; border-bottom: 1.5px solid var(--tech-cyan); }
 .home-dashboard .table-scroll td { background: var(--card); border-bottom-color: var(--line); padding-block: 11px; }
 .home-dashboard .table-scroll tbody tr:last-child td { border-bottom: 0; }
-.home-dashboard .table-scroll tbody tr:hover td { background: color-mix(in oklch, var(--primary) 4%, var(--card)); }
+.home-dashboard .table-scroll tbody tr:hover td { background: color-mix(in srgb, var(--tech-cyan) 7%, var(--card)); }
 .sidebar {
-  background: linear-gradient(170deg, var(--card), color-mix(in oklch, var(--primary) 6%, var(--card)));
-  border-inline-start-color: color-mix(in oklch, var(--primary) 35%, var(--border));
+  background: linear-gradient(170deg, var(--card), color-mix(in oklab, var(--primary) 6%, var(--card)));
+  border-inline-start-color: color-mix(in oklab, var(--primary) 35%, var(--border));
 }
-.sidebar .nav-group { border-color: color-mix(in oklch, var(--primary) 28%, var(--line)); background: color-mix(in oklch, var(--card) 90%, transparent); }
+.sidebar .nav-group { border-color: color-mix(in oklab, var(--primary) 28%, var(--line)); background: color-mix(in oklab, var(--card) 90%, transparent); }
 .sidebar .nav-caption { color: var(--primary); border-bottom-style: solid; border-bottom-color: var(--line); }
 .sidebar .nav-item { border-radius: 10px; transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease; }
 .sidebar .nav-item > svg:not(.nav-arrow) { color: var(--primary); }
-.sidebar .nav-item.active,
+/* An open group is only outlined; the filled colour belongs to the one page being viewed. */
 .sidebar .nav-parent.is-open {
   color: var(--primary);
-  background: linear-gradient(110deg, color-mix(in oklch, var(--primary) 16%, var(--card)), color-mix(in oklch, var(--primary-glow) 8%, var(--card)));
-  border-color: color-mix(in oklch, var(--primary) 45%, var(--border));
-  box-shadow: inset -3px 0 0 var(--primary), 0 4px 12px -10px var(--primary);
+  border-color: color-mix(in oklab, var(--primary) 30%, var(--border));
+  background: transparent;
 }
-.sidebar .nav-item.active span { font-weight: 600; }
-.sidebar .nav-item:hover { background: color-mix(in oklch, var(--primary) 9%, var(--card)); border-color: color-mix(in oklch, var(--primary) 32%, var(--border)); }
-.sidebar .nav-children { border-inline-start: 2px solid color-mix(in oklch, var(--primary) 30%, var(--line)); margin-inline-start: 12px; padding-inline-start: 6px; }
+.sidebar .nav-item:hover { background: color-mix(in oklab, var(--primary) 9%, var(--card)); border-color: color-mix(in oklab, var(--primary) 32%, var(--border)); }
+.sidebar .nav-home:not(.active) {
+  color: var(--foreground);
+  border-color: color-mix(in srgb, var(--tech-cyan) 40%, var(--border));
+  background: var(--card);
+  box-shadow: none;
+}
+.sidebar .nav-home:not(.active) .nav-home-icon { background: color-mix(in srgb, var(--tech-cyan) 12%, var(--card)); border-color: color-mix(in srgb, var(--tech-cyan) 35%, var(--border)); color: var(--primary); }
+.sidebar :is(.nav-item, .nav-home).active {
+  color: var(--primary-foreground);
+  border-color: var(--tech-cyan-glow);
+  background: linear-gradient(270deg, color-mix(in oklab, var(--primary) 82%, var(--banner)), var(--primary) 60%, var(--tech-cyan));
+  box-shadow: 0 8px 18px -10px var(--tech-cyan), 0 0 12px -5px var(--tech-cyan-glow);
+  outline-color: transparent;
+}
+.sidebar .nav-item.active > svg { color: var(--primary-foreground); }
+.sidebar .nav-item.active span { font-weight: 700; }
+.sidebar .nav-item.active b { background: color-mix(in oklab, var(--banner) 82%, transparent); color: var(--primary-foreground); }
+.sidebar :is(.nav-item, .nav-home).active:focus-visible { outline: 3px solid var(--banner); }
+.mobile-tabs > .active {
+  color: var(--primary-foreground);
+  background: var(--gradient-tech);
+  box-shadow: inset 0 0 0 1px var(--tech-cyan-glow), 0 6px 14px -8px var(--tech-cyan);
+}
+.sidebar .nav-children { border-inline-start: 2px solid color-mix(in oklab, var(--primary) 30%, var(--line)); margin-inline-start: 12px; padding-inline-start: 6px; }
 .home-shortcut:focus-visible,
-.home-dashboard .page-heading-actions :is(.primary-button, .secondary-button):focus-visible {
+:is(.app-shell, [role="dialog"]) :is(.primary-button, .secondary-button):focus-visible {
   outline: 2px solid var(--tech-cyan);
   outline-offset: 3px;
 }
@@ -7083,7 +7130,7 @@ button[type="submit"].primary-button:not(.signin-submit) {
   .home-dashboard .resource-card { padding: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-shortcut, .home-dashboard .page-heading-actions :is(.primary-button, .secondary-button), .home-dashboard .resource-card, .sidebar .nav-item { transition: none; }
+  .home-shortcut, :is(.app-shell, [role="dialog"]) :is(.primary-button, .secondary-button):not(.home-shortcut), .app-shell .server-card, .home-dashboard .resource-card, .sidebar .nav-item { transition: none; }
   .home-dashboard .tile-live::after { animation: none; }
-  .home-shortcut:hover, .home-shortcut:active, .home-dashboard .page-heading-actions :is(.primary-button, .secondary-button):hover, .home-dashboard .page-heading-actions :is(.primary-button, .secondary-button):active, .home-dashboard .resource-card:hover { transform: none; }
+  .home-shortcut:is(:hover, :active), :is(.app-shell, [role="dialog"]) :is(.primary-button, .secondary-button):not(.home-shortcut):is(:hover, :active):not(:disabled), .app-shell .server-card:hover, .home-dashboard .resource-card:hover { transform: none; }
 }

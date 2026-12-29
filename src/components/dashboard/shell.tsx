@@ -85,6 +85,12 @@ type NavItem = {
 );
 type NavGroup = { caption: string; hint: string; items: NavItem[] };
 
+/**
+ * The router marks a link active by its path alone, so two entries sharing one path
+ * (the subscribers and those online, the cards and those online) both lit up.
+ */
+const SAME_PAGE = { exact: true, includeSearch: true };
+
 export function DashboardShell({ children, title = "الرئيسية" }: { children: ReactNode; title?: string }) {
   const navigating = useRouterState({ select: (s) => s.isLoading });
   const path = useRouterState({ select: (s) => s.location.pathname });
@@ -312,8 +318,7 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
           preload="intent"
           to="/settings"
           search={item.tab ? { tab: item.tab } : {}}
-          // The router marks a link active by its path alone; the two sections share one path.
-          activeOptions={{ exact: true, includeSearch: true }}
+          activeOptions={SAME_PAGE}
           onClick={close}
           className={className}
         >
@@ -328,6 +333,7 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
           preload="intent"
           to={item.to}
           search={item.tab ? { tab: item.tab } : {}}
+          activeOptions={SAME_PAGE}
           onClick={close}
           className={className}
         >
@@ -454,7 +460,8 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
         <Link
           to="/subscribers"
           search={{}}
-          className={path.startsWith("/subscribers") && openTab !== "online" ? "active" : ""}
+          activeOptions={SAME_PAGE}
+          className={path.startsWith("/subscriber") && openTab !== "online" ? "active" : ""}
         >
           <Users size={20} />
           المشتركون
@@ -466,6 +473,7 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
         <Link
           to="/subscribers"
           search={{ tab: "online" }}
+          activeOptions={SAME_PAGE}
           className={path.startsWith("/subscribers") && openTab === "online" ? "active" : ""}
         >
           <Wifi size={20} />

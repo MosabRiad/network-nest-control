@@ -36,3 +36,7 @@
 - [x] Deepen home statistics gradients and add full coloured resource borders.
 - [x] Polish home tables and sidebar navigation without changing behaviour.
 - [x] Verify desktop/mobile layout, navigation, and reduced motion.
+
+## Technical cyan across the panel
+- [x] One active entry in the side menu and phone bar, filled teal to cyan.
+- [x] Router cards, buttons, statistic tiles, server resources and home tables.
