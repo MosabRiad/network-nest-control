@@ -1,5 +1,6 @@
 import {
   disconnectRequest,
+  sessionTimeoutRequest,
   pingReading,
   type OpenSession,
   type Server,
@@ -52,7 +53,22 @@ export async function disconnectSession(
   secret: string,
   session: OpenSession,
 ): Promise<boolean> {
+  return radiusSessionRequest(routerIp, port, secret, "disconnect", disconnectRequest(session));
+}
+
+/** CoA applies the remaining lifetime to an existing connection, without a forced logout. */
+export async function updateSessionTimeout(
+  routerIp: string, port: number, secret: string, session: OpenSession, seconds: number,
+): Promise<boolean> {
+  if (!Number.isInteger(seconds) || seconds <= 0 || seconds > 4_294_967_295) return false;
+  return radiusSessionRequest(routerIp, port, secret, "coa", sessionTimeoutRequest(session, seconds));
+}
+
+async function radiusSessionRequest(
+  routerIp: string, port: number, secret: string, kind: "coa" | "disconnect", request: string,
+): Promise<boolean> {
   if (!/^10\.143\.\d{1,3}\.\d{1,3}$/.test(routerIp)) return false;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
   const { spawn } = await import("node:child_process");
   const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
@@ -64,7 +80,7 @@ export async function disconnectSession(
     return await new Promise<boolean>((resolve) => {
       const child = spawn(
         "radclient",
-        ["-t", "3", "-r", "1", "-S", file, `${routerIp}:${port}`, "disconnect"],
+        ["-t", "3", "-r", "1", "-S", file, `${routerIp}:${port}`, kind],
         { stdio: ["pipe", "ignore", "ignore"], env: { ...process.env, LC_ALL: "C" } },
       );
       const timer = setTimeout(() => child.kill(), 6000);
@@ -73,7 +89,8 @@ export async function disconnectSession(
         clearTimeout(timer);
         resolve(code === 0);
       });
-      child.stdin.end(`${disconnectRequest(session)}\n`);
+      child.stdin.on("error", () => resolve(false));
+      child.stdin.end(`${request}\n`);
     });
   } catch {
     return false;

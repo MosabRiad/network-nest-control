@@ -666,7 +666,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
           : list.map((s) => (s.id === id ? { ...s, ...input, id, ...packageActivation(
               packages.find((p) => p.id === input.packageId)?.validMinutes ?? 43_200,
               s.startedAt ?? s.firstUsedAt, manager.expiresAt),
-              ...(s.firstUse && s.startedAt ? { expiresAt: s.expiresAt } : {}),
+              ...(s.firstUse && s.startedAt ? { expiresAt: input.expiresAt } : {}),
               ...(input.suspended ? { onlineServerId: null, ip: null, liveSessions: [] } : {}),
             } : s)),
       );

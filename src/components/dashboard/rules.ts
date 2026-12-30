@@ -1767,6 +1767,13 @@ export function disconnectRequest(session: OpenSession): string {
   ].join("\n");
 }
 
+/** CoA identifies the same PPP/HotSpot session and resets its remaining lifetime. */
+export function sessionTimeoutRequest(session: OpenSession, seconds: number): string {
+  if (!Number.isInteger(seconds) || seconds <= 0 || seconds > 4_294_967_295)
+    throw new Error("Invalid session timeout");
+  return `${disconnectRequest(session)}\nSession-Timeout = ${seconds}`;
+}
+
 export type Period = { from: string; to: string };
 
 /** ISO days of the periods the dashboard offers, ending today. */

@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import {
   CARD_CLEANUP_MS,
+  accountLeft,
   MAX_IMPORT,
   NOT_IN_PLAN,
   UPKEEP_MS,
@@ -47,7 +48,7 @@ import {
 import { readUser } from "./auth.server";
 import { db, hasRadius, radiusDb } from "./db.server";
 import type { DisconnectResult, ImportResult, SaveResult, UsageResult } from "./platform.types";
-import { disconnectSession } from "./routers.server";
+import { disconnectSession, updateSessionTimeout } from "./routers.server";
 
 type PackageRow = {
   id: number;
@@ -632,6 +633,7 @@ export async function syncRadius(
   managerId: number,
   ids?: number[],
   removed: string[] = [],
+  expiryEdits: Record<number, string> = {},
 ): Promise<boolean> {
   if (!hasRadius()) return true;
   try {
@@ -646,7 +648,10 @@ export async function syncRadius(
       select to_char(expires_at, 'YYYY-MM-DD') as expires_at, suspended, idle_minutes
       from managers where id = ${managerId}`;
     const manager = managers[0];
-    const subscribers = manager ? await readSubscribers(managerId, ids) : [];
+    const stored = manager ? await readSubscribers(managerId, ids) : [];
+    const storedExpiry = new Map(stored.map((s) => [s.id, s.expiresAt]));
+    const subscribers = stored.map((s) =>
+      expiryEdits[s.id] ? { ...s, expiresAt: expiryEdits[s.id]! } : s);
     const packages = await sql<PackageRow[]>`
       select ${sql.unsafe(PACKAGE_COLUMNS)} from packages where manager_id = ${managerId}`;
     const routers = await sql<RouterRow[]>`
@@ -661,6 +666,7 @@ export async function syncRadius(
     };
     type Row = { username: string; attribute: string; op: string; value: string };
     const names = [...subscribers.map((s) => name(s.username)), ...removed.map(name)];
+    const mirrored: { id: number; at: string; ends: string; previous: string }[] = [];
     await radiusDb().begin(async (tx) => {
       if (scoped) {
         // FreeRADIUS finds an account's network through the router that asks.
@@ -695,6 +701,16 @@ export async function syncRadius(
               where username = any(${part}) group by username) h
             where f.username = h.username and f.started_at is null and h.at is not null`;
         }
+        // Explicit renewal only: lock the activation just like Accounting, never reset its start.
+        // Routine sync/package edits must not replace an already activated account's end.
+        for (const s of subscribers) {
+          const requested = expiryEdits[s.id];
+          if (!requested || !s.firstUse) continue;
+          const end = new Date(Math.min(expiryMs(requested), expiryMs(network.expiresAt)));
+          await tx`update karty_first_use set not_after = ${end},
+            ends_at = case when started_at is null then ends_at else ${end} end
+            where username = ${name(s.username)}`;
+        }
         for (const part of chunks(names, 5000)) {
           const rows = await tx<{ username: string; at: string | null; ends: string | null }[]>`
             select username, to_char(started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS') as at,
@@ -715,6 +731,8 @@ export async function syncRadius(
         const sub = activation
           ? { ...original, startedAt: activation.at, expiresAt: activation.ends }
           : original;
+        if (activation && expiryEdits[original.id])
+          mirrored.push({ id: original.id, ...activation, previous: storedExpiry.get(original.id) ?? original.expiresAt });
         const pkg = byId.get(sub.packageId);
         const held = sub.firstUse && sub.startedAt === null && !ready;
         const routerIps = allowedRouterIps(sub, servers, pkg);
@@ -777,6 +795,9 @@ export async function syncRadius(
             tz = excluded.tz, not_after = excluded.not_after where karty_first_use.started_at is null`;
       }
     });
+    for (const row of mirrored)
+      await sql`update subscribers set started_at = ${row.at}, expires_at = ${row.ends}
+        where id = ${row.id} and manager_id = ${managerId} and expires_at = ${row.previous}`;
     return true;
   } catch (error) {
     console.error("radius_db sync failed", error);
@@ -843,7 +864,7 @@ async function change(
   action: string,
   run: (
     user: SessionUser,
-  ) => Promise<string | { managerId: number; ids?: number[]; removed?: string[]; note?: string }>,
+  ) => Promise<string | { managerId: number; ids?: number[]; removed?: string[]; note?: string; expiryEdits?: Record<number, string> }>,
   needs?: PlanPermission,
 ): Promise<SaveResult> {
   const user = await readUser();
@@ -855,8 +876,12 @@ async function change(
     await db()`insert into audit_log (actor, action, target, details)
                values (${user.username}, ${action}, ${String(done.managerId)},
                        ${done.note ? db().json({ note: done.note }) : null})`;
-    const written = await syncRadius(done.managerId, done.ids, done.removed);
+    const written = await syncRadius(done.managerId, done.ids, done.removed, done.expiryEdits);
     if (written && done.removed?.length) await forgetDeleted(done.managerId, done.removed);
+    if (written && done.expiryEdits && hasRadius()) {
+      const live = await extendOpenSessions(user, Object.keys(done.expiryEdits).map(Number));
+      if (!live) return { ok: false, error: "حُفظ تاريخ الانتهاء في RADIUS، لكن لم يؤكد الراوتر تحديث جميع الاتصالات الحالية. تحقق من اتصال النفق وقبول طلبات RADIUS الواردة ثم أعد حفظ تاريخ الانتهاء." };
+    }
     return written ? { ok: true } : { ok: false, error: NOT_IN_RADIUS };
   } catch (error) {
     const pg = error as PgError;
@@ -1025,7 +1050,8 @@ const saveSubscriberRecord = (input: SubscriberInput) =>
       last_name: input.lastName.trim(),
       sessions: input.sessions,
       mac,
-      expires_at: old?.firstUse && old.startedAt ? old.expiresAt : activation.expiresAt,
+      expires_at: old && input.expiresAt !== old.expiresAt ? input.expiresAt
+        : old?.firstUse && old.startedAt ? old.expiresAt : activation.expiresAt,
       first_use: true,
       started_at: activation.startedAt,
       suspended: input.suspended,
@@ -1041,7 +1067,8 @@ const saveSubscriberRecord = (input: SubscriberInput) =>
         where id = ${input.id} and manager_id = ${input.managerId} returning id`;
       return done.length === 0
         ? "هذا المشترك غير موجود."
-        : { managerId: input.managerId, ids: [input.id], note: old?.username ?? input.username };
+        : { managerId: input.managerId, ids: [input.id], note: old?.username ?? input.username,
+            ...(old && input.expiresAt !== old.expiresAt ? { expiryEdits: { [input.id]: input.expiresAt } } : {}) };
     }
     const block = await newSubscriberBlock(input.managerId);
     if (block) return block;
@@ -1246,6 +1273,7 @@ export const patchSubscribers = async (
 
 const changeSubscribers = (ids: number[], patch: { suspended?: boolean; expiresAt?: string }) =>
   change("subscribers_updated", async (user) => {
+    if (patch.expiresAt !== undefined && !isExpiry(patch.expiresAt)) return "اختر تاريخ انتهاء الاشتراك.";
     const mine = await owned(user, ids);
     if (typeof mine === "string") return mine;
     const row: Record<string, string | boolean> = {};
@@ -1255,7 +1283,8 @@ const changeSubscribers = (ids: number[], patch: { suspended?: boolean; expiresA
     const sql = db();
     await sql`update subscribers set ${sql(row)} where id = any(${mine.ids}::bigint[])`;
     const what = patch.suspended === true ? "إيقاف" : patch.suspended === false ? "تشغيل" : "تجديد";
-    return { managerId: mine.managerId, ids: mine.ids, note: `${what}: ${namesNote(mine.usernames)}` };
+    return { managerId: mine.managerId, ids: mine.ids, note: `${what}: ${namesNote(mine.usernames)}`,
+      ...(patch.expiresAt !== undefined ? { expiryEdits: Object.fromEntries(mine.ids.map((id) => [id, patch.expiresAt!])) } : {}) };
   });
 
 export const deleteSubscribers = async (ids: number[]) => {
@@ -1266,6 +1295,58 @@ export const deleteSubscribers = async (ids: number[]) => {
   if (result.ok) await endSessions(open);
   return result;
 };
+
+/** After database sync, extend every current device on its own NAS without reconnecting it. */
+async function extendOpenSessions(user: SessionUser, ids: number[]): Promise<boolean> {
+  const mine = await owned(user, ids);
+  if (typeof mine === "string") return false;
+  const sql = db();
+  const key = await namer();
+  const accounts = await readSubscribers(mine.managerId, ids);
+  const byName = new Map(accounts.map((s) => [key(mine.managerId, s.username), s]));
+  const radius = radiusDb();
+  const open = await radius<{ username: string; nas: string | null; session: string | null; ip: string | null }[]>`
+    select username, host(nasipaddress) as nas, acctsessionid as session, host(framedipaddress) as ip
+    from radacct where acctstoptime is null and username = any(${[...byName.keys()]})`;
+  if (open.length === 0) return true;
+  const usage = await radius<{ username: string; seconds: string }[]>`
+    select username, sum(case when acctstoptime is null then
+      greatest(coalesce(acctsessiontime, 0), coalesce(extract(epoch from now() - acctstarttime), 0))
+      else coalesce(acctsessiontime, 0) end)::text as seconds
+    from radacct where username = any(${[...byName.keys()]}) group by username`;
+  const used = new Map(usage.map((u) => [u.username, Number(u.seconds)]));
+  const packages = await sql<PackageRow[]>`select ${sql.unsafe(PACKAGE_COLUMNS)} from packages where manager_id = ${mine.managerId}`;
+  const byId = new Map(packages.map((p) => [p.id, toPackage(p)]));
+  const managers = await sql<{ end: string; suspended: boolean }[]>`
+    select to_char(expires_at, 'YYYY-MM-DD') as end, suspended from managers where id = ${mine.managerId}`;
+  const manager = managers[0];
+  if (!manager) return false;
+  const routers = await sql<{ ip: string; secret: string }[]>`
+    select host(s.tunnel_ip) as ip, c.radius_secret as secret from servers s
+    join server_credentials c on c.server_id = s.id where s.manager_id = ${mine.managerId}`;
+  const secrets = new Map(routers.map((r) => [r.ip, r.secret]));
+  const settings = await sql<{ port: number | null }[]>`select (value->>'coaPort')::int as port from settings where key = 'panel'`;
+  const port = settings[0]?.port ?? 3799;
+  let confirmed = true;
+  for (const part of chunks(open, 8)) {
+    const answers = await Promise.all(part.map(async (o) => {
+      const sub = byName.get(o.username);
+      const secret = secrets.get(o.nas ?? "");
+      if (!sub || !o.nas || !secret || (!o.session && !o.ip)) return false;
+      const pkg = byId.get(sub.packageId);
+      if (!pkg) return false;
+      const end = expiryMs(sub.expiresAt) < expiryMs(manager.end) ? sub.expiresAt : manager.end;
+      const seconds = sub.suspended || manager.suspended ? 0 : accountLeft(
+        { ...sub, expiresAt: end, usedSeconds: used.get(o.username) ?? 0 }, pkg,
+        new Date().toISOString().slice(0, 19));
+      const session = { username: bareName(o.username), sessionId: o.session ?? "", ip: o.ip };
+      return seconds > 0 ? updateSessionTimeout(o.nas, port, secret, session, seconds)
+        : disconnectSession(o.nas, port, secret, session);
+    }));
+    if (answers.some((answer) => !answer)) confirmed = false;
+  }
+  return confirmed;
+}
 
 type RouterSession = { routerIp: string; secret: string; session: OpenSession };
 
