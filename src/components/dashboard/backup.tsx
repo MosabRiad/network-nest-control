@@ -1,3 +1,4 @@
+import { BackupWorkspace } from "./backup-workspace";
 import { useState } from "react";
 import { DatabaseBackup, Download, FileUp, ShieldAlert, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
@@ -108,10 +109,10 @@ export function BackupPage() {
     }
   }
   return (
-    <DashboardShell title="النسخ الاحتياطي والاستيراد">
+    <DashboardShell title="النسخ الاحتياطي والاستعادة">
       <PageHeading
-        title="النسخ الاحتياطي والاستيراد"
-        description="احتفظ بنسخة من بياناتك، أو انقل حسابات المشتركين من نظام RADIUS آخر."
+        title="النسخ الاحتياطي والاستعادة"
+        description="إدارة النسخ المحفوظة واستعادة البيانات واستيراد حسابات RADIUS."
       />
       {error && (
         <p className="save-error" role="alert">
@@ -123,100 +124,7 @@ export function BackupPage() {
           {message}
         </p>
       )}
-      <div className="backup-grid">
-        <section className="panel backup-panel">
-          <div className="panel-header">
-            <h2>
-              <DatabaseBackup size={20} /> تنزيل نسخة احتياطية
-            </h2>
-          </div>
-          <div className="backup-body">
-            <p>
-              نسخة JSON تشمل المدراء والخطط والسيرفرات والباقات والمشتركين والكروت والتصميمات
-              والإعدادات.
-            </p>
-            <div className="info-box">
-              <ShieldAlert size={18} /> يحتوي الملف على كلمات مرور ومفاتيح خاصة. احتفظ به في مكان
-              آمن ولا تشاركه. لا يشمل حسابات الإدارة أو سجل جلسات RADIUS أو ملفات تشغيل الخادم.
-            </div>
-            <button
-              className="primary-button"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  const result = await exportBackup();
-                  if (!result.ok) {
-                    setError(result.error);
-                    return;
-                  }
-                  saveFile(
-                    `karty-backup-${new Date().toISOString().slice(0, 10)}.json`,
-                    new Blob([result.json], { type: "application/json" }),
-                  );
-                  setMessage("تم تجهيز النسخة وتنزيلها.");
-                })
-              }
-            >
-              <Download size={17} /> تنزيل النسخة JSON
-            </button>
-          </div>
-        </section>
-        <section className="panel backup-panel">
-          <div className="panel-header">
-            <h2>
-              <Upload size={20} /> استعادة نسخة
-            </h2>
-          </div>
-          <div className="backup-body edit-form">
-            <p>
-              الاستعادة تستبدل جميع سجلات المنصة الحالية. خذ نسخة أولاً. بعد الاستعادة أعد مزامنة
-              السيرفرات وروابط الشبكات على الخادم.
-            </p>
-            <label className="file-field">
-              ملف النسخة JSON
-              <input
-                type="file"
-                accept=".json,application/json"
-                disabled={busy}
-                onChange={(e) => void readFile(e.target.files?.[0], "backup")}
-              />
-            </label>
-            {backup && (
-              <div className="info-box">
-                نسخة بتاريخ <span dir="ltr">{backup.exportedAt}</span> ·{" "}
-                {Object.values(backup.tables).reduce((n, rows) => n + rows.length, 0)} سجل.
-              </div>
-            )}
-            <label>
-              اكتب RESTORE لتأكيد الاستبدال
-              <input
-                dir="ltr"
-                value={word}
-                onChange={(e) => setWord(e.target.value)}
-                autoComplete="off"
-              />
-            </label>
-            <button
-              className="danger-button"
-              disabled={busy || !backup || word !== RESTORE_WORD}
-              onClick={() =>
-                void run(async () => {
-                  const result = await restoreBackup(backup, word);
-                  if (!result.ok) {
-                    setError(result.error);
-                    return;
-                  }
-                  setMessage("استُعيدت سجلات المنصة. راجع السيرفرات وأعد مزامنتها قبل التشغيل.");
-                  setBackup(null);
-                  setWord("");
-                })
-              }
-            >
-              <Upload size={17} /> استعادة واستبدال السجلات
-            </button>
-          </div>
-        </section>
-      </div>
+      <BackupWorkspace />
       <section className="panel backup-panel">
         <div className="panel-header">
           <h2>

@@ -2631,3 +2631,34 @@ export const RESTART_NOTE: Record<RestartUnit, string> = {
   ipsec: "ينقطع نفق كل الراوترات لثوانٍ ثم يعود وحده.",
   caddy: "يتوقف فتح الموقع واللوحات لثوانٍ، ثم حدّث الصفحة.",
 };
+
+export const RESTORE_GROUPS = ["subscribers", "cards", "packages", "servers", "managers", "designs"] as const;
+export type RestoreGroup = (typeof RESTORE_GROUPS)[number];
+export type RestoreOptions = { clear: boolean; keep: RestoreGroup[] };
+export const DEFAULT_RESTORE: RestoreOptions = { clear: true, keep: [] };
+/** Preserved groups ignore incoming rows; merge keeps current records on key conflicts. */
+export function combineBackupTables(current: BackupFile["tables"], incoming: BackupFile["tables"], options: RestoreOptions): BackupFile["tables"] {
+  const result: BackupFile["tables"] = {};
+  const group = (table: string): RestoreGroup | undefined => ({ packages: "packages", servers: "servers", server_credentials: "servers", deleted_servers: "servers", managers: "managers", plans: "managers", card_designs: "designs", card_batches: "cards" } as Record<string, RestoreGroup>)[table];
+  const rowKey = (table: string, row: Record<string, unknown>) => String(row[table === "server_credentials" ? "server_id" : table === "deleted_servers" ? "record_id" : "id"] ?? "settings");
+  for (const table of new Set([...Object.keys(current), ...Object.keys(incoming)])) {
+    const old = (current[table] ?? []) as Record<string, unknown>[];
+    const added = (incoming[table] ?? []) as Record<string, unknown>[];
+    const collect = (before: Record<string, unknown>[], after: Record<string, unknown>[], keep: boolean) => {
+      if (keep) return before;
+      if (options.clear) return after;
+      const keys = new Set(before.map((row) => rowKey(table, row)));
+      return [...before, ...after.filter((row) => !keys.has(rowKey(table, row)))];
+    };
+    if (table === "subscribers") {
+      const card = (row: Record<string, unknown>) => (row["batch_id"] ?? row["batchId"]) != null;
+      result[table] = [
+        ...collect(old.filter((r) => !card(r)), added.filter((r) => !card(r)), options.keep.includes("subscribers")),
+        ...collect(old.filter(card), added.filter(card), options.keep.includes("cards")),
+      ];
+    } else result[table] = collect(old, added, options.keep.includes(group(table) as RestoreGroup));
+  }
+  return result;
+}
+export type SavedBackup = { id: string; createdAt: string; bytes: number; records: number; safety: boolean; kind: string };
+export type BackupCatalogueResult = { ok: true; items: SavedBackup[]; json?: string } | { ok: false; error: string };

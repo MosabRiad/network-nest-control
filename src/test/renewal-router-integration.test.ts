@@ -39,7 +39,7 @@ describe.skipIf(!enabled)("renewal reaches authoritative RADIUS and every live d
       const pools = await import("@/lib/db.server");
       clients.push(p, r, pools.db(), pools.radiusDb());
     }
-    await p`truncate subscribers, packages, managers, servers, plans, audit_log, settings cascade`;
+    await p`truncate subscribers, packages, managers, servers, server_credentials, plans, audit_log, settings cascade`;
     await r`truncate radcheck, radreply, radacct, radusergroup, radgroupcheck, karty_first_use, karty_meta, karty_nas`;
     await r`insert into karty_meta(name,value) values ('radius','scoped'),('names','scoped')`;
     await p`insert into plans(id,name) values ('test','test')`;
@@ -57,13 +57,13 @@ describe.skipIf(!enabled)("renewal reaches authoritative RADIUS and every live d
     const { syncRadius } = await import("@/lib/subscribers.server");
     expect(await syncRadius(1)).toBe(true);
     expect(await syncRadius(2)).toBe(true);
-    const login = Math.floor(Date.now() / 1000) * 1000 - 600_000;
+    const login = Math.floor(Date.now() / 1000) * 1000 - 120_000;
     started = new Date(login).toISOString().slice(0, 19);
     oldEnd = new Date(login + 3_600_000).toISOString().slice(0, 19);
     await r`insert into radacct(acctsessionid,acctuniqueid,username,acctstarttime,nasipaddress,framedipaddress,acctsessiontime) values
-      ('s1','u1','1/card1',${new Date(login)},'10.143.11.2','192.168.1.10',600),
-      ('s2','u2','1/card1',${new Date(login)},'10.143.11.3','192.168.1.11',600),
-      ('s3','u3','2/card1',${new Date(login)},'10.143.12.2','192.168.2.10',600)`;
+      ('s1','u1','1/card1',${new Date(login)},'10.143.11.2','192.168.1.10',120),
+      ('s2','u2','1/card1',${new Date(login)},'10.143.11.3','192.168.1.11',120),
+      ('s3','u3','2/card1',${new Date(login)},'10.143.12.2','192.168.2.10',120)`;
     expect(await syncRadius(1)).toBe(true);
   });
   async function assertEnd(end: string) {

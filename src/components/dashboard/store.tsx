@@ -29,6 +29,7 @@ import {
   getForwards,
   restartService as restartServiceFn,
   switchForward as switchForwardFn,
+  backupCatalogue as backupCatalogueFn,
   exportBackup as exportBackupFn,
   exportNetworkBackup as exportNetworkBackupFn,
   restoreNetworkBackup as restoreNetworkBackupFn,
@@ -76,6 +77,11 @@ import {
   BACKUP_VERSION,
   NEW_SERVER,
   RESTORE_WORD,
+  type BackupCatalogueResult,
+  type SavedBackup,
+  type RestoreOptions,
+  combineBackupTables,
+  DEFAULT_RESTORE,
   backupError,
   batchError,
   PLATFORM_REFRESH_MS,
@@ -230,10 +236,11 @@ type DemoStore = {
   importAccounts: (input: ImportRequest) => Promise<ImportResult>;
   exportBackup: () => Promise<BackupResult>;
   /** Replaces every record with the file's; `word` must be RESTORE. */
-  restoreBackup: (file: unknown, word: string) => Promise<SaveResult>;
+  backupCatalogue: (action: "list" | "create" | "get" | "delete", id?: string) => Promise<BackupCatalogueResult>;
+  restoreBackup: (file: unknown, word: string, options?: RestoreOptions) => Promise<SaveResult>;
   /** The signed-in network's own records as a file, and their replacement from one. */
   exportNetworkBackup: () => Promise<BackupResult>;
-  restoreNetworkBackup: (file: unknown, word: string) => Promise<SaveResult>;
+  restoreNetworkBackup: (file: unknown, word: string, options?: RestoreOptions) => Promise<SaveResult>;
   /** One task of the administration's table cleaner. */
   cleanTables: (task: CleanTask, days: number) => Promise<CleanResult>;
   /** The administration's port forwards to routers behind the tunnel. */
@@ -314,6 +321,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
   });
   const currentBoot = live ? (readings.data ?? boot) : boot;
   const seed = live ? (currentBoot.data ?? EMPTY) : LOCAL;
+  const savedBackups = useRef(new Map<string, { item: SavedBackup; json: string }>());
   const [plans, setPlans] = useState(seed.plans);
   const [managers, setManagers] = useState(seed.managers);
   const [rawServers, setServers] = useState(seed.servers);
@@ -415,6 +423,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
     deleteDesign: useServerFn(deleteDesign),
     resyncServer: useServerFn(resyncServerFn),
     importAccounts: useServerFn(importAccountsFn),
+    backupCatalogue: useServerFn(backupCatalogueFn),
     exportBackup: useServerFn(exportBackupFn),
     restoreBackup: useServerFn(restoreBackupFn),
     exportNetworkBackup: useServerFn(exportNetworkBackupFn),
@@ -997,6 +1006,28 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         note("accounts_imported", managers.find((m) => m.id === input.managerId)?.network ?? "");
         return { ok: true, added: plan.add.length, updated: plan.update.length, skipped: plan.skipped };
       },
+      backupCatalogue: async (action, id) => {
+        if (live) {
+          try { return await sendRef.current.backupCatalogue({ data: { action, ...(id ? { id } : {}) } }); }
+          catch { return { ok: false, error: "تعذّر الاتصال بالخادم." }; }
+        }
+        if (action === "get") {
+          const record = id ? savedBackups.current.get(id) : undefined;
+          return record ? { ok: true, items: [], json: record.json } : { ok: false, error: "النسخة غير موجودة." };
+        }
+        if (action === "delete" && id) savedBackups.current.delete(id);
+        if (action === "create") {
+          const owner = seed.session.role === "manager";
+          const mine = <T extends { managerId: number }>(rows: T[]) => rows.filter((r) => r.managerId === seed.session.managerId);
+          const file: BackupFile = { app: BACKUP_APP, version: BACKUP_VERSION, kind: owner ? "network-panel" : "panel", exportedAt: new Date().toISOString(), tables: owner
+            ? { packages: mine(packages), card_batches: mine(batches), subscribers: mine(accounts), card_designs: mine(designs) }
+            : { plans, managers, servers: rawServers, deleted_servers: deletedServers, packages, subscribers: accounts, card_batches: batches, card_designs: designs, settings: [settings] } };
+          const json = JSON.stringify(file);
+          const item: SavedBackup = { id: crypto.randomUUID(), createdAt: file.exportedAt, bytes: new Blob([json]).size, records: Object.values(file.tables).reduce((n, r) => n + r.length, 0), safety: false, kind: file.kind };
+          savedBackups.current.set(item.id, { item, json });
+        }
+        return { ok: true, items: [...savedBackups.current.values()].map((r) => r.item).reverse() };
+      },
       exportBackup: async () => {
         if (live) {
           try {
@@ -1025,14 +1056,14 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         };
         return { ok: true, json: JSON.stringify(file) };
       },
-      restoreBackup: async (file, word) => {
+      restoreBackup: async (file, word, options = DEFAULT_RESTORE) => {
         if (word !== RESTORE_WORD) return { ok: false, error: `اكتب ${RESTORE_WORD} لتأكيد الاستعادة.` };
         const problem = backupError(file, live ? "database" : "panel");
         if (problem) return { ok: false, error: problem };
         if (live) {
           try {
             const result = await sendRef.current.restoreBackup({
-              data: { json: JSON.stringify(file), word },
+              data: { json: JSON.stringify(file), word, options },
             });
             await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
             await router.invalidate();
@@ -1042,7 +1073,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
           }
         }
         // A panel backup holds the records exactly as the pages keep them.
-        const tables = (file as BackupFile).tables as {
+        const tables = combineBackupTables({ plans, managers, servers: rawServers, deleted_servers: deletedServers, packages, subscribers: accounts, card_batches: batches, card_designs: designs, settings: [settings] }, (file as BackupFile).tables, options) as {
           plans: Plan[];
           managers: Manager[];
           servers?: Server[];
@@ -1093,14 +1124,14 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         };
         return { ok: true, json: JSON.stringify(file) };
       },
-      restoreNetworkBackup: async (file, word) => {
+      restoreNetworkBackup: async (file, word, options = DEFAULT_RESTORE) => {
         if (word !== RESTORE_WORD) return { ok: false, error: `اكتب ${RESTORE_WORD} لتأكيد الاستعادة.` };
         const problem = backupError(file, live ? "network" : "network-panel");
         if (problem) return { ok: false, error: problem };
         if (live) {
           try {
             const result = await sendRef.current.restoreNetworkBackup({
-              data: { json: JSON.stringify(file), word },
+              data: { json: JSON.stringify(file), word, options },
             });
             await queryClient.invalidateQueries({ queryKey: bootQuery.queryKey });
             await router.invalidate();
@@ -1111,7 +1142,7 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         }
         const owner = managers[0];
         if (!owner) return { ok: false, error: "الشبكة غير موجودة." };
-        const tables = (file as BackupFile).tables as {
+        const tables = combineBackupTables({ packages: packages.filter((r) => r.managerId === owner.id), subscribers: accounts.filter((r) => r.managerId === owner.id), card_batches: batches.filter((r) => r.managerId === owner.id), card_designs: designs.filter((r) => r.managerId === owner.id) }, (file as BackupFile).tables, options) as {
           packages: Package[];
           card_batches: CardBatch[];
           subscribers: Subscriber[];

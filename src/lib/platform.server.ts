@@ -1,5 +1,8 @@
 import { demoSettings, type PlatformSettings } from "@/components/dashboard/data";
 import {
+  combineBackupTables,
+  DEFAULT_RESTORE,
+  type RestoreOptions,
   BACKUP_APP,
   BACKUP_TABLES,
   BACKUP_VERSION,
@@ -731,7 +734,7 @@ export async function exportBackup(): Promise<BackupResult> {
  * Replaces every record of the platform with the ones in `file`, in one transaction: a file
  * that does not fit leaves everything as it was. FreeRADIUS is then rewritten from the result.
  */
-export async function restoreBackup(file: unknown, word: string): Promise<SaveResult> {
+export async function restoreBackup(file: unknown, word: string, options: RestoreOptions = DEFAULT_RESTORE): Promise<SaveResult> {
   const user = await readUser();
   if (user?.role !== "admin") return { ok: false, error: SIGNED_OUT };
   if (word !== RESTORE_WORD) return { ok: false, error: `اكتب ${RESTORE_WORD} لتأكيد الاستعادة.` };
@@ -748,9 +751,17 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
     ).map((b) => ({ username: key(b.manager_id, b.username) }));
     const oldRouters = await sql<{ ip: string }[]>`select host(tunnel_ip) as ip from servers`;
     await sql.begin(async (tx) => {
+      await tx`lock table ${tx([...BACKUP_TABLES])} in access exclusive mode`;
+      const current: BackupFile["tables"] = {};
+      for (const name of BACKUP_TABLES) {
+        current[name] = (await tx<{ row: unknown }[]>`select to_jsonb(t) as row from ${tx(name)} t`).map((r) => r.row);
+      }
+      const { storeBackup } = await import("./backup-catalogue.server");
+      await storeBackup(JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, kind: "database", exportedAt: new Date().toISOString(), tables: current }), true);
+      const ready = combineBackupTables(current, tables, options);
       await tx`truncate ${tx([...BACKUP_TABLES].reverse())} restart identity cascade`;
       for (const name of BACKUP_TABLES) {
-        const rows = tables[name] ?? [];
+        const rows = ready[name] ?? [];
         for (let i = 0; i < rows.length; i += 500) {
           await tx`
             insert into ${tx(name)}
@@ -802,15 +813,9 @@ export async function restoreBackup(file: unknown, word: string): Promise<SaveRe
         await radius`delete from radcheck where username = any(${part})`;
         await radius`delete from radreply where username = any(${part})`;
         await radius`delete from radusergroup where username = any(${part})`;
-        await radius`delete from karty_first_use where username = any(${part})`;
+
       }
-      const restoredNames = (
-        await sql<{ manager_id: number; username: string }[]>`
-          select manager_id::int as manager_id, username from subscribers`
-      ).map((b) => ({ username: key(b.manager_id, b.username) }));
-      for (let i = 0; i < restoredNames.length; i += 5000) {
-        await radius`delete from karty_first_use where username = any(${restoredNames.slice(i, i + 5000).map((s) => s.username)})`;
-      }
+      // JSON does not restore the ledger: keep existing first-use clocks and usage.
       const managers = await sql<{ id: number }[]>`select id::int as id from managers`;
       for (const manager of managers) written = (await syncRadius(manager.id)) && written;
     }

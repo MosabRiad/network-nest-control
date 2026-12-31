@@ -478,6 +478,7 @@ export const restoreBackup = createServerFn({ method: "POST" })
   .inputValidator((d) =>
     z
       .object({
+        options: z.object({ clear: z.boolean(), keep: z.array(z.enum(["subscribers", "cards", "packages", "servers", "managers", "designs"])) }).optional(),
         word: z.string().max(20),
         json: z.string().max(50_000_000),
       })
@@ -491,7 +492,7 @@ export const restoreBackup = createServerFn({ method: "POST" })
     } catch {
       return { ok: false, error: "ملف JSON غير صالح." };
     }
-    return platform.restoreBackup(file, data.word);
+    return platform.restoreBackup(file, data.word, data.options);
   });
 
 /** Accounts of another RADIUS system, added to one network by the administration. */
@@ -545,7 +546,7 @@ export const exportNetworkBackup = createServerFn({ method: "POST" }).handler(
 /** Replaces the signed-in network's records with a backup file's; `word` must be RESTORE. */
 export const restoreNetworkBackup = createServerFn({ method: "POST" })
   .inputValidator((d) =>
-    z.object({ word: z.string().max(20), json: z.string().max(50_000_000) }).parse(d),
+    z.object({ word: z.string().max(20), json: z.string().max(50_000_000), options: z.object({ clear: z.boolean(), keep: z.array(z.enum(["subscribers", "cards", "packages", "servers", "managers", "designs"])) }).optional() }).parse(d),
   )
   .handler(async ({ data }): Promise<SaveResult> => {
     if (!hasDatabase()) return offline();
@@ -555,7 +556,7 @@ export const restoreNetworkBackup = createServerFn({ method: "POST" })
     } catch {
       return { ok: false, error: "ملف JSON غير صالح." };
     }
-    return networkBackup.restoreNetworkBackup(file, data.word);
+    return networkBackup.restoreNetworkBackup(file, data.word, data.options);
   });
 
 /** One task of the table cleaner, for the administration only. */
@@ -608,3 +609,20 @@ export const deleteForward = createServerFn({ method: "POST" })
 export const restartService = createServerFn({ method: "POST" })
   .inputValidator((d) => z.object({ unit: z.enum(["freeradius", "xl2tpd", "ipsec", "caddy"]) }).parse(d))
   .handler(({ data }) => (hasDatabase() ? forwards.restartService(data.unit) : offline()));
+
+export const backupCatalogue = createServerFn({ method: "POST" })
+  .inputValidator((d) => z.object({ action: z.enum(["list", "create", "get", "delete"]), id: z.string().max(36).optional() }).parse(d))
+  .handler(async ({ data }) => {
+    setResponseHeader("Cache-Control", "no-store");
+    const { catalogue, storeBackup } = await import("./backup-catalogue.server");
+    if (!hasDatabase()) return { ok: false as const, error: NO_DATABASE };
+    if (data.action === "create") {
+      const { readUser } = await import("./auth.server");
+      const user = await readUser();
+      const result = user?.role === "admin" ? await platform.exportBackup() : await networkBackup.exportNetworkBackup();
+      if (!result.ok) return result;
+      try { await storeBackup(result.json); } catch { return { ok: false as const, error: "تعذّر حفظ النسخة. تحقق من مساحة الخادم وصلاحيات مجلد النسخ وحد 100 نسخة." }; }
+      return catalogue("list");
+    }
+    return catalogue(data.action, data.id);
+  });

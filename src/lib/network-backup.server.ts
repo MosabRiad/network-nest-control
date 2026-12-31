@@ -1,4 +1,7 @@
 import {
+  combineBackupTables,
+  DEFAULT_RESTORE,
+  type RestoreOptions,
   BACKUP_APP,
   BACKUP_VERSION,
   NETWORK_BACKUP_TABLES,
@@ -53,21 +56,29 @@ export async function exportNetworkBackup(): Promise<BackupResult> {
  * one transaction. Rows never keep another network's number or router, so no other network is
  * touched; until usernames are told apart per network, a name another network holds refuses it.
  */
-export async function restoreNetworkBackup(file: unknown, word: string): Promise<SaveResult> {
+export async function restoreNetworkBackup(file: unknown, word: string, options: RestoreOptions = DEFAULT_RESTORE): Promise<SaveResult> {
   const user = await readUser();
   if (user?.role !== "manager") return { ok: false, error: OWNER_ONLY };
   if (word !== RESTORE_WORD) return { ok: false, error: `اكتب ${RESTORE_WORD} لتأكيد الاستعادة.` };
   const problem = backupError(file, "network");
   if (problem) return { ok: false, error: problem };
-  const tables = (file as BackupFile).tables as NetworkTables;
+  let tables = (file as BackupFile).tables as NetworkTables;
   const own = user.managerId;
-  const names = tables.subscribers.map((row) => String(row["username"] ?? ""));
+  let names = tables.subscribers.map((row) => String(row["username"] ?? ""));
   const sql = db();
   const scoped = await namesScoped();
   let removed: string[] = [];
   try {
     const refused = await sql.begin(async (tx) => {
       await tx`select pg_advisory_xact_lock(${own}::bigint)`;
+      const current: BackupFile["tables"] = {};
+      for (const name of NETWORK_BACKUP_TABLES) {
+        current[name] = (await tx<{ row: unknown }[]>`select to_jsonb(t) as row from ${tx(name)} t where manager_id = ${own}`).map((r) => r.row);
+      }
+      const { storeBackup } = await import("./backup-catalogue.server");
+      await storeBackup(JSON.stringify({ app: BACKUP_APP, version: BACKUP_VERSION, kind: "network", exportedAt: new Date().toISOString(), tables: current }), true);
+      tables = combineBackupTables(current, tables, options) as NetworkTables;
+      names = tables.subscribers.map((row) => String(row["username"] ?? ""));
       // Another network's names matter only while FreeRADIUS cannot tell networks apart.
       const taken = scoped
         ? []

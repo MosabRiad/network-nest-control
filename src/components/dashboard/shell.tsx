@@ -267,7 +267,7 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
             caption: "المنصة",
             hint: "النسخ الاحتياطي والإعدادات",
             items: [
-              { to: "/backup" as const, label: "النسخ والاستيراد", icon: DatabaseBackup },
+              { to: "/backup" as const, label: "النسخ والاستعادة", icon: DatabaseBackup },
               { to: "/cleaner" as const, label: "منظف الجداول", icon: Eraser },
               { to: "/settings" as const, label: "إعدادات النظام", icon: Settings2 },
             ],

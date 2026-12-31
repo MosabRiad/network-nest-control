@@ -44,3 +44,10 @@
 ## Dashboard card artwork
 - [ ] Add decorative network illustrations to statistics, server and resource cards without changing figures or layout.
 - [ ] Verify desktop, phone, server states and reduced motion.
+
+## Renewal verification and backup delivery
+- [ ] Run isolated renewal integration and related tests; fix failures.
+- [ ] Saved private VPS backup catalogue, downloads and confirmed deletion.
+- [ ] Restore preview, clear/merge options and protected table choices, automatic safety copy.
+- [ ] Reference-inspired backup header, compact tabs, white cards, desktop/phone checks.
+- [ ] Live MikroTik remaining-time verification (requires user VPS/router).
