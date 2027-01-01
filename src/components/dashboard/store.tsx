@@ -1017,8 +1017,9 @@ export function DemoStoreProvider({ boot, children }: { boot: Boot; children: Re
         }
         if (action === "delete" && id) savedBackups.current.delete(id);
         if (action === "create") {
-          const owner = seed.session.role === "manager";
-          const mine = <T extends { managerId: number }>(rows: T[]) => rows.filter((r) => r.managerId === seed.session.managerId);
+          const owner = boot.user?.role === "manager";
+          const managerId = boot.user?.role === "manager" ? boot.user.managerId : null;
+          const mine = <T extends { managerId: number }>(rows: T[]) => rows.filter((r) => r.managerId === managerId);
           const file: BackupFile = { app: BACKUP_APP, version: BACKUP_VERSION, kind: owner ? "network-panel" : "panel", exportedAt: new Date().toISOString(), tables: owner
             ? { packages: mine(packages), card_batches: mine(batches), subscribers: mine(accounts), card_designs: mine(designs) }
             : { plans, managers, servers: rawServers, deleted_servers: deletedServers, packages, subscribers: accounts, card_batches: batches, card_designs: designs, settings: [settings] } };

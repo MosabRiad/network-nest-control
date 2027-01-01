@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { DatabaseBackup, Download, Upload, Trash2, RefreshCw, ShieldCheck, HardDrive, Archive } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { useDemo } from "./store";
@@ -13,7 +13,7 @@ const labels: Record<RestoreGroup, string> = { subscribers: "المشتركون"
 export function BackupWorkspace({ network = false }: { network?: boolean }) {
   const store = useDemo();
   const { session, managers, backupCatalogue } = store;
-  const view = useRouterState({ select: (s) => (s.location.search as Record<string, unknown>)["backupView"] });
+  const { backupView: view } = useSearch({ strict: false });
   const tab = view === "restore" || view === "daily" ? view : "copies";
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -23,7 +23,7 @@ export function BackupWorkspace({ network = false }: { network?: boolean }) {
   const [filename, setFilename] = useState("");
   const [word, setWord] = useState("");
   const [options, setOptions] = useState(DEFAULT_RESTORE);
-  const catalogue = useQuery({ queryKey: ["private-backups", session.role, session.managerId], queryFn: () => backupCatalogue("list") });
+  const catalogue = useQuery({ queryKey: ["private-backups", session.user?.role, session.user?.role === "manager" ? session.user.managerId : null], queryFn: () => backupCatalogue("list") });
   const items = catalogue.data?.ok ? catalogue.data.items : [];
   const exportFile = network ? store.exportNetworkBackup : store.exportBackup;
   const restoreFile = network ? store.restoreNetworkBackup : store.restoreBackup;
