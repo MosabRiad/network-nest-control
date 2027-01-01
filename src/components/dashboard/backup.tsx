@@ -2,7 +2,7 @@ import { BackupWorkspace } from "./backup-workspace";
 import { useState } from "react";
 import { DatabaseBackup, Download, FileUp, ShieldAlert, Upload } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
-import { DashboardShell, PageHeading } from "./shell";
+import { DashboardShell } from "./shell";
 import { ExpiryInput, FormSelect, saveFile } from "./ui";
 import { useDemo } from "./store";
 import {
@@ -110,10 +110,6 @@ export function BackupPage() {
   }
   return (
     <DashboardShell title="النسخ الاحتياطي والاستعادة">
-      <PageHeading
-        title="النسخ الاحتياطي والاستعادة"
-        description="إدارة النسخ المحفوظة واستعادة البيانات واستيراد حسابات RADIUS."
-      />
       {error && (
         <p className="save-error" role="alert">
           {error}
@@ -133,8 +129,7 @@ export function BackupPage() {
         </div>
         <div className="backup-body edit-form">
           <p>
-            ارفع CSV محفوظاً من Excel (username، password، name، mobile، expiresAt)، أو SQL لجداول
-            FreeRADIUS. تُقرأ الحسابات فقط ولا تُنفّذ أوامر SQL من الملف.
+            اختر ملف حسابات CSV أو SQL لاستيراده إلى الشبكة المحددة.
           </p>
           <div className="form-grid">
             <FormSelect

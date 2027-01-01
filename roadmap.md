@@ -51,3 +51,8 @@
 - [ ] Restore preview, clear/merge options and protected table choices, automatic safety copy.
 - [ ] Reference-inspired backup header, compact tabs, white cards, desktop/phone checks.
 - [ ] Live MikroTik remaining-time verification (requires user VPS/router).
+
+## Backup and login appearance
+- [x] Style backup header, tabs, empty state and restore choices; shorten explanatory text while keeping safety warnings.
+- [x] Improve login card and keep password alignment stable when shown or hidden.
+- [x] Verify desktop/mobile appearance and login controls; 24 related tests passed.
