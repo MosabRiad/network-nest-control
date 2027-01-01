@@ -56,3 +56,7 @@
 - [x] Style backup header, tabs, empty state and restore choices; shorten explanatory text while keeping safety warnings.
 - [x] Improve login card and keep password alignment stable when shown or hidden.
 - [x] Verify desktop/mobile appearance and login controls; 24 related tests passed.
+
+## Sidebar identity
+- [ ] Deep navy–teal sidebar, compact section titles without descriptions, balanced account card.
+- [ ] Verify desktop and phone appearance, navigation, and menu controls.

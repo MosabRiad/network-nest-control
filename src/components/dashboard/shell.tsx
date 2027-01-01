@@ -83,7 +83,7 @@ type NavItem = {
   | { to: "/subscribers" | "/cards"; tab?: "overview" | "online" }
   | { to: "/settings"; tab?: "backup" }
 );
-type NavGroup = { caption: string; hint: string; items: NavItem[] };
+type NavGroup = { caption: string; items: NavItem[] };
 
 /**
  * The router marks a link active by its path alone, so two entries sharing one path
@@ -182,7 +182,6 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
   const groups: NavGroup[] = [
     {
       caption: "المشتركون",
-      hint: "حسابات Hotspot و PPPoE ",
       items: [
         { to: "/subscribers", label: "قائمة المشتركين", icon: Users },
         {
@@ -196,7 +195,6 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
     },
     {
       caption: "البطاقات اليومية",
-      hint: "كروت دخول مؤقتة تُولَّد على دفعات",
       items: [
         { to: "/cards", label: "البطاقات", icon: Ticket },
         {
@@ -214,7 +212,6 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
       ? [
           {
             caption: "الشبكة",
-            hint: "السيرفرات المربوطة بشبكتك",
             items: [
               {
                 to: "/nas" as const,
@@ -245,7 +242,6 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
       : [
           {
             caption: "الشبكات والسيرفرات",
-            hint: "أصحاب الشبكات وراوتراتهم وخططهم",
             items: [
               { to: "/managers" as const, label: "المدراء", icon: UserCog, count: managers.length },
               { to: "/servers" as const, label: "السيرفرات", icon: Server, count: servers.length },
@@ -256,7 +252,6 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
           },
           {
             caption: "المتابعة",
-            hint: "حالة الخادم والتقارير والسجل",
             items: [
               { to: "/monitor" as const, label: "المراقبة والخدمات", icon: Activity },
               { to: "/reports" as const, label: "التقارير", icon: FileChartColumn },
@@ -265,7 +260,6 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
           },
           {
             caption: "المنصة",
-            hint: "النسخ الاحتياطي والإعدادات",
             items: [
               { to: "/backup" as const, label: "النسخ والاستعادة", icon: DatabaseBackup },
               { to: "/cleaner" as const, label: "منظف الجداول", icon: Eraser },
@@ -366,7 +360,6 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
             </span>
             <span>
               <strong>لوحة التحكم</strong>
-              <small>{ownerView ? "ملخّص شبكتك الآن" : "ملخّص المنصة الآن"}</small>
             </span>
           </Link>
           {groups.map((group) => {
@@ -376,7 +369,6 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
               <section className="nav-group" key={group.caption} aria-label={group.caption}>
                 <p className="nav-caption">
                   {group.caption}
-                  <small>{group.hint}</small>
                 </p>
                 {items.map(link)}
               </section>
