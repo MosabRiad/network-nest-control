@@ -44,7 +44,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { bootQuery } from "@/lib/boot";
 import { signOut } from "@/lib/platform.functions";
 import { daysLeft, idleExpired, isoToday, licenseNotice, managerSummary, type PlanPermission } from "./rules";
-import { BrandMark, BrandName, BrandSpinner } from "./brand";
+import { BrandName, BrandSpinner } from "./brand";
 import { useDemo } from "./store";
 import { ActionConfirmation } from "./confirm-action";
 import { DoneCard } from "./ui";
@@ -220,8 +220,6 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
                 count: servers.length,
                 permission: "nas" as const,
               },
-              { to: "/activity" as const, label: "سجل النشاط", icon: History },
-              { to: "/license" as const, label: "الترخيص", icon: BadgeCheck },
               {
                 to: "/settings" as const,
                 label: "إعدادات النظام",
@@ -236,6 +234,8 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
                   },
                 ],
               },
+              { to: "/activity" as const, label: "سجل النشاط", icon: History },
+              { to: "/license" as const, label: "الترخيص", icon: BadgeCheck },
             ],
           },
         ]
@@ -346,8 +346,8 @@ export function DashboardShell({ children, title = "الرئيسية" }: { child
       <aside className={`sidebar ${mobile ? "is-open" : ""}`}>
         <div className="brand">
           <Link to={home} className="brand-link" onClick={close}>
-            <BrandMark size={42} />
-            <BrandName height={40} />
+            <BrandSpinner size={36} />
+            <BrandName height={33} />
           </Link>
           <button className="mobile-close" aria-label="إغلاق القائمة" onClick={close}>
             <X size={18} />

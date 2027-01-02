@@ -2250,7 +2250,7 @@ footer .footer-credit {
 @media (max-width: 700px) {
   .sidebar {
     display: none;
-    width: 240px;
+    width: 224px;
   }
   .sidebar.is-open {
     display: flex;
@@ -4482,13 +4482,13 @@ h1 {
   font-weight: 600;
 }
 .sidebar {
-  width: 268px;
+  width: 232px;
   padding: 20px 14px 0;
   border-left: 1px solid var(--border);
   box-shadow: -6px 0 24px color-mix(in oklch, var(--primary) 4%, transparent);
 }
 .main-area {
-  margin-right: 268px;
+  margin-right: 232px;
 }
 .brand {
   padding: 4px 8px 16px;
@@ -4902,19 +4902,19 @@ tbody tr:hover {
 }
 @media (max-width: 1150px) {
   .sidebar {
-    width: 240px;
+    width: 224px;
   }
   .main-area {
-    margin-right: 240px;
+    margin-right: 224px;
   }
 }
 @media (max-width: 900px) {
   .sidebar {
-    width: 226px;
+    width: 216px;
     padding-inline: 10px;
   }
   .main-area {
-    margin-right: 226px;
+    margin-right: 216px;
   }
   .two-col {
     grid-template-columns: 1fr;
@@ -4922,7 +4922,7 @@ tbody tr:hover {
 }
 @media (max-width: 700px) {
   .sidebar {
-    width: min(300px, 86vw);
+    width: min(264px, 86vw);
   }
   .main-area {
     margin-right: 0;
@@ -7344,7 +7344,8 @@ button[type="submit"].primary-button:not(.signin-submit) {
   border-bottom-color: var(--sidebar-line);
 }
 .sidebar .brand-link {
-  background: var(--card);
+  background: var(--sidebar-surface);
+  border: 1px solid var(--sidebar-line);
   border-radius: 14px;
   padding: 8px;
   gap: 8px;
@@ -7359,12 +7360,11 @@ button[type="submit"].primary-button:not(.signin-submit) {
   scrollbar-color: var(--sidebar-line) transparent;
 }
 .sidebar .nav-group {
-  background: transparent;
-  border: 0;
-  border-top: 1px solid var(--sidebar-line);
-  border-radius: 0;
-  margin-top: 14px;
-  padding: 12px 0 0;
+  background: var(--sidebar-surface);
+  border: 1px solid var(--sidebar-line);
+  border-radius: 12px;
+  margin-top: 10px;
+  padding: 9px 5px 5px;
 }
 .sidebar .nav-caption {
   color: var(--sidebar-muted);
@@ -7375,7 +7375,11 @@ button[type="submit"].primary-button:not(.signin-submit) {
 }
 .sidebar .nav-item {
   color: var(--sidebar-foreground);
-  min-height: 44px;
+  min-height: 38px;
+  padding: 7px 8px;
+  font-size: 12px;
+  gap: 8px;
+  border-color: var(--sidebar-line);
   margin-block: 3px;
 }
 .sidebar .nav-item > svg:not(.nav-arrow) { color: var(--tech-cyan-glow); }
@@ -7463,4 +7467,54 @@ button[type="submit"].primary-button:not(.signin-submit) {
 @media (min-width: 701px) { .sidebar .mobile-close { display: none; } }
 @media (max-width: 700px) {
   .sidebar .sidebar-bottom { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+
+/* Compact navigation and the unified network welcome card. */
+.sidebar .brand-spinner { flex-shrink: 0; }
+.sidebar .brand-spinner::after {
+  border-top-color: var(--tech-cyan-glow);
+  border-right-color: var(--sidebar-muted);
+  animation-duration: 3s;
+  box-shadow: 0 0 10px color-mix(in oklch, var(--tech-cyan-glow) 24%, transparent);
+}
+.sidebar .brand-name { min-width: 0; object-fit: contain; filter: brightness(0) invert(1); }
+.sidebar .nav-home { padding: 9px; gap: 9px; border-radius: 12px; }
+.sidebar .nav-home strong { font-size: 13px; }
+.sidebar .nav-home-icon { width: 34px; height: 34px; border-radius: 9px; }
+.sidebar .nav-item > svg:not(.nav-arrow) { width: 17px; height: 17px; flex-shrink: 0; }
+.sidebar .logout-button {
+  color: var(--danger);
+  border-color: color-mix(in oklch, var(--danger) 70%, var(--sidebar-line));
+  background: color-mix(in oklch, var(--danger-soft) 90%, var(--danger));
+}
+.home-dashboard .network-welcome {
+  display: block;
+  padding: 24px;
+  border-width: 2px;
+  border-radius: 22px;
+  margin-bottom: 20px;
+}
+.network-welcome-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center; }
+.network-welcome-title { min-width: 0; }
+.network-welcome-title > span { color: var(--banner-text); font-size: 13px; }
+.network-welcome-title h1 { color: var(--primary-foreground); font-family: var(--font-display); font-size: clamp(20px, 2vw, 27px); line-height: 1.6; margin: 2px 0 0; overflow-wrap: anywhere; }
+.home-dashboard .network-welcome .signal-mark { width: 56px; height: 56px; }
+.home-dashboard .network-welcome-details { margin-top: 22px; }
+.home-dashboard .network-welcome-details p { color: var(--banner-text); font-size: 14px; display: flex; flex-wrap: wrap; gap: 5px; align-items: baseline; }
+.network-welcome-details p b { white-space: nowrap; }
+.home-dashboard .network-welcome .meter-line { max-width: none; margin-top: 14px; }
+.network-welcome .meter-line b { flex-shrink: 0; width: auto; white-space: nowrap; }
+.network-welcome-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 22px; padding-top: 18px; border-top: 1px solid color-mix(in oklch, var(--tech-cyan-glow) 35%, transparent); }
+.network-welcome-actions > a { flex: 1; justify-content: center; min-height: 44px; }
+.home-dashboard .network-welcome-actions .secondary-button { color: var(--primary-foreground); border-color: var(--tech-cyan-glow); background: color-mix(in oklch, var(--primary-foreground) 9%, transparent); box-shadow: none; }
+.home-dashboard .network-welcome-actions .secondary-button svg { color: inherit; }
+@media (max-width: 700px) {
+  .home-dashboard .network-welcome { padding: 18px 14px; }
+  .network-welcome-top { gap: 12px; }
+  .home-dashboard .network-welcome .signal-mark { width: 42px; height: 42px; }
+  .network-welcome-title > span { font-size: 11px; }
+  .network-welcome-top .status-badge { font-size: 11px; padding: 5px 7px; }
+  .network-welcome-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .network-welcome-actions > .primary-button { grid-column: 1 / -1; }
+  .network-welcome-actions > a { padding: 10px 8px; font-size: 12px; }
 }

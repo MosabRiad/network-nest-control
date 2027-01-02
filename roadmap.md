@@ -60,3 +60,8 @@
 ## Sidebar identity
 - [ ] Deep navy–teal sidebar, compact section titles without descriptions, balanced account card.
 - [ ] Verify desktop and phone appearance, navigation, and menu controls.
+
+## Compact navigation and network welcome
+- [x] Narrow sidebar, bordered compact entries, settings below NAS, visible logo ring and coral logout.
+- [x] Unified coloured welcome, subscription and shortcuts card.
+- [x] Verify desktop/mobile navigation, layout and reduced motion (1280/440/375px); 7 related tests passed.

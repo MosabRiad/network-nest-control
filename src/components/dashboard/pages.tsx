@@ -52,36 +52,6 @@ export function CustomerPage() {
   const ownCards = cards.filter((c) => c.managerId === manager.id);
   return (
     <DashboardShell title="لوحة التحكم">
-      <PageHeading
-        title={`لوحة ${manager.network}`}
-        description={
-          networkLabel
-            ? "بيانات شبكتك وسيرفراتك فقط."
-            : "ما يراه صاحب الشبكة: بيانات شبكته وسيرفراته فقط."
-        }
-      >
-        {networkLabel ? (
-          <>
-            <Link to="/packages" className="secondary-button home-shortcut shortcut-packages">
-              <Gauge size={17} />
-              الباقات
-            </Link>
-            <Link to="/cards" className="secondary-button home-shortcut shortcut-cards">
-              <Ticket size={17} />
-              الكروت
-            </Link>
-            <Link to="/subscribers" className="primary-button">
-              <Users size={17} />
-              إدارة المشتركين
-            </Link>
-          </>
-        ) : (
-          <Link to="/dashboard" className="secondary-button">
-            <ShieldCheck size={17} />
-            العودة إلى الإدارة
-          </Link>
-        )}
-      </PageHeading>
       {!networkLabel && (
         <div style={{ maxWidth: 320, marginBottom: 22 }}>
           <FormSelect
@@ -95,24 +65,35 @@ export function CustomerPage() {
           />
         </div>
       )}
-      <section className="network-strip" aria-label="حالة الشبكة">
-        <span className="signal-mark" aria-hidden="true">
-          <RadioTower size={21} />
-        </span>
-        <div>
-          <strong>
-            {manager.network} · ينتهي الاشتراك <span dir="ltr" style={{ display: "inline-block", whiteSpace: "nowrap" }}>{manager.expiresAt}</span>
-          </strong>
+      <section className="network-strip network-welcome" aria-label="حالة الشبكة">
+        <div className="network-welcome-top">
+          <span className="signal-mark" aria-hidden="true"><RadioTower size={24} /></span>
+          <div className="network-welcome-title">
+            <span>مرحباً بك في شبكتك</span>
+            <h1>{manager.network}</h1>
+          </div>
+          <RadiusBadge status={status} />
+        </div>
+        <div className="network-welcome-details">
+          <p>{manager.network} · ينتهي الاشتراك <b dir="ltr">{manager.expiresAt}</b></p>
           {max > 0 && (
             <div className="meter-line">
               <Meter value={(active / max) * 100} label="الحسابات المتصلة الآن من حد الخطة" />
-              <b dir="ltr" style={{ width: "auto" }}>
-                {n(active)} / {n(max)}
-              </b>
+              <b dir="ltr">{n(active)} / {n(max)}</b>
             </div>
           )}
         </div>
-        <RadiusBadge status={status} />
+        <div className="network-welcome-actions">
+          {networkLabel ? (
+            <>
+              <Link to="/subscribers" className="primary-button"><Users size={17} />إدارة المشتركين</Link>
+              <Link to="/cards" className="secondary-button home-shortcut shortcut-cards"><Ticket size={17} />الكروت</Link>
+              <Link to="/packages" className="secondary-button home-shortcut shortcut-packages"><Gauge size={17} />الباقات</Link>
+            </>
+          ) : (
+            <Link to="/dashboard" className="secondary-button"><ShieldCheck size={17} />العودة إلى الإدارة</Link>
+          )}
+        </div>
         <i className="strip-scan" aria-hidden="true" />
       </section>
       {notice && (
