@@ -7329,6 +7329,7 @@ button[type="submit"].primary-button:not(.signin-submit) {
   --sidebar-foreground: oklch(0.96 0.012 205);
   --sidebar-muted: oklch(0.79 0.032 205);
   --sidebar-line: oklch(0.64 0.06 205 / 0.28);
+  --sidebar-divider: oklch(0.79 0.032 205 / 0.12);
   --sidebar-surface: oklch(0.96 0.012 205 / 0.055);
   background: radial-gradient(ellipse at 100% 0%, color-mix(in oklch, var(--primary) 25%, transparent), transparent 48%), linear-gradient(165deg, var(--sidebar) 20%, var(--sidebar-end));
   color: var(--sidebar-foreground);
@@ -7341,15 +7342,15 @@ button[type="submit"].primary-button:not(.signin-submit) {
   flex-shrink: 0;
   padding: 4px 2px 16px;
   margin-bottom: 10px;
-  border-bottom-color: var(--sidebar-line);
+  border-bottom: 0;
 }
 .sidebar .brand-link {
-  background: var(--sidebar-surface);
-  border: 1px solid var(--sidebar-line);
+  background: transparent;
+  border: 0;
   border-radius: 14px;
   padding: 8px;
   gap: 8px;
-  box-shadow: 0 5px 16px color-mix(in oklch, var(--sidebar) 25%, transparent);
+  box-shadow: none;
 }
 .sidebar > nav {
   min-height: 0;
@@ -7360,11 +7361,12 @@ button[type="submit"].primary-button:not(.signin-submit) {
   scrollbar-color: var(--sidebar-line) transparent;
 }
 .sidebar .nav-group {
-  background: var(--sidebar-surface);
-  border: 1px solid var(--sidebar-line);
-  border-radius: 12px;
-  margin-top: 10px;
-  padding: 9px 5px 5px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--sidebar-divider);
+  border-radius: 0;
+  margin-top: 14px;
+  padding: 14px 0 0;
 }
 .sidebar .nav-caption {
   color: var(--sidebar-muted);
@@ -7379,14 +7381,16 @@ button[type="submit"].primary-button:not(.signin-submit) {
   padding: 7px 8px;
   font-size: 12px;
   gap: 8px;
-  border-color: var(--sidebar-line);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   margin-block: 3px;
 }
-.sidebar .nav-item > svg:not(.nav-arrow) { color: var(--tech-cyan-glow); }
+.sidebar .nav-item > svg:not(.nav-arrow) { color: var(--sidebar-muted); }
 .sidebar .nav-item b {
-  background: var(--sidebar-surface);
-  border-color: var(--sidebar-line);
-  color: var(--sidebar-foreground);
+  background: transparent;
+  border: 0;
+  color: var(--sidebar-muted);
 }
 .sidebar .nav-item:hover,
 .sidebar .nav-parent.is-open {
@@ -7395,46 +7399,49 @@ button[type="submit"].primary-button:not(.signin-submit) {
   border-color: var(--sidebar-line);
 }
 .sidebar .nav-home:not(.active) {
-  background: var(--sidebar-surface);
+  background: transparent;
   color: var(--sidebar-foreground);
-  border-color: var(--sidebar-line);
+  border: 0;
+  box-shadow: none;
 }
 .sidebar .nav-home:not(.active) .nav-home-icon {
-  background: var(--sidebar-surface);
-  color: var(--tech-cyan-glow);
-  border-color: var(--sidebar-line);
+  background: transparent;
+  color: var(--sidebar-muted);
+  border: 0;
 }
 .sidebar :is(.nav-item, .nav-home).active {
   color: var(--primary-foreground);
   background: var(--gradient-tech);
-  border-color: var(--tech-cyan-glow);
-  box-shadow: 0 6px 16px color-mix(in oklch, var(--sidebar) 25%, transparent);
+  border: 0;
+  box-shadow: none;
+  outline: none;
 }
+.sidebar .nav-item.active b { background: transparent; }
 .sidebar .nav-item.active > svg { color: var(--primary-foreground); }
-.sidebar .nav-children { border-inline-start-color: var(--sidebar-line); }
-.sidebar .nav-help { border-color: var(--sidebar-line); }
+.sidebar .nav-children { border-inline-start: 0; }
+.sidebar .nav-help { border: 0; }
 .sidebar .sidebar-bottom {
   flex-shrink: 0;
   margin-top: 0;
   padding: 12px 0 16px;
-  border-top: 1px solid var(--sidebar-line);
+  border-top: 1px solid var(--sidebar-divider);
 }
 .sidebar .sidebar-account {
   display: grid;
   grid-template-columns: 38px minmax(0, 1fr) 36px;
   gap: 9px;
   padding: 12px 9px;
-  border: 1px solid var(--sidebar-line);
+  border: 0;
   border-radius: 14px;
-  background: var(--sidebar-surface);
+  background: transparent;
 }
 .sidebar .profile-avatar {
   width: 38px;
   height: 38px;
   flex-shrink: 0;
-  background: var(--gradient-tech);
+  background: var(--sidebar-surface);
   color: var(--primary-foreground);
-  border: 1px solid var(--sidebar-line);
+  border: 0;
   border-radius: 12px;
 }
 .sidebar .sidebar-account div { min-width: 0; }
@@ -7455,7 +7462,7 @@ button[type="submit"].primary-button:not(.signin-submit) {
   height: 36px;
   color: var(--sidebar-foreground);
   background: var(--sidebar-surface);
-  border: 1px solid var(--sidebar-line);
+  border: 0;
   border-radius: 10px;
   flex-shrink: 0;
 }
@@ -7478,14 +7485,15 @@ button[type="submit"].primary-button:not(.signin-submit) {
   box-shadow: 0 0 10px color-mix(in oklch, var(--tech-cyan-glow) 24%, transparent);
 }
 .sidebar .brand-name { min-width: 0; object-fit: contain; filter: brightness(0) invert(1); }
-.sidebar .nav-home { padding: 9px; gap: 9px; border-radius: 12px; }
+.sidebar .nav-home { padding: 9px; gap: 9px; border-radius: 12px; box-shadow: none; }
+.sidebar .nav-home-icon { border: 0; background: transparent; }
 .sidebar .nav-home strong { font-size: 13px; }
 .sidebar .nav-home-icon { width: 34px; height: 34px; border-radius: 9px; }
 .sidebar .nav-item > svg:not(.nav-arrow) { width: 17px; height: 17px; flex-shrink: 0; }
 .sidebar .logout-button {
   color: var(--danger);
-  border-color: color-mix(in oklch, var(--danger) 70%, var(--sidebar-line));
-  background: color-mix(in oklch, var(--danger-soft) 90%, var(--danger));
+  border: 0;
+  background: color-mix(in oklch, var(--danger) 12%, transparent);
 }
 .home-dashboard .network-welcome {
   display: block;

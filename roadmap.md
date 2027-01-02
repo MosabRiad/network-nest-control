@@ -65,3 +65,8 @@
 - [x] Narrow sidebar, bordered compact entries, settings below NAS, visible logo ring and coral logout.
 - [x] Unified coloured welcome, subscription and shortcuts card.
 - [x] Verify desktop/mobile navigation, layout and reduced motion (1280/440/375px); 7 related tests passed.
+
+## Quiet sidebar refinement
+- [ ] Remove layered borders and section boxes; keep subtle dividers and a single clear active entry.
+- [ ] Soften logo/account framing and coral logout without changing layout or navigation.
+- [ ] Check desktop/mobile appearance, menu navigation and reduced motion.
